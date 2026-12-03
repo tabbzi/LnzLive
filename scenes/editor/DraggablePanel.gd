@@ -124,7 +124,6 @@ func _on_resize_grip_input(event: InputEvent) -> void:
 		rect_size = _resize_start_size + delta
 		if resize_grip:
 			resize_grip.update()
-
 func save_position() -> void:
 	if is_docked: return
 	var config: ConfigFile = ConfigFile.new()
@@ -170,6 +169,29 @@ func _on_dock_button_pressed() -> void:
 func _on_close_button_pressed() -> void:
 	_on_dock_button_pressed()
 
+func _setup_custom_buttons() -> void:
+	var style_normal: StyleBoxFlat = load("res://resources/styles/styleboxflat_button_normal.tres")
+	var style_hover: StyleBoxFlat = load("res://resources/styles/styleboxflat_button_hover.tres")
+	var pixel_font: Font = load("res://resources/fonts/font_pixel_maz_24.tres")
+
+	dock_button = Button.new()
+	dock_button.text = "Dock"
+
+	dock_button.add_stylebox_override("normal", style_normal)
+	dock_button.add_stylebox_override("hover", style_hover)
+	dock_button.add_stylebox_override("pressed", style_normal)
+	dock_button.add_font_override("font", pixel_font)
+	
+	dock_button.connect("pressed", self, "_on_dock_button_pressed")
+	add_child(dock_button)
+	
+	dock_button.set_anchors_and_margins_preset(Control.PRESET_TOP_RIGHT)
+	dock_button.margin_right = -35
+	dock_button.margin_top = 5
+	dock_button.margin_left = -95
+	dock_button.margin_bottom = 25
+
+	update_buttons()
 func set_docked(docked: bool) -> void:
 	is_docked = docked
 	dragging = false
@@ -185,7 +207,6 @@ func set_docked(docked: bool) -> void:
 		size_flags_vertical = SIZE_EXPAND_FILL
 	else:
 		set_anchors_and_margins_preset(Control.PRESET_TOP_LEFT)
-		
 		if original_rect_size.x <= 0 or original_rect_size.y <= 0:
 			original_rect_size = Vector2(380, 600)
 		

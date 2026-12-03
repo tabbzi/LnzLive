@@ -11,6 +11,32 @@ const ICON_EYE_SCARED = preload("res://resources/icons/ico_eyelid_scared.png")
 
 const ATLAS_MANIFEST_PATH = "res://resources/texture_atlas/atlas_manifest.json"
 
+# Shared row offsets for Petz circle fuzz variants, encoded as shift + 7.
+const _CIRCLE_FUZZ_CACHE = {}
+
+static func circle_fuzz_texture() -> ImageTexture:
+	if _CIRCLE_FUZZ_CACHE.has("texture"):
+		return _CIRCLE_FUZZ_CACHE.texture
+	var pixels: PoolByteArray = PoolByteArray()
+	pixels.resize(512 * 256)
+	for i in range(pixels.size()): pixels[i] = 7
+	var state: int = 1
+	for diameter in range(1, 130):
+		var first_row: int = diameter * (diameter - 1) / 2
+		for row in range(diameter):
+			for fuzz in range(1, 8):
+				state = (state * 214013 + 2531011) & 0xffffffff
+				var rand_value: int = (state >> 16) & 0x7fff
+				var spread: int = min(fuzz, (diameter + 1) / 2 - 1)
+				var shift: int = (rand_value >> 2) % (spread + 1) - spread / 2
+				pixels[fuzz * 8385 + first_row + row] = shift + 7
+	var image: Image = Image.new()
+	image.create_from_data(512, 256, false, Image.FORMAT_L8, pixels)
+	var texture: ImageTexture = ImageTexture.new()
+	texture.create_from_image(image, 0)
+	_CIRCLE_FUZZ_CACHE.texture = texture
+	return texture
+
 const PATH_TEXTEDIT = "Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit"
 const PATH_PETROOT = "Root/PetRoot/Node"
 const PATH_PETVIEW = "Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer"
@@ -637,7 +663,49 @@ static func validate_8bit_bmp(path: String) -> Dictionary:
 		
 	return {"valid": true}
 
-static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: bool = false, custom_lnz_palette: Array = []) -> Dictionary:
+# Petz resolves BMP resources by filename, independent of the Windows art path.
+static func texture_filename(path: String) -> String:
+	return path.replace("\\", "/").get_file()
+
+# Each imported LNZ has its own resource folder; BMP names and LNZ remain intact.
+static func imported_texture_directory(lnz_path: String) -> String:
+	if lnz_path.empty(): return ""
+	return lnz_path.get_base_dir().plus_file("textures").plus_file(lnz_path.get_file())
+
+static func find_texture_file(directory: String, texture_path: String) -> String:
+	if directory.empty(): return ""
+	var filename: String = texture_filename(texture_path)
+	var dir: Directory = Directory.new()
+	if dir.file_exists(directory.plus_file(filename)):
+		return directory.plus_file(filename)
+	if dir.open(directory) != OK: return ""
+	dir.list_dir_begin(true, true)
+	var entry: String = dir.get_next()
+	var result: String = ""
+	while not entry.empty():
+		if not dir.current_is_dir() and entry.to_lower() == filename.to_lower():
+			result = directory.plus_file(entry)
+			break
+		entry = dir.get_next()
+	dir.list_dir_end()
+	return result
+
+static func resolve_user_texture(texture_path: String, lnz_path: String = "") -> String:
+	var path: String = find_texture_file(imported_texture_directory(lnz_path), texture_path)
+	if not path.empty(): return path
+	if not lnz_path.empty():
+		path = find_texture_file(lnz_path.get_base_dir().plus_file("textures"), texture_path)
+		if not path.empty(): return path
+		var dir: String = lnz_path.get_base_dir()
+		while not dir.empty():
+			path = find_texture_file(dir.plus_file("textures"), texture_path)
+			if not path.empty(): return path
+			var parent: String = dir.get_base_dir()
+			if parent == dir: break
+			dir = parent
+	return find_texture_file("user://resources/textures", texture_path)
+
+static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: bool = false, custom_lnz_palette: Array = []):
 	var f: File = File.new()
 	if f.open(path, File.READ) != OK:
 		return {}

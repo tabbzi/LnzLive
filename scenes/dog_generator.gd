@@ -367,7 +367,7 @@ func signal_ball_selected(ball_no, section):
 
 func _on_Node_ball_deleted(ball_no):
 	print("[STATUS] Node: _on_Node_ball_deleted: ball_no %d" % ball_no)
-	if ball_no > KeyBallsData.max_base_ball_num:
+	if ball_no >= KeyBallsData.max_base_ball_num:
 		emit_signal("delete_ball", ball_no)
 	else:
 		emit_signal("omit_ball", ball_no)
@@ -543,7 +543,8 @@ func generate_pet(file_path):
 	lnz = lnz_info
 	lnz.get_species()
 
-	if is_switching_files:
+	if is_switching_files or file_path != last_loaded_filepath:
+		clear_texture_cache()
 
 		last_loaded_filepath = file_path
 		_clear_hidden_state_lists()
@@ -1400,6 +1401,7 @@ func generate_balls(all_ball_data: Dictionary, species: int, texture_list: Array
 				base_node.set_eyelash_color(lnz.eyelash_color if lnz.eyelash_color != -1 else lnz.eyelid_color)
 
 		node.base_ball_size = base_data.size
+		node.base_ball_fuzz = base_data.fuzz
 		
 		var base_pos = base_data.position
 		base_pos.y *= -1.0
@@ -1888,6 +1890,7 @@ func _update_paintball_transforms():
 		for pb_node in paintball_map[key]:
 			if is_instance_valid(pb_node):
 				pb_node.base_ball_position = new_global_pos
+				pb_node.base_ball_fuzz = base_node.fuzz_amount
 
 func _update_whisker_position(visual_line: Spatial, start_node: Spatial, end_node: Spatial):
 	var start_pos = start_node.global_transform.origin
@@ -1947,7 +1950,7 @@ func restore_ball_visual_states(ball_nos: Array):
 		visual_node.color_index = data.color_index
 		visual_node.outline_color_index = data.outline_color_index
 		visual_node.outline = data.outline
-		visual_node.fuzz_amount = fuzz_to_amount(data.fuzz)
+		visual_node.fuzz_amount = data.fuzz
 
 		if data.texture_id >= 0 and lnz.texture_list.size() > data.texture_id:
 			visual_node.texture = load_texture_from_list(data.texture_id, lnz.texture_list, preloader, active_custom_palette, is_babyz_mode)
@@ -2202,10 +2205,52 @@ func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
 		paintballs = all_ball_dict.paintballs
 	}
 
+func _move_rotation_basis(rot_euler: Vector3) -> Basis:
+	return Basis(Vector3(deg2rad(rot_euler.x), deg2rad(rot_euler.y), deg2rad(rot_euler.z)))
+
 func apply_movement_with_rotation(vec: Vector3, rot_euler: Vector3):
-	var q = Quat()
-	q.set_euler(Vector3(deg2rad(rot_euler.x), deg2rad(rot_euler.y), deg2rad(rot_euler.z)))
-	return q.xform(vec)
+	return _move_rotation_basis(rot_euler).xform(vec)
+
+func get_move_anchor_basis(ball_no: int) -> Basis:
+	# The renderer treats anchor 0 as unrotated.
+	if ball_no != 0:
+		for ball in balls:
+			if ball.ball_no == ball_no:
+				return _move_rotation_basis(ball.rotation)
+	return Basis.IDENTITY
+
+func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
+	# Track how a unit change in the stored position reaches the viewport.
+	# Projection moves descendants along with their projected parent.
+	var weights = {}
+	var moved = ball_map.get(ball_no)
+	for id in ball_map:
+		var node = ball_map[id]
+		if is_instance_valid(node) and is_instance_valid(moved):
+			weights[id] = 1.0 if node == moved or moved.is_a_parent_of(node) else 0.0
+	for projection in lnz.project_ball:
+		var projected = ball_map.get(projection.project_ball)
+		if not is_instance_valid(projected) or not weights.has(projection.fixed_ball):
+			continue
+		var amount = (projection.min_projection + projection.max_projection) / 200.0
+		var weight = weights[projection.project_ball]
+		var change = lerp(weights[projection.fixed_ball], weight, amount) - weight
+		for id in weights:
+			if ball_map[id] == projected or projected.is_a_parent_of(ball_map[id]):
+				weights[id] += change
+
+	var scale = weights.get(ball_no, 1.0)
+	if not is_addball:
+		var extensions = KeyBallsData.get_extensions(lnz.species)
+		if not extensions.empty():
+			var head = extensions.head_ext
+			if ball_no != head[0] and ball_no in head:
+				scale *= lnz.head_enlargement.x / 100.0
+			for ears in extensions.ear_ext.values():
+				if ball_no in ears:
+					scale *= lnz.ear_extension / 100.0
+					break
+	return scale
 
 func apply_projections():
 	# have to apply projections now
@@ -2313,6 +2358,87 @@ func snap_ball_size(size: float) -> float:
 func base_z_offset(base_z: float) -> float:
 	return base_z * 20.0 + 10.0
 
+func normalize_ball_size(size: float, scale: float) -> float:
+	var s = max(1, round((size - 2) * (scale / 255.0)))
+	s -= 1 - fmod(s, 2)
+	return max(1, s)
+
+func _clear_hidden_state_lists():
+	_hidden_balls.clear()
+	_hidden_lines.clear()
+	_hidden_polygons.clear()
+	_hidden_paintballs.clear()
+
+func _clear_paintball_list(node_list: Array, data_list: Array):
+	for node in node_list:
+		if is_instance_valid(node):
+			node.queue_free()
+	node_list.clear()
+	data_list.clear()
+
+func _select_option_item(option_button: OptionButton, name: String):
+	for i in range(option_button.get_item_count()):
+		if option_button.get_item_text(i) == name:
+			option_button.select(i)
+			break
+
+func _index_ball_to_feature(map: Dictionary, ball_no: int, index: int):
+	if not map.has(ball_no):
+		map[ball_no] = []
+	map[ball_no].append(index)
+
+func auto_paintball_world_offset(pb_data, base_node):
+	return pb_data.position * (base_node.ball_size / 2.0) * pixel_world_size
+
+func make_paintball_adapter(src):
+	return {
+		"color": src.color_index,
+		"outline_color": src.outline_color_index,
+		"outline": src.outline,
+		"fuzz": src.fuzz,
+		"texture": src.texture_id,
+		"group": src.group
+	}
+
+func _apply_tile_texture_settings(node, key, tile_when_absent: bool):
+	if lnz.no_texture_rotate.has(key):
+		node.set_tile_texture(false)
+		if lnz.quadrant_balls.has(key):
+			node.use_quadrants = true
+	elif tile_when_absent:
+		node.set_tile_texture(true)
+
+func apply_shader_settings(node):
+	if node.has_node("MeshInstance") and is_instance_valid(node.get_node("MeshInstance")):
+		var mat = node.get_node("MeshInstance").material_override
+		if mat:
+			mat.set_shader_param("texture_rotation_mode", _shader_rotation_mode)
+			mat.set_shader_param("texture_rotation_input", _shader_rotation_input)
+			mat.set_shader_param("texture_affected_by_size", _shader_affected_by_size)
+			mat.set_shader_param("texture_affected_by_rotation", _shader_affected_by_rotation)
+			mat.set_shader_param("render_flat_colors", render_flat_colors_global)
+
+func apply_visual_properties(node, data, texture_list, palette, fallback_texture = null):
+	apply_shader_settings(node)
+	node.color_index = data.color_index
+	node.outline_color_index = data.outline_color_index
+	node.outline = data.outline
+	node.ball_size = get_real_ball_size(data.size)
+	node.fuzz_amount = data.fuzz
+	node.palette = palette
+	if data.texture_id >= 0 and data.texture_id < texture_list.size():
+		var tex = load_texture_from_list(data.texture_id, texture_list)
+		if tex:
+			node.texture = tex
+			var tex_info = texture_list[data.texture_id]
+			node.transparent_color = tex_info.transparent_color
+			if tex_info.has("texture_size") and tex_info.texture_size != null:
+				node.texture_size = tex_info.texture_size
+	elif fallback_texture != null:
+		node.texture = fallback_texture
+
+func get_real_ball_size(ball_size):
+	return ball_size
 
 ### ANIMATIONS ###
 # set_animation
@@ -2701,7 +2827,7 @@ func inject_single_addball(props: Dictionary, ball_no: int, reference_ball: Spat
 	node.color_index = addball_data.color_index if addball_data.color_index != -1 else 0
 	node.outline_color_index = addball_data.outline_color_index
 	node.outline = addball_data.outline
-	node.fuzz_amount = fuzz_to_amount(addball_data.fuzz)
+	node.fuzz_amount = addball_data.fuzz
 	node.palette = current_palette_texture
 	
 	if addball_data.texture_id >= 0:

@@ -539,6 +539,25 @@ func _populate_active_textures() -> void:
 				if not used_textures.has(txt_name):
 					used_textures.append(txt_name)
 
+	var custom_textures: Array = []
+	for texture_name in used_textures:
+		var path: String = LnzLiveUtils.resolve_user_texture(texture_name, dog_generator.last_loaded_filepath)
+		if not path.empty(): custom_textures.append(path.get_file())
+
+	active_textures_option.add_separator()
+	active_textures_option.add_item("--- Custom Textures ---")
+	active_textures_option.set_item_disabled(active_textures_option.get_item_count() - 1, true)
+	
+	if custom_textures.size() > 0:
+		for t in custom_textures:
+			active_textures_option.add_item(t)
+	else:
+		active_textures_option.add_item("(No custom textures)")
+		active_textures_option.set_item_disabled(active_textures_option.get_item_count() - 1, true)
+
+	active_textures_option.add_separator()
+	active_textures_option.add_item("--- Model Textures ---")
+	active_textures_option.set_item_disabled(active_textures_option.get_item_count() - 1, true)
 	if used_textures.size() > 0:
 		for t in used_textures:
 			active_textures_option.add_item(t)
@@ -977,15 +996,9 @@ func _on_SaveButton_pressed() -> void:
 	if not fname.to_lower().ends_with(".bmp"):
 		fname += ".bmp"
 
-	var path: String = ""
-	var variants: Array = [fname, fname.to_lower(), fname.to_upper()]
-	var existing_path: String = _find_file_recursive("user://resources/textures", variants)
-	
-	if existing_path != "":
-		path = existing_path
-	else:
-		path = "user://resources/textures".plus_file(fname)
-
+	var model_path: String = dog_generator.last_loaded_filepath if dog_generator else ""
+	var path: String = LnzLiveUtils.resolve_user_texture(fname, model_path)
+	if path.empty(): path = "user://resources/textures".plus_file(fname)
 	save_indexed_bmp(path)
 
 	var root: Node = get_tree().get_root()
@@ -1094,27 +1107,15 @@ func _on_LoadButton_pressed() -> void:
 		base_name.to_lower() + "." + extension.to_lower()
 	]
 	
-	var loaded_path: String = ""
-	var dir: Directory = Directory.new()
-	for v in variants:
-		if dir.file_exists("user://resources/textures/" + v):
-			loaded_path = "user://resources/textures/" + v
-			break
-		elif dir.file_exists("res://resources/textures/" + v):
-			loaded_path = "res://resources/textures/" + v
-			break
-	
-	if loaded_path == "":
-		for base in ["user://resources/textures", "res://resources/textures"]:
-			loaded_path = _find_file_recursive(base, variants)
-			if loaded_path != "":
-				break
+	var model_path: String = dog_generator.last_loaded_filepath if dog_generator else ""
+	var loaded_path: String = LnzLiveUtils.resolve_user_texture(fname, model_path)
+	if loaded_path.empty():
+		loaded_path = LnzLiveUtils.find_texture_file("res://resources/textures", fname)
 
 	var raw_bmp_data: Dictionary = {}
-	if loaded_path != "":
-		if loaded_path != "":
-			var is_babyz: bool = (current_mode == GameMode.BABYZ)
-			raw_bmp_data = LnzLiveUtils.load_raw_8bit_bmp(loaded_path, is_babyz)
+	if not loaded_path.empty():
+		var is_babyz: bool = (current_mode == GameMode.BABYZ)
+		raw_bmp_data = LnzLiveUtils.load_raw_8bit_bmp(loaded_path, is_babyz)
 
 	# 8bit BMP
 	if raw_bmp_data.has("data"):

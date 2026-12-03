@@ -490,7 +490,7 @@ func get_species() -> void:
 func get_texture_list(reader: VirtualFileLineReader) -> void:
 	var parsed_lines: Array = get_parsed_line_strings(reader, ["filepath", "transparent_color", "width", "height"])
 	for line in parsed_lines:
-		var filename: String = line.filepath.get_file()
+		var filename: String = LnzLiveUtils.texture_filename(line.filepath)
 		var texture_size = null
 
 		if line.has("width") and line.has("height"):
@@ -551,7 +551,7 @@ func parse_paintballs(reader: VirtualFileLineReader) -> void:
 		var fuzz: int = int(split_line[7].get_string())
 		var outline: int = int(split_line[8].get_string())
 		var texture: int = int(split_line[10].get_string())
-		var anchored: int = int(split_line[11].get_string()) if split_line.size() > 11 else 0
+		var anchored: int = int(split_line[11].get_string()) if split_line.size() > 11 else 1
 
 		if base < 0:
 			print("[WARNING] lnz_parser: negative paintball base ball index ", base, " skipped")
@@ -613,8 +613,10 @@ func get_eyes(reader: VirtualFileLineReader) -> void:
 		var irisL: int = parsed_lines[1].left
 		var irisR: int = parsed_lines[1].right
 		
-		custom_eyes[irisL] = eyeL
-		custom_eyes[irisR] = eyeR
+		if irisL >= 0 and eyeL >= 0:
+			custom_eyes[irisL] = eyeL
+		if irisR >= 0 and eyeR >= 0:
+			custom_eyes[irisR] = eyeR
 		
 		print("[STATUS] lnz_parser: get_eyes: parsed custom eyes mapping: ", custom_eyes)
 
