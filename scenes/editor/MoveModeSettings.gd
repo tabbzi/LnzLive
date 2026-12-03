@@ -2,6 +2,13 @@ extends DraggablePanel
 ## MoveModeSettings.gd
 ## Manages panel UI and logic for Move Mode
 
+## SECTIONS:
+##	SETUP & INITIALIZATION
+##	TOOLS / BUTTONS
+##	SIGNAL CALLBACKS
+##	SETTINGS UI
+##	STATES & HELPERS
+
 signal apply_moves
 signal clear_moves
 signal unselect_all
@@ -19,13 +26,15 @@ signal apply_scale(factor, scale_dist, scale_size, pivot_id)
 signal lock_all
 signal unlock_all
 signal select_locked_balls_by_ids
+signal duplicate_selection
 
-var _is_loading_settings: bool = false
+var current_constraint_mode: String = "Free" # free, x, y, z, xy, xz, yz
 
-var current_constraint_mode: String = "free" # free, x, y, z, xy, xz, yz
+var _pending_move_count: int = 0
 
 onready var _apply_button: Button = find_node("ApplyButton")
 onready var _clear_button: Button = find_node("ClearButton")
+onready var _duplicate_button: Button = find_node("DuplicateButton")
 onready var _unselect_button: Button = find_node("UnselectButton")
 onready var _unselect_l: Button = find_node("UnselectL")
 onready var _unselect_c: Button = find_node("UnselectC")
@@ -69,19 +78,19 @@ var _constraint_buttons: Array = []
 
 const _mirror_axes: Array = ["MirrorX", "MirrorY", "MirrorZ"]
 
+### SETUP & INITIALIZATION ###
+# _ready
+# _setup_group_buttons
+# _connect_settings_signals
+# load_settings
+# save_settings
+
 func _ready() -> void:
-	var viewport_size: Vector2 = get_viewport().size
-	var panel: Control = self
-	var panel_size: Vector2 = panel.rect_size
-	
-	var default_x: float = (viewport_size.x - panel_size.x) / 2.0
-	var default_y: float = viewport_size.y - panel_size.y - 10.0
-	var default_pos: Vector2 = Vector2(default_x, default_y)
-	
-	panel.restore_position(default_pos)
+	restore_position(_default_position())
 	
 	_apply_button.connect("pressed", self, "_on_ApplyButton_pressed")
 	_clear_button.connect("pressed", self, "_on_ClearButton_pressed")
+	_duplicate_button.connect("pressed", self, "_on_DuplicateButton_pressed")
 	_unselect_button.connect("pressed", self, "_on_UnselectButton_pressed")
 
 	_unselect_l.connect("pressed", self, "_on_UnselectSide_pressed", ["left"])
@@ -154,24 +163,6 @@ func _ready() -> void:
 	if _unlock_all_btn:
 		_unlock_all_btn.connect("pressed", self, "_on_UnlockAll_pressed")
 
-
-func _nudge_node_name(axis: String) -> String:
-	match axis:
-		"x": return "NudgeX"
-		"y": return "NudgeY"
-		"z": return "NudgeZ"
-	return ""
-
-## Reads mirror checkbox states into a Vector3 (1.0 = off, -1.0 = on).
-## Replaces the three find_node() calls in get_mirror_vector() with cached nodes.
-func _read_mirror_state() -> Vector3:
-	return Vector3(
-		-1.0 if _mirror_x and _mirror_x.pressed else 1.0,
-		-1.0 if _mirror_y and _mirror_y.pressed else 1.0,
-		-1.0 if _mirror_z and _mirror_z.pressed else 1.0
-	)
-
-
 func _setup_group_buttons() -> void:
 	var groups: Array = ["Head", "Body", "Legs", "Tail", "Ears", "Eyes"]
 	for g in groups:
@@ -180,10 +171,299 @@ func _setup_group_buttons() -> void:
 			if not btn.is_connected("pressed", self, "_on_group_btn_pressed"):
 				btn.connect("pressed", self, "_on_group_btn_pressed", [g])
 
+func _connect_settings_signals() -> void:
+	_align_mode_option.connect("item_selected", self, "_on_setting_changed")
+	_nudge_x.connect("value_changed", self, "_on_setting_changed")
+	_nudge_y.connect("value_changed", self, "_on_setting_changed")
+	_nudge_z.connect("value_changed", self, "_on_setting_changed")
+
+	_mirror_x.connect("toggled", self, "_on_setting_changed")
+	_mirror_y.connect("toggled", self, "_on_setting_changed")
+	_mirror_z.connect("toggled", self, "_on_setting_changed")
+
+	_rotate_roll.connect("value_changed", self, "_on_setting_changed")
+	_rotate_pitch.connect("value_changed", self, "_on_setting_changed")
+	_rotate_yaw.connect("value_changed", self, "_on_setting_changed")
+
+	_scale_factor.connect("value_changed", self, "_on_setting_changed")
+	_scale_dist.connect("toggled", self, "_on_setting_changed")
+	_scale_size.connect("toggled", self, "_on_setting_changed")
+
+	if _reset_defaults:
+		_reset_defaults.connect("pressed", self, "_on_reset_defaults_pressed")
+
+func save_settings() -> void:
+	var values: Dictionary = {}
+	values["constraint_mode"] = current_constraint_mode
+	values["align_mode"] = _align_mode_option.selected
+	values["nudge_x"] = _nudge_x.value if _nudge_x else 0.0
+	values["nudge_y"] = _nudge_y.value if _nudge_y else 0.0
+	values["nudge_z"] = _nudge_z.value if _nudge_z else 0.0
+	values["rotate_roll"] = _rotate_roll.value if _rotate_roll else 0.0
+	values["rotate_pitch"] = _rotate_pitch.value if _rotate_pitch else 0.0
+	values["rotate_yaw"] = _rotate_yaw.value if _rotate_yaw else 0.0
+	values["scale_factor"] = _scale_factor.value if _scale_factor else 1.0
+	values["scale_dist"] = _scale_dist.pressed if _scale_dist else true
+	values["scale_size"] = _scale_size.pressed if _scale_size else true
+	values["mirror_x"] = _mirror_x.pressed if _mirror_x else false
+	values["mirror_y"] = _mirror_y.pressed if _mirror_y else false
+	values["mirror_z"] = _mirror_z.pressed if _mirror_z else false
+	values["use_pivot"] = _use_pivot_cb.pressed if _use_pivot_cb else false
+	values["pivot_ball"] = _pivot_ball.value if _pivot_ball else 0.0
+	LnzLiveUtils.save_config("MoveProperties", values, "user://settings.cfg")
+
+func load_settings() -> void:
+	var data: Dictionary = LnzLiveUtils.load_config("MoveProperties", "user://settings.cfg")
+	if data.empty():
+		return
+
+	print("[STATUS] MoveModeSettings: loading settings configuration")
+	_is_loading_settings = true
+
+	var constraint: String = data.get("constraint_mode", "Free")
+	_on_constraint_selected(constraint)
+
+	_align_mode_option.selected = data.get("align_mode", 1)
+
+	if _nudge_x: _nudge_x.value = data.get("nudge_x", 0.0)
+	if _nudge_y: _nudge_y.value = data.get("nudge_y", 0.0)
+	if _nudge_z: _nudge_z.value = data.get("nudge_z", 0.0)
+
+	if _rotate_roll: _rotate_roll.value = data.get("rotate_roll", 0.0)
+	if _rotate_pitch: _rotate_pitch.value = data.get("rotate_pitch", 0.0)
+	if _rotate_yaw: _rotate_yaw.value = data.get("rotate_yaw", 0.0)
+
+	if _scale_factor: _scale_factor.value = data.get("scale_factor", 1.0)
+	if _scale_dist: _scale_dist.pressed = data.get("scale_dist", true)
+	if _scale_size: _scale_size.pressed = data.get("scale_size", true)
+
+	if _mirror_x: _mirror_x.pressed = data.get("mirror_x", false)
+	if _mirror_y: _mirror_y.pressed = data.get("mirror_y", false)
+	if _mirror_z: _mirror_z.pressed = data.get("mirror_z", false)
+
+	if _use_pivot_cb: _use_pivot_cb.pressed = data.get("use_pivot", false)
+	if _pivot_ball: _pivot_ball.value = data.get("pivot_ball", 0.0)
+
+	_is_loading_settings = false
+
+
+### TOOLS / BUTTONS ###
+# _on_ApplyButton_pressed
+# _on_ClearButton_pressed
+# _on_DuplicateButton_pressed
+# _on_Align_pressed
+# _on_Snap_pressed
+# _on_ApplyNudge_pressed
+# _on_ApplyRotate_pressed
+# _on_ApplyScale_pressed
+# _on_Flip_pressed
+
+func _on_ApplyButton_pressed() -> void:
+	emit_signal("apply_moves")
+
+func _on_ClearButton_pressed() -> void:
+	emit_signal("clear_moves")
+
+func _on_DuplicateButton_pressed() -> void:
+	emit_signal("duplicate_selection")
+
+func _on_Align_pressed(axis: String) -> void:
+	emit_signal("align_selection", axis, _align_mode_option.selected)
+
+func _on_Snap_pressed(axis: String, direction: int) -> void:
+	emit_signal("snap_selection", axis, direction)
+
+func _on_ApplyNudge_pressed() -> void:
+	var dx: float = _nudge_x.value if _nudge_x else 0.0
+	var dy: float = _nudge_y.value if _nudge_y else 0.0
+	var dz: float = _nudge_z.value if _nudge_z else 0.0
+	emit_signal("nudge_selection", Vector3(dx, dy, dz))
+
+func _on_ApplyRotate_pressed() -> void:
+	var roll: float = _rotate_roll.value if _rotate_roll else 0.0
+	var pitch: float = _rotate_pitch.value if _rotate_pitch else 0.0
+	var yaw: float = _rotate_yaw.value if _rotate_yaw else 0.0
+	
+	var pivot_id: int = -1
+	if _use_pivot_cb and _use_pivot_cb.pressed and _pivot_ball:
+		pivot_id = int(_pivot_ball.value)
+	
+	emit_signal("rotate_selection", Vector3(pitch, yaw, roll), pivot_id)
+
+func _on_ApplyScale_pressed() -> void:
+	var factor: float = max(0.01, _scale_factor.value if _scale_factor else 1.0)
+	var scale_dist: bool = _scale_dist.pressed if _scale_dist else true
+	var scale_size: bool = _scale_size.pressed if _scale_size else true
+
+	var pivot_id: int = -1
+	if _use_pivot_cb and _use_pivot_cb.pressed and _pivot_ball:
+		pivot_id = int(_pivot_ball.value)
+
+	emit_signal("apply_scale", factor, scale_dist, scale_size, pivot_id)
+
+func _on_Flip_pressed(axis: String) -> void:
+	var vec: Vector3 = Vector3.ONE
+	if axis == "x": vec.x = -1.0
+	elif axis == "y": vec.y = -1.0
+	elif axis == "z": vec.z = -1.0
+	
+	var pivot_id: int = -1
+	if _use_pivot_cb and _use_pivot_cb.pressed and _pivot_ball:
+		pivot_id = int(_pivot_ball.value)
+	
+	emit_signal("flip_selection", vec, pivot_id)
+
+
+### SIGNAL CALLBACKS ###
+# _on_UnselectButton_pressed
+# _on_UnselectSide_pressed
+# _on_group_btn_pressed
+# _on_LockAll_pressed
+# _on_UnlockAll_pressed
+# _on_LockedBallz_text_entered
+# _on_LockedBallz_text_changed
+# _on_AffectedBallz_text_entered
+# _on_AffectedBallz_text_changed
+# _on_constraint_selected
+
+func _on_UnselectButton_pressed() -> void:
+	emit_signal("unselect_all")
+
+func _on_UnselectSide_pressed(side: String) -> void:
+	emit_signal("unselect_side", side)
+
+func _on_group_btn_pressed(group_name: String) -> void:
+	emit_signal("select_group", group_name)
+
+func _on_LockAll_pressed() -> void:
+	emit_signal("lock_all")
+
+func _on_UnlockAll_pressed() -> void:
+	emit_signal("unlock_all")
+
+func _on_LockedBallz_text_entered(new_text: String) -> void:
+	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
+	emit_signal("select_locked_balls_by_ids", ids)
+	if _locked_ballz:
+		_locked_ballz.release_focus()
+
+func _on_LockedBallz_text_changed(new_text: String) -> void:
+	if _locked_ballz and _locked_ballz.has_focus():
+		return
+	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
+	emit_signal("select_locked_balls_by_ids", ids)
+
+func _on_constraint_selected(selected_name: String) -> void:
+	current_constraint_mode = selected_name
+	
+	for i in range(_constraint_buttons.size()):
+		var c: String = ["Free", "LockX", "LockY", "LockZ", "LockXY", "LockXZ", "LockYZ"][i]
+		if _constraint_buttons[i]:
+			_constraint_buttons[i].pressed = (c == selected_name)
+
+	if not _is_loading_settings:
+		save_settings()
+
+func _on_AffectedBallz_text_entered(new_text: String) -> void:
+	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
+	emit_signal("select_balls_by_ids", ids)
+	if _affected_ballz:
+		_affected_ballz.release_focus()
+
+func _on_AffectedBallz_text_changed(new_text: String) -> void:
+	if _affected_ballz and _affected_ballz.has_focus():
+		return
+	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
+	emit_signal("select_balls_by_ids", ids)
+
+
+### SETTINGS UI ###
+# _on_pivot_ui_changed
+# _on_setting_changed
+# _on_reset_defaults_pressed
+
+func _on_pivot_ui_changed(_arg = null) -> void:
+	emit_signal("pivot_changed")
+	if not _is_loading_settings:
+		save_settings()
+
+func _on_setting_changed(_arg = null) -> void:
+	if _is_loading_settings:
+		return
+	save_settings()
+
+func _on_reset_defaults_pressed() -> void:
+	_is_loading_settings = true
+
+	_on_constraint_selected("Free")
+
+	_align_mode_option.selected = 1 # Center
+
+	if _nudge_x: _nudge_x.value = 0.0
+	if _nudge_y: _nudge_y.value = 0.0
+	if _nudge_z: _nudge_z.value = 0.0
+
+	if _rotate_roll: _rotate_roll.value = 0.0
+	if _rotate_pitch: _rotate_pitch.value = 0.0
+	if _rotate_yaw: _rotate_yaw.value = 0.0
+
+	if _scale_factor: _scale_factor.value = 1.0
+	if _scale_dist: _scale_dist.pressed = true
+	if _scale_size: _scale_size.pressed = true
+
+	if _mirror_x: _mirror_x.pressed = false
+	if _mirror_y: _mirror_y.pressed = false
+	if _mirror_z: _mirror_z.pressed = false
+
+	if _use_pivot_cb: _use_pivot_cb.pressed = false
+	if _pivot_ball: _pivot_ball.value = 0.0
+
+	_is_loading_settings = false
+	save_settings()
+
+
+### STATES & HELPERS ###
+# set_queued_count
+# _update_move_buttons
+# update_selected_balls_text
+# update_locked_balls_text
+# update_pivot_max
+# get_constraints
+# get_mirror_vector
+# is_mirror_x_active
+# is_use_pivot_active
+# get_pivot_ball_id
+# set_pivot_ball
+# change_nudge_value
+# apply_nudge_axis
+# _read_mirror_state
 
 func set_queued_count(count: int) -> void:
+	_pending_move_count = count
 	if _queued_label:
 		_queued_label.text = "Queued Moves: " + str(count)
+	_update_move_buttons()
+
+func _update_move_buttons() -> void:
+	if _pending_move_count > 0:
+		_apply_button.text = "Apply (%d)" % _pending_move_count
+	else:
+		_apply_button.text = "Apply"
+	
+	if _clear_button:
+		_clear_button.disabled = _pending_move_count == 0
+
+func update_selected_balls_text(ball_ids: Array) -> void:
+	if _affected_ballz and not _affected_ballz.has_focus():
+		LnzLiveUtils.update_ball_text(_affected_ballz, ball_ids)
+
+func update_locked_balls_text(ball_ids: Array) -> void:
+	if _locked_ballz and not _locked_ballz.has_focus():
+		LnzLiveUtils.update_ball_text(_locked_ballz, ball_ids)
+
+func update_pivot_max(max_balls: int) -> void:
+	if _pivot_ball:
+		_pivot_ball.max_value = max(0, max_balls - 1)
 
 func get_constraints() -> Dictionary:
 	var res: Dictionary = {"x": false, "y": false, "z": false}
@@ -215,6 +495,20 @@ func get_mirror_vector() -> Vector3:
 func is_mirror_x_active() -> bool:
 	return _mirror_x.pressed if _mirror_x else false
 
+func is_use_pivot_active() -> bool:
+	return _use_pivot_cb.pressed if _use_pivot_cb else false
+
+func get_pivot_ball_id() -> int:
+	if _pivot_ball and _use_pivot_cb and _use_pivot_cb.pressed:
+		return int(_pivot_ball.value)
+	return -1
+
+func set_pivot_ball(id: int) -> void:
+	if _pivot_ball and _use_pivot_cb:
+		_pivot_ball.value = id
+		_use_pivot_cb.pressed = true
+		emit_signal("pivot_changed")
+
 func change_nudge_value(axis: String, delta: float) -> void:
 	var sb: SpinBox = null
 	if axis == "x": sb = _nudge_x
@@ -236,280 +530,9 @@ func apply_nudge_axis(axis: String, dirsign: float) -> void:
 		elif axis == "z": vector.z = amount
 		emit_signal("nudge_selection", vector)
 
-func update_selected_balls_text(ball_ids: Array) -> void:
-	if _affected_ballz and _affected_ballz.has_focus():
-		return
-
-	ball_ids.sort()
-	
-	if ball_ids.empty():
-		if _affected_ballz:
-			_affected_ballz.text = ""
-		return
-	
-	var start: int = ball_ids[0]
-	var prev: int = start
-	var ranges: Array = []
-	
-	for i in range(1, ball_ids.size()):
-		var curr: int = ball_ids[i]
-		if curr == prev + 1:
-			prev = curr
-		else:
-			if start == prev:
-				ranges.append(str(start))
-			else:
-				ranges.append(str(start) + "-" + str(prev))
-			start = curr
-			prev = curr
-			
-	if start == prev:
-		ranges.append(str(start))
-	else:
-		ranges.append(str(start) + "-" + str(prev))
-		
-	## Replaced PoolStringArray allocation with plain Array.
-	## Godot 3.2 has no Array.join(), so build string manually.
-	if _affected_ballz:
-		var s: String = ""
-		for i in range(ranges.size()):
-			if i > 0:
-				s += ","
-			s += str(ranges[i])
-		_affected_ballz.text = s
-
-func update_pivot_max(max_balls: int) -> void:
-	if _pivot_ball:
-		_pivot_ball.max_value = max(0, max_balls - 1)
-
-
-func _on_group_btn_pressed(group_name: String) -> void:
-	emit_signal("select_group", group_name)
-
-func _on_ApplyButton_pressed() -> void:
-	emit_signal("apply_moves")
-
-func _on_ClearButton_pressed() -> void:
-	emit_signal("clear_moves")
-
-func _on_UnselectButton_pressed() -> void:
-	emit_signal("unselect_all")
-
-func _on_UnselectSide_pressed(side: String) -> void:
-	emit_signal("unselect_side", side)
-
-func _on_LockAll_pressed() -> void:
-	emit_signal("lock_all")
-
-func _on_UnlockAll_pressed() -> void:
-	emit_signal("unlock_all")
-
-func _on_LockedBallz_text_entered(new_text: String) -> void:
-	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
-	emit_signal("select_locked_balls_by_ids", ids)
-	if _locked_ballz:
-		_locked_ballz.release_focus()
-
-func _on_LockedBallz_text_changed(new_text: String) -> void:
-	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
-	emit_signal("select_locked_balls_by_ids", ids)
-func _on_constraint_selected(selected_name: String) -> void:
-	current_constraint_mode = selected_name
-	
-	for i in range(_constraint_buttons.size()):
-		var c: String = ["Free", "LockX", "LockY", "LockZ", "LockXY", "LockXZ", "LockYZ"][i]
-		if _constraint_buttons[i]:
-			_constraint_buttons[i].pressed = (c == selected_name)
-
-	if not _is_loading_settings:
-		save_settings()
-
-func _on_Align_pressed(axis: String) -> void:
-	emit_signal("align_selection", axis, _align_mode_option.selected)
-
-func _on_Snap_pressed(axis: String, direction: int) -> void:
-	emit_signal("snap_selection", axis, direction)
-
-func _on_ApplyNudge_pressed() -> void:
-	var dx: float = _nudge_x.value if _nudge_x else 0.0
-	var dy: float = _nudge_y.value if _nudge_y else 0.0
-	var dz: float = _nudge_z.value if _nudge_z else 0.0
-	emit_signal("nudge_selection", Vector3(dx, dy, dz))
-
-func _on_ApplyRotate_pressed() -> void:
-	var roll: float = _rotate_roll.value if _rotate_roll else 0.0
-	var pitch: float = _rotate_pitch.value if _rotate_pitch else 0.0
-	var yaw: float = _rotate_yaw.value if _rotate_yaw else 0.0
-	
-	var pivot_id: int = -1
-	if _use_pivot_cb and _use_pivot_cb.pressed and _pivot_ball:
-		pivot_id = int(_pivot_ball.value)
-	
-	emit_signal("rotate_selection", Vector3(pitch, yaw, roll), pivot_id)
-
-func _on_ApplyScale_pressed() -> void:
-	var factor: float = _scale_factor.value if _scale_factor else 1.0
-	var scale_dist: bool = _scale_dist.pressed if _scale_dist else true
-	var scale_size: bool = _scale_size.pressed if _scale_size else true
-
-	var pivot_id: int = -1
-	if _use_pivot_cb and _use_pivot_cb.pressed and _pivot_ball:
-		pivot_id = int(_pivot_ball.value)
-
-	emit_signal("apply_scale", factor, scale_dist, scale_size, pivot_id)
-
-func _on_Flip_pressed(axis: String) -> void:
-	var vec: Vector3 = Vector3.ONE
-	if axis == "x": vec.x = -1.0
-	elif axis == "y": vec.y = -1.0
-	elif axis == "z": vec.z = -1.0
-	
-	var pivot_id: int = -1
-	if _use_pivot_cb and _use_pivot_cb.pressed and _pivot_ball:
-		pivot_id = int(_pivot_ball.value)
-	
-	emit_signal("flip_selection", vec, pivot_id)
-
-func set_pivot_ball(id: int) -> void:
-	if _pivot_ball and _use_pivot_cb:
-		_pivot_ball.value = id
-		_use_pivot_cb.pressed = true
-		emit_signal("pivot_changed")
-
-func _on_AffectedBallz_text_entered(new_text: String) -> void:
-	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
-	emit_signal("select_balls_by_ids", ids)
-	if _affected_ballz:
-		_affected_ballz.release_focus()
-
-func _on_AffectedBallz_text_changed(new_text: String) -> void:
-	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
-	emit_signal("select_balls_by_ids", ids)
-
-func _on_pivot_ui_changed(_arg = null) -> void:
-	emit_signal("pivot_changed")
-	if not _is_loading_settings:
-		save_settings()
-
-func _connect_settings_signals() -> void:
-	_align_mode_option.connect("item_selected", self, "_on_setting_changed")
-	_nudge_x.connect("value_changed", self, "_on_setting_changed")
-	_nudge_y.connect("value_changed", self, "_on_setting_changed")
-	_nudge_z.connect("value_changed", self, "_on_setting_changed")
-
-	_mirror_x.connect("toggled", self, "_on_setting_changed")
-	_mirror_y.connect("toggled", self, "_on_setting_changed")
-	_mirror_z.connect("toggled", self, "_on_setting_changed")
-
-	_rotate_roll.connect("value_changed", self, "_on_setting_changed")
-	_rotate_pitch.connect("value_changed", self, "_on_setting_changed")
-	_rotate_yaw.connect("value_changed", self, "_on_setting_changed")
-
-	_scale_factor.connect("value_changed", self, "_on_setting_changed")
-	_scale_dist.connect("toggled", self, "_on_setting_changed")
-	_scale_size.connect("toggled", self, "_on_setting_changed")
-
-	if _reset_defaults:
-		_reset_defaults.connect("pressed", self, "_on_reset_defaults_pressed")
-
-func _on_setting_changed(_arg = null) -> void:
-	if _is_loading_settings:
-		return
-	save_settings()
-
-func save_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK and err != ERR_FILE_NOT_FOUND:
-		print("Error loading settings for save: ", err)
-		return
-
-	config.set_value("MoveProperties", "constraint_mode", current_constraint_mode)
-	config.set_value("MoveProperties", "align_mode", _align_mode_option.selected)
-
-	config.set_value("MoveProperties", "nudge_x", _nudge_x.value if _nudge_x else 0.0)
-	config.set_value("MoveProperties", "nudge_y", _nudge_y.value if _nudge_y else 0.0)
-	config.set_value("MoveProperties", "nudge_z", _nudge_z.value if _nudge_z else 0.0)
-
-	config.set_value("MoveProperties", "rotate_roll", _rotate_roll.value if _rotate_roll else 0.0)
-	config.set_value("MoveProperties", "rotate_pitch", _rotate_pitch.value if _rotate_pitch else 0.0)
-	config.set_value("MoveProperties", "rotate_yaw", _rotate_yaw.value if _rotate_yaw else 0.0)
-
-	config.set_value("MoveProperties", "scale_factor", _scale_factor.value if _scale_factor else 1.0)
-	config.set_value("MoveProperties", "scale_dist", _scale_dist.pressed if _scale_dist else true)
-	config.set_value("MoveProperties", "scale_size", _scale_size.pressed if _scale_size else true)
-
-	config.set_value("MoveProperties", "mirror_x", _mirror_x.pressed if _mirror_x else false)
-	config.set_value("MoveProperties", "mirror_y", _mirror_y.pressed if _mirror_y else false)
-	config.set_value("MoveProperties", "mirror_z", _mirror_z.pressed if _mirror_z else false)
-
-	config.set_value("MoveProperties", "use_pivot", _use_pivot_cb.pressed if _use_pivot_cb else false)
-	config.set_value("MoveProperties", "pivot_ball", _pivot_ball.value if _pivot_ball else 0.0)
-
-	var save_err: int = config.save(SETTINGS_PATH)
-	if save_err != OK:
-		print("Error saving MoveModeSettings: ", save_err)
-
-func load_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK:
-		return
-
-	print("[STATUS] MoveModeSettings: loading settings configuration")
-	_is_loading_settings = true
-
-	var constraint: String = config.get_value("MoveProperties", "constraint_mode", "Free")
-	_on_constraint_selected(constraint)
-
-	_align_mode_option.selected = config.get_value("MoveProperties", "align_mode", 1)
-
-	if _nudge_x: _nudge_x.value = config.get_value("MoveProperties", "nudge_x", 0.0)
-	if _nudge_y: _nudge_y.value = config.get_value("MoveProperties", "nudge_y", 0.0)
-	if _nudge_z: _nudge_z.value = config.get_value("MoveProperties", "nudge_z", 0.0)
-
-	if _rotate_roll: _rotate_roll.value = config.get_value("MoveProperties", "rotate_roll", 0.0)
-	if _rotate_pitch: _rotate_pitch.value = config.get_value("MoveProperties", "rotate_pitch", 0.0)
-	if _rotate_yaw: _rotate_yaw.value = config.get_value("MoveProperties", "rotate_yaw", 0.0)
-
-	if _scale_factor: _scale_factor.value = config.get_value("MoveProperties", "scale_factor", 1.0)
-	if _scale_dist: _scale_dist.pressed = config.get_value("MoveProperties", "scale_dist", true)
-	if _scale_size: _scale_size.pressed = config.get_value("MoveProperties", "scale_size", true)
-
-	if _mirror_x: _mirror_x.pressed = config.get_value("MoveProperties", "mirror_x", false)
-	if _mirror_y: _mirror_y.pressed = config.get_value("MoveProperties", "mirror_y", false)
-	if _mirror_z: _mirror_z.pressed = config.get_value("MoveProperties", "mirror_z", false)
-
-	if _use_pivot_cb: _use_pivot_cb.pressed = config.get_value("MoveProperties", "use_pivot", false)
-	if _pivot_ball: _pivot_ball.value = config.get_value("MoveProperties", "pivot_ball", 0.0)
-
-	_is_loading_settings = false
-
-func _on_reset_defaults_pressed() -> void:
-	_is_loading_settings = true
-
-	_on_constraint_selected("Free")
-
-	_align_mode_option.selected = 1 # Center
-
-	if _nudge_x: _nudge_x.value = 0.0
-	if _nudge_y: _nudge_y.value = 0.0
-	if _nudge_z: _nudge_z.value = 0.0
-
-	if _rotate_roll: _rotate_roll.value = 0.0
-	if _rotate_pitch: _rotate_pitch.value = 0.0
-	if _rotate_yaw: _rotate_yaw.value = 0.0
-
-	if _scale_factor: _scale_factor.value = 1.0
-	if _scale_dist: _scale_dist.pressed = true
-	if _scale_size: _scale_size.pressed = true
-
-	if _mirror_x: _mirror_x.pressed = false
-	if _mirror_y: _mirror_y.pressed = false
-	if _mirror_z: _mirror_z.pressed = false
-
-	if _use_pivot_cb: _use_pivot_cb.pressed = false
-	if _pivot_ball: _pivot_ball.value = 0.0
-
-	_is_loading_settings = false
-	save_settings()
+func _read_mirror_state() -> Vector3:
+	return Vector3(
+		-1.0 if _mirror_x and _mirror_x.pressed else 1.0,
+		-1.0 if _mirror_y and _mirror_y.pressed else 1.0,
+		-1.0 if _mirror_z and _mirror_z.pressed else 1.0
+	)

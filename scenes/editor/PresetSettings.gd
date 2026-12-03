@@ -8,8 +8,6 @@ extends DraggablePanel
 ## 4. Handle advanced list transformations (mirroring and custom/preset rotation)
 ## 5. Emit the `eyedropper_toggled(is_on)` signal to activate the sampling tool
 
-var _is_loading_settings: bool = false
-
 signal eyedropper_toggled(is_on)
 signal apply_to_selection
 signal unselect_all
@@ -17,16 +15,17 @@ signal select_balls_by_ids(ids)
 
 onready var panel: Control = self
 onready var scroll_vbox = $VBoxContainer/ScrollContainer/VBoxContainer
-onready var paintballz_text_edit: TextEdit = scroll_vbox.get_node("RawLnzContainer/PaintballzTextEdit")
-onready var set_paintballz_button: Button = scroll_vbox.get_node("RawLnzContainer/SetPaintballzButton")
-onready var get_paintballz_button: Button = scroll_vbox.get_node("RawLnzContainer/GetPaintballzButton")
-onready var show_raw_button: Button = scroll_vbox.get_node("ShowRawButton")
-onready var raw_lnz_container: Control = scroll_vbox.get_node("RawLnzContainer")
-onready var paintballz_tree: Tree = scroll_vbox.get_node("PaintballzTree")
+onready var _affected_ballz: Control = find_node("AffectedBallz")
+onready var paintballz_text_edit: TextEdit = find_node("PaintballzTextEdit")
+onready var set_paintballz_button: Button = find_node("SetPaintballzButton")
+onready var get_paintballz_button: Button = find_node("GetPaintballzButton")
+onready var show_raw_button: Button = find_node("ShowRawButton")
+onready var raw_lnz_container: Control = find_node("RawLnzContainer")
+onready var paintballz_tree: Tree = find_node("PaintballzTree")
 
-onready var preview_viewport: Viewport = scroll_vbox.get_node("PreviewContainer/Viewport")
-onready var preview_camera: Camera = scroll_vbox.get_node("PreviewContainer/Viewport/PreviewWorld/Camera")
-onready var preview_world: Spatial = scroll_vbox.get_node("PreviewContainer/Viewport/PreviewWorld")
+onready var preview_viewport: Viewport = find_node("Viewport")
+onready var preview_camera: Camera = find_node("Camera")
+onready var preview_world: Spatial = find_node("PreviewWorld")
 
 var ball_scene: PackedScene = preload("res://Ball.tscn")
 var paintball_scene: PackedScene = preload("res://Paintball.tscn")
@@ -37,44 +36,45 @@ var ball_texture_list: Array = []
 
 var recolor_line_scene: PackedScene = preload("res://scenes/editor/RecolorLine.tscn")
 
-onready var eyedropper_toggle: CheckButton = scroll_vbox.get_node("ToolsContainer/EyedropperToggle")
-onready var exclude_eyes_chk: CheckBox = scroll_vbox.get_node("SelectionActions/ExcludeEyesCheckBox")
-onready var include_paintballz_chk: CheckBox = scroll_vbox.get_node("IncludeContainer/IncludePaintballzCheckBox")
-onready var scale_paintballz_chk: CheckBox = scroll_vbox.get_node("IncludeContainer/ScalePaintballzCheckBox")
+onready var eyedropper_toggle: CheckButton = find_node("EyedropperToggle")
+onready var exclude_eyes_chk: CheckBox = find_node("ExcludeEyesCheckBox")
+onready var include_paintballz_chk: CheckBox = find_node("IncludePaintballzCheckBox")
+onready var scale_paintballz_chk: CheckBox = find_node("ScalePaintballzCheckBox")
 
-onready var base_properties_grid: GridContainer = scroll_vbox.get_node("BasePropertiesGrid")
-onready var include_size_chk: CheckBox = base_properties_grid.get_node("IncludeSizeCheckBox")
-onready var include_color_chk: CheckBox = base_properties_grid.get_node("IncludeColorCheckBox")
-onready var include_outline_color_chk: CheckBox = base_properties_grid.get_node("IncludeOutlineColorCheckBox")
-onready var include_outline_chk: CheckBox = base_properties_grid.get_node("IncludeOutlineCheckBox")
-onready var include_fuzz_chk: CheckBox = base_properties_grid.get_node("IncludeFuzzCheckBox")
-onready var include_texture_chk: CheckBox = base_properties_grid.get_node("IncludeTextureCheckBox")
+onready var base_properties_grid: VBoxContainer = find_node("BasePropertiesContainer")
+onready var include_size_chk: CheckBox = find_node("IncludeSizeCheckBox")
+onready var include_color_chk: CheckBox = find_node("IncludeColorCheckBox")
+onready var include_outline_color_chk: CheckBox = find_node("IncludeOutlineColorCheckBox")
+onready var include_outline_chk: CheckBox = find_node("IncludeOutlineCheckBox")
+onready var include_fuzz_chk: CheckBox = find_node("IncludeFuzzCheckBox")
+onready var include_texture_chk: CheckBox = find_node("IncludeTextureCheckBox")
+onready var no_texture_rotate_chk: CheckBox = find_node("NoTextureRotateCheck")
 
-onready var size_spinbox: SpinBox = base_properties_grid.get_node("SizeContainer/SizeSpinBox")
-onready var size_mode_option: OptionButton = base_properties_grid.get_node("SizeContainer/SizeModeOption")
+onready var size_spinbox: SpinBox = find_node("SizeSpinBox")
+onready var size_mode_option: OptionButton = find_node("SizeModeOption")
 
-onready var color_edit = base_properties_grid.get_node("ColorLineEdit")
-onready var outline_color_edit = base_properties_grid.get_node("OutlineColorLineEdit")
-onready var outline_spinbox: SpinBox = base_properties_grid.get_node("OutlineSpinBox")
-onready var fuzz_spinbox: SpinBox = base_properties_grid.get_node("FuzzSpinBox")
-onready var texture_spinbox: SpinBox = base_properties_grid.get_node("TextureSpinBox")
+onready var color_edit = find_node("ColorLineEdit")
+onready var outline_color_edit = find_node("OutlineColorLineEdit")
+onready var outline_spinbox: SpinBox = find_node("OutlineSpinBox")
+onready var fuzz_spinbox: SpinBox = find_node("FuzzSpinBox")
+onready var texture_spinbox: SpinBox = find_node("TextureSpinBox")
 
-onready var roll_spinbox: SpinBox = scroll_vbox.get_node("CustomRotationContainer/RollSpinBox")
-onready var pitch_spinbox: SpinBox = scroll_vbox.get_node("CustomRotationContainer/PitchSpinBox")
-onready var yaw_spinbox: SpinBox = scroll_vbox.get_node("CustomRotationContainer/YawSpinBox")
+onready var roll_spinbox: SpinBox = find_node("RollSpinBox")
+onready var pitch_spinbox: SpinBox = find_node("PitchSpinBox")
+onready var yaw_spinbox: SpinBox = find_node("YawSpinBox")
 
-onready var size_scale_spin: SpinBox = scroll_vbox.get_node("ScaleSettingsGrid/SizeScaleSpinBox")
-onready var pos_scale_spin: SpinBox = scroll_vbox.get_node("ScaleSettingsGrid/PosScaleSpinBox")
-onready var link_scale_chk: CheckBox = scroll_vbox.get_node("ScaleSettingsGrid/LinkScaleCheckBox")
+onready var size_scale_spin: SpinBox = find_node("SizeScaleSpinBox")
+onready var pos_scale_spin: SpinBox = find_node("PosScaleSpinBox")
+onready var link_scale_chk: CheckBox = find_node("LinkScaleCheckBox")
 
-onready var mirror_x_btn: Button = scroll_vbox.get_node("MirrorGrid/MirrorXButton")
-onready var mirror_y_btn: Button = scroll_vbox.get_node("MirrorGrid/MirrorYButton")
-onready var mirror_z_btn: Button = scroll_vbox.get_node("MirrorGrid/MirrorZButton")
+onready var mirror_x_btn: Button = find_node("MirrorXButton")
+onready var mirror_y_btn: Button = find_node("MirrorYButton")
+onready var mirror_z_btn: Button = find_node("MirrorZButton")
 
-onready var recolor_rules_container = scroll_vbox.get_node("RecolorRulesContainer")
-onready var autofill_btn: Button = scroll_vbox.get_node("RecolorActions/AutofillRecolorsButton")
-onready var apply_recolor_btn: Button = scroll_vbox.get_node("RecolorActions/ApplyRecolorsButton")
-onready var clear_recolor_btn: Button = scroll_vbox.get_node("RecolorActions/ClearRecolorsButton")
+onready var recolor_rules_container = find_node("RecolorRulesContainer")
+onready var autofill_btn: Button = find_node("AutofillRecolorsButton")
+onready var apply_recolor_btn: Button = find_node("ApplyRecolorsButton")
+onready var clear_recolor_btn: Button = find_node("ClearRecolorsButton")
 
 var _base_paintballz_data: Array = []
 var source_ball_reference_size: float = 10
@@ -119,15 +119,14 @@ func _ready() -> void:
 	pos_scale_spin.connect("value_changed", self, "_on_scale_changed", [false])
 	link_scale_chk.connect("toggled", self, "_on_property_changed")
 
-	var apply_btn: Button = scroll_vbox.get_node("SelectionActions/ApplyButton")
+	var apply_btn: Button = find_node("ApplyButton")
 	apply_btn.connect("pressed", self, "_on_ApplyButton_pressed")
 
-	var unselect_btn: Button = scroll_vbox.get_node("SelectionActions/UnselectButton")
+	var unselect_btn: Button = find_node("UnselectButton")
 	unselect_btn.connect("pressed", self, "_on_UnselectButton_pressed")
 
-	var affected_ballz = scroll_vbox.get_node("AffectedBallz")
-	affected_ballz.connect("text_entered", self, "_on_AffectedBallz_text_entered")
-	affected_ballz.connect("text_changed", self, "_on_AffectedBallz_text_changed")
+	_affected_ballz.connect("text_entered", self, "_on_AffectedBallz_text_entered")
+	_affected_ballz.connect("text_changed", self, "_on_AffectedBallz_text_changed")
 
 	paintballz_tree.columns = 12
 	paintballz_tree.set_column_titles_visible(true)
@@ -153,14 +152,7 @@ func _ready() -> void:
 
 	connect("visibility_changed", self, "_on_visibility_changed")
 	
-	var viewport_size: Vector2 = get_viewport().size
-	var panel_size: Vector2 = panel.rect_size
-	
-	var default_x: float = (viewport_size.x - panel_size.x) / 2
-	var default_y: float = viewport_size.y - panel_size.y - 10
-	var default_pos: Vector2 = Vector2(default_x, default_y)
-	
-	panel.restore_position(default_pos)
+	restore_position(_default_position())
 
 	if not is_inside_tree():
 		return
@@ -176,7 +168,7 @@ func _ready() -> void:
 	_update_paintballz_tree_color_icons()
 
 func _refresh_active_palette_from_dog_generator() -> void:
-	var dog_gen = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var dog_gen = LnzLiveUtils.get_pet_node(get_tree().root)
 	if dog_gen:
 		if dog_gen.has_method("get_is_babyz_mode"):
 			if dog_gen.get_is_babyz_mode():
@@ -194,7 +186,7 @@ func _refresh_active_palette_from_dog_generator() -> void:
 		active_palette = LnzLiveUtils.DEFAULT_PALETTE
 
 func _connect_dog_generator_signal() -> void:
-	var dog_gen = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var dog_gen = LnzLiveUtils.get_pet_node(get_tree().root)
 	if dog_gen and dog_gen.has_signal("palette_changed"):
 		if dog_gen.is_connected("palette_changed", self, "_on_dog_generator_palette_changed"):
 			dog_gen.disconnect("palette_changed", self, "_on_dog_generator_palette_changed")
@@ -255,7 +247,7 @@ func set_palette(palette_name) -> void:
 	_update_recolor_rules_previews()
 
 func _get_current_palette_texture() -> Texture:
-	var dog_gen = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var dog_gen = LnzLiveUtils.get_pet_node(get_tree().root)
 	if dog_gen:
 		if dog_gen.has_method("get_is_babyz_mode"):
 			if dog_gen.get_is_babyz_mode():
@@ -475,7 +467,7 @@ func _split_and_clean_paintball(line: String) -> Array:
 	return cleaned_parts
 
 func _load_texture(texture_filename: String) -> Texture:
-	var root_node: Node = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var root_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
 	if root_node and root_node.has_method("load_texture"):
 		return root_node.load_texture(texture_filename, get_tree().root.get_node("Root/ResourcePreloader"))
 
@@ -674,6 +666,7 @@ func get_properties() -> Dictionary:
 	if include_texture_chk.pressed:
 		properties["texture_id"] = int(texture_spinbox.value)
 
+	properties["no_texture_rotate"] = no_texture_rotate_chk.pressed if is_instance_valid(no_texture_rotate_chk) else false
 	properties["apply_ballz"] = true
 	properties["apply_paintballz"] = include_paintballz_chk.pressed
 	properties["scale_paintballz"] = scale_paintballz_chk.pressed
@@ -711,6 +704,9 @@ func set_properties(properties: Dictionary) -> void:
 		fuzz_spinbox.value = properties.fuzz
 	if properties.has("texture_id"):
 		texture_spinbox.value = properties.texture_id
+
+	if is_instance_valid(no_texture_rotate_chk):
+		no_texture_rotate_chk.pressed = properties.get("no_texture_rotate", false)
 
 	roll_spinbox.value = 0
 	pitch_spinbox.value = 0
@@ -764,47 +760,14 @@ func _on_UnselectButton_pressed() -> void:
 func _on_AffectedBallz_text_entered(new_text: String) -> void:
 	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
 	emit_signal("select_balls_by_ids", ids)
-	scroll_vbox.get_node("AffectedBallz").release_focus()
+	_affected_ballz.release_focus()
 
 func _on_AffectedBallz_text_changed(new_text: String) -> void:
 	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
 	emit_signal("select_balls_by_ids", ids)
 
 func update_selected_balls_text(ball_ids: Array) -> void:
-	var affected_ballz = scroll_vbox.get_node("AffectedBallz")
-	if affected_ballz.has_focus():
-		return
-
-	ball_ids.sort()
-
-	if ball_ids.empty():
-		affected_ballz.text = ""
-		return
-
-	var start: int = ball_ids[0]
-	var prev: int = start
-	var ranges: Array = []
-
-	for i in range(1, ball_ids.size()):
-		var curr: int = ball_ids[i]
-		if curr == prev + 1:
-			prev = curr
-		else:
-			if start == prev:
-				ranges.append(str(start))
-			else:
-				ranges.append(str(start) + "-" + str(prev))
-			start = curr
-			prev = curr
-
-	if start == prev:
-		ranges.append(str(start))
-	else:
-		ranges.append(str(start) + "-" + str(prev))
-
-	var res_str: PoolStringArray = PoolStringArray(ranges)
-	affected_ballz.text = res_str.join(",")
-	res_str.resize(0)
+	LnzLiveUtils.update_ball_text(_affected_ballz, ball_ids)
 
 func _connect_settings_signals() -> void:
 	include_paintballz_chk.connect("toggled", self, "_on_property_changed")
@@ -815,74 +778,59 @@ func _connect_settings_signals() -> void:
 		reset_btn.connect("pressed", self, "_on_reset_defaults_pressed")
 
 func save_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK and err != ERR_FILE_NOT_FOUND:
-		print("Error loading settings for save: ", err)
-		return
-
-	config.set_value("PresetProperties", "size", size_spinbox.value)
-	config.set_value("PresetProperties", "size_mode", size_mode_option.selected)
-	config.set_value("PresetProperties", "color", color_edit.text)
-	config.set_value("PresetProperties", "outline_color", outline_color_edit.text)
-	config.set_value("PresetProperties", "outline", outline_spinbox.value)
-	config.set_value("PresetProperties", "fuzz", fuzz_spinbox.value)
-	config.set_value("PresetProperties", "texture", texture_spinbox.value)
-	
-	config.set_value("PresetProperties", "include_size", include_size_chk.pressed)
-	config.set_value("PresetProperties", "include_color", include_color_chk.pressed)
-	config.set_value("PresetProperties", "include_outline_color", include_outline_color_chk.pressed)
-	config.set_value("PresetProperties", "include_outline", include_outline_chk.pressed)
-	config.set_value("PresetProperties", "include_fuzz", include_fuzz_chk.pressed)
-	config.set_value("PresetProperties", "include_texture", include_texture_chk.pressed)
-	
-	config.set_value("PresetProperties", "size_scale", size_scale_spin.value)
-	config.set_value("PresetProperties", "pos_scale", pos_scale_spin.value)
-	config.set_value("PresetProperties", "link_scale", link_scale_chk.pressed)
-	
-	config.set_value("PresetProperties", "include_paintballz", include_paintballz_chk.pressed)
-	config.set_value("PresetProperties", "scale_paintballz", scale_paintballz_chk.pressed)
-	
-	config.set_value("PresetProperties", "paintballz_data", _base_paintballz_data)
-
-	var save_err: int = config.save(SETTINGS_PATH)
-	if save_err != OK:
-		print("Error saving PresetSettings: ", save_err)
+	var values: Dictionary = {}
+	values["size"] = size_spinbox.value
+	values["size_mode"] = size_mode_option.selected
+	values["color"] = color_edit.text
+	values["outline_color"] = outline_color_edit.text
+	values["outline"] = outline_spinbox.value
+	values["fuzz"] = fuzz_spinbox.value
+	values["texture"] = texture_spinbox.value
+	values["include_size"] = include_size_chk.pressed
+	values["include_color"] = include_color_chk.pressed
+	values["include_outline_color"] = include_outline_color_chk.pressed
+	values["include_outline"] = include_outline_chk.pressed
+	values["include_fuzz"] = include_fuzz_chk.pressed
+	values["include_texture"] = include_texture_chk.pressed
+	values["no_texture_rotate"] = no_texture_rotate_chk.pressed if is_instance_valid(no_texture_rotate_chk) else false
+	values["size_scale"] = size_scale_spin.value
+	values["pos_scale"] = pos_scale_spin.value
+	values["link_scale"] = link_scale_chk.pressed
+	values["include_paintballz"] = include_paintballz_chk.pressed
+	values["scale_paintballz"] = scale_paintballz_chk.pressed
+	values["paintballz_data"] = _base_paintballz_data
+	LnzLiveUtils.save_config("PresetProperties", values, "user://settings.cfg")
 
 func load_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK:
+	var data: Dictionary = LnzLiveUtils.load_config("PresetProperties", "user://settings.cfg")
+	if data.empty():
 		return
 	
 	print("[STATUS] PresetSettings: loading settings configuration")
 	_is_loading_settings = true
 
-	size_spinbox.value = config.get_value("PresetProperties", "size", 10.0)
-	size_mode_option.selected = config.get_value("PresetProperties", "size_mode", 2)
-	color_edit.text = config.get_value("PresetProperties", "color", "0")
-	outline_color_edit.text = config.get_value("PresetProperties", "outline_color", "0")
-	outline_spinbox.value = config.get_value("PresetProperties", "outline", -1.0)
-	fuzz_spinbox.value = config.get_value("PresetProperties", "fuzz", 0.0)
-	texture_spinbox.value = config.get_value("PresetProperties", "texture", -1.0)
-	
-	include_size_chk.pressed = config.get_value("PresetProperties", "include_size", true)
-	include_color_chk.pressed = config.get_value("PresetProperties", "include_color", true)
-	include_outline_color_chk.pressed = config.get_value("PresetProperties", "include_outline_color", true)
-	include_outline_chk.pressed = config.get_value("PresetProperties", "include_outline", true)
-	include_fuzz_chk.pressed = config.get_value("PresetProperties", "include_fuzz", true)
-	include_texture_chk.pressed = config.get_value("PresetProperties", "include_texture", true)
-	
-	size_scale_spin.value = config.get_value("PresetProperties", "size_scale", 1.0)
-	pos_scale_spin.value = config.get_value("PresetProperties", "pos_scale", 1.0)
-	link_scale_chk.pressed = config.get_value("PresetProperties", "link_scale", false)
-	
-	include_paintballz_chk.pressed = config.get_value("PresetProperties", "include_paintballz", true)
-	scale_paintballz_chk.pressed = config.get_value("PresetProperties", "scale_paintballz", false)
-	
-	_base_paintballz_data = config.get_value("PresetProperties", "paintballz_data", [])
+	size_spinbox.value = data.get("size", 10.0)
+	size_mode_option.selected = data.get("size_mode", 2)
+	color_edit.text = data.get("color", "0")
+	outline_color_edit.text = data.get("outline_color", "0")
+	outline_spinbox.value = data.get("outline", -1.0)
+	fuzz_spinbox.value = data.get("fuzz", 0.0)
+	texture_spinbox.value = data.get("texture", -1.0)
+	include_size_chk.pressed = data.get("include_size", true)
+	include_color_chk.pressed = data.get("include_color", true)
+	include_outline_color_chk.pressed = data.get("include_outline_color", true)
+	include_outline_chk.pressed = data.get("include_outline", true)
+	include_fuzz_chk.pressed = data.get("include_fuzz", true)
+	include_texture_chk.pressed = data.get("include_texture", true)
+	if is_instance_valid(no_texture_rotate_chk):
+		no_texture_rotate_chk.pressed = data.get("no_texture_rotate", false)
+	size_scale_spin.value = data.get("size_scale", 1.0)
+	pos_scale_spin.value = data.get("pos_scale", 1.0)
+	link_scale_chk.pressed = data.get("link_scale", false)
+	include_paintballz_chk.pressed = data.get("include_paintballz", true)
+	scale_paintballz_chk.pressed = data.get("scale_paintballz", false)
+	_base_paintballz_data = data.get("paintballz_data", [])
 	_populate_tree_from_base()
-	
 	_is_loading_settings = false
 
 func _on_reset_defaults_pressed() -> void:
@@ -902,6 +850,8 @@ func _on_reset_defaults_pressed() -> void:
 	include_outline_chk.pressed = true
 	include_fuzz_chk.pressed = true
 	include_texture_chk.pressed = true
+	if is_instance_valid(no_texture_rotate_chk):
+		no_texture_rotate_chk.pressed = false
 	
 	size_scale_spin.value = 1.0
 	pos_scale_spin.value = 1.0
@@ -1106,7 +1056,7 @@ func _update_recolor_rules_previews() -> void:
 			LnzLiveUtils.update_color_list_previews(ac_prev, ac.text, _get_cached_palette_colors())
 
 func _get_cached_palette_colors() -> Array:
-	var dog_gen = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var dog_gen = LnzLiveUtils.get_pet_node(get_tree().root)
 	var is_babyz: bool = false
 	
 	if dog_gen:

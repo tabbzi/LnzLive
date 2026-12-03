@@ -71,7 +71,7 @@ product_name: LnzLive Petz & Babyz
 file_description: A visual editor for P.F. Magic game files!
 ```
 
-The following settings for Resources in export pabel are also required:
+The following settings for Resources in export panel are also required:
 
 ```
 export_mode: Export all resources in the project
@@ -104,6 +104,69 @@ The pipeline flows as follows: **Text Input \-\> LNZ Parser \-\> Data Classes \-
 3. **Model Generator (`scenes/dog_generator.gd`)**: Process takes structured data (alongside model `.bhd` and animations `.bdt` frame data) to dynamically create and configure Godot visual nodes.
 4. **Viewport (`scenes/editor/PetViewContainer.gd`)**: The generated model is rendered in the 3D viewport. The user interacts via 2D mouse inputs (raycasting, dragging, selecting), which in turn signal changes back to the Text Input.
 
+### Data Flow Details
+
+**Text → Visual:** `LnzTextEdit` saves → `dog_generator._on_OptionButton_file_saved()` → `generate_pet()` → `recompose_model()` → `init_visual_balls()` → `generate_balls/lines/polygons()`.
+
+**Visual → Text:** `PetViewContainer` input → `LnzTextEdit` update → Signals → `dog_generator.recompose_model()` → rebuild.
+
+**Undo:** Dual history: `SNAPSHOT` (full text) and `LOGICAL` (single-line diff, merged if <300ms same ID).
+
+### BHD / BDT Binary Formats
+
+**BHD (Binary Header):** Model definition file containing ball count, default sizes, and byte offset ranges mapping to BDT frames. Uses heuristic fallback scanning for custom/non-standard files.
+
+**BDT (Binary Animation):** Animation frame data containing `Vector3` position and rotation data for each ball at each frame.
+
+Both parsers are in `data_classes/bhd_parser.gd` and `data_classes/bdt_parser.gd`. They are included in `resources/animations/` and parsed at runtime. Custom or non-standard files may require heuristic fallback parsing.
+
+### Export Process
+
+LnzLive is configured to export to three platforms via `export_presets.cfg`:
+
+| Platform | Export Path | Template |
+|---|---|---|
+| **HTML5 (Web)** | `export/index.html` | `godot.javascript.opt.zip` / `godot.javascript.opt.debug.zip` |
+| **Windows Desktop** | `export/LnzLive_PB-beta-v###-preview-##.exe` | `godot.windows.opt.64.exe` / `godot.windows.opt.debug.64.exe` |
+| **Linux/X11** | `export/LnzLive_PB-beta-v###-preview-##.x11_64.x86_64` | `godot.x11.opt.64` |
+
+**Export templates** are provided by [Draconizations/godot-petz](https://github.com/Draconizations/godot-petz/releases/tag/v0.1.0) and stored in the `export/` folder. Both release and debug versions are included.
+
+**Required export settings:**
+
+```
+export_filter = "all_resources"
+include_filter = "*.bmp,*.lnz,*.bdt,*.bhd,*.png,*.gif,*.ico,*.ttf,*.json"
+exclude_filter = "export/,addons/,engine/,local/,test/,*.rst"
+```
+
+**Windows-specific:**
+```
+64_bits = true
+embed_pck = true
+s3tc = true
+no_bptc_fallbacks = true
+timestamp = true
+codesign/timestamp = true
+```
+
+**Linux-specific:**
+```
+64_bits = true
+embed_pck = true
+s3tc = true
+no_bptc_fallbacks = true
+```
+
+**Web-specific:**
+```
+html/full_window_size = true
+custom_template/debug = "path/to/godot.javascript.opt.debug.zip"
+custom_template/release = "path/to/godot.javascript.opt.zip"
+```
+
+To test the web export locally, serve from the export directory using `python -m http.server 8080` and navigate to `http://localhost:8080`. Note that host or browser restrictions (e.g., clipboard access, host policies) may prevent the web version from catching everything that could go wrong when hosting LnzLive online (e.g., on itch.io).
+
 ### Logic
 
 1. **User interacts via Viewport:** A user clicks and drags a 3D ball. PetViewContainer.gd uses Godot's 3D raycasting to identify the node, reads its attached metadata (like `ball_no`), and translates the 3D drag delta into LNZ integer units.  
@@ -125,6 +188,17 @@ The pipeline flows as follows: **Text Input \-\> LNZ Parser \-\> Data Classes \-
 #### Atlas (PNG) files
 
 ### Palettes
+
+## Autoload Singletons
+
+LnzLive uses Godot's autoload system to register global singletons. These are configured in `project.godot` under the `[autoload]` section:
+
+| Singleton | Script |
+|---|---|
+| **KeyBallsData** | `data_classes/key_balls_data.gd` |
+| **PaletteCache** | `data_classes/palette_cache.gd` |
+| **HotkeyManager** | `data_classes/hotkey_manager.gd` |
+| **PaintballLayerManager** | `data_classes/paintball_layer_manager.gd` |
 
 ## Graphics
 
@@ -205,6 +279,9 @@ This directory holds the parsers, utils, and memory structures that bridge raw t
 * `paintball_data.gd`: Memory structure for `[Paint Ballz]`. Pre-calculates `normalised_position` which is required for placing paintballz on surface of base ballz.
 * `line_data.gd`: Memory structure for `[Linez]`, storing start/end ballz IDs and linez properties (e.g., left/right edge outline colors).
 * `polygon_data.gd`: Memory structure for `[Polygons]`, representing flat 2D rectangles connecting 3 or 4 ballz.
+* `texture_cache.gd`: `Reference` class managing texture loading with caching, atlas manifest parsing/lookup, and palette resolution. Holds its own `_texture_cache`, `_atlas_manifest`, `_atlas_manifest_normalized`, and `_atlas_textures` dictionaries. Initialized via `init(atlas_manifest_data)` with the parsed JSON manifest.
+* `visibility_manager.gd`: `Reference` class managing visibility logic for balls, lines, and polygons. Takes a reference to `dog_generator` via `init(self)` during setup and operates directly on generator state (`gen.draw_balls`, `gen.ball_map`, `gen._hidden_balls`, etc.) without owning any state itself.
+* `paintball_manager.gd`: `Reference` class managing paintball instance creation, visual setup, pending/auto paintball data, and layer management. Takes a reference to `dog_generator` via `init(self)` and operates directly on generator state (`gen._pending_paintballs_data`, `gen.ball_map`, etc.) without owning any state itself.
 
 ### `scripts/`
 Core scripts that attach directly to the 3D visual nodes and manage their spatial properties for the shaders.
@@ -225,7 +302,7 @@ Custom Spatial shaders (`.tres`) designed to emulate P.F. Magic games rendering 
 
 Root controllers and initialization scripts.
 
-* `dog_generator.gd`: **"Model Generator"**. Central script generating model visuals. It takes structured LNZ data and `.bhd`/`.bdt` animations, computes extensions and scales, and generates spatial nodes (`Ball.tscn`, `Paintball.tscn`). Sets up dictionaries mapping LNZ IDs to actual nodes (e.g., ball_map`[48]` \= \<Node\>) allowing the UI to cross-reference 3D clicks back to text IDs.
+* `dog_generator.gd`: **"Model Generator"**. Central script coordinating model generation. Preloads and instantiates `TextureCache`, `VisibilityManager`, and `PaintballManager` as `Reference` delegates (`_tex_mgr`, `_vis_mgr`, `_pb_mgr`). Initializes them in `_ready()` (atlas manifest data passed to `_tex_mgr`, `self` passed to visibility and paintball managers). Delegates texture loading, visibility state, and paintball management to these managers. Takes structured LNZ data and `.bhd`/`.bdt` animations, computes extensions and scales, and generates spatial nodes (`Ball.tscn`, `Paintball.tscn`). Sets up dictionaries mapping LNZ IDs to actual nodes (e.g., `ball_map[48]` = \<Node\>) allowing the UI to cross-reference 3D clicks back to text IDs. All `export var` and `signal` declarations remain in this script so the Godot Inspector and scene tree signal connections stay intact.
 * `bootsplash.tscn / bootsplash.gd`: Handles the initial loading screen, restores persistent window positions/sizes from `user://settings.cfg` before launching the editor scene.
 
 ### `scenes/editor/`
@@ -234,7 +311,10 @@ The core UI, Viewport, and Text Editor functionalities.
 
 #### **Core Editors & Interaction**
 
-* `LnzTextEdit.gd`: Manages LNZ text as the source of truth. Manages the raw string array, handles file saving, backup creation, and undo/redo history. Helps commit visual 3D interactions to LNZ text blocks.  
+* `LnzTextEdit.gd`: Manages LNZ text as the source of truth. Manages the raw string array, handles file saving, backup creation. Core text finding/parsing/editing and ball operations. Undo/redo extracted to `LnzHistoryManager.gd`, find/replace extracted to `FindReplaceController.gd`, and mirroring extracted to `LnzMirrorController.gd`.  
+* `LnzHistoryManager.gd`: Extracted from `LnzTextEdit.gd`. Manages the dual undo/redo history (SNAPSHOT full-text checkpoints and LOGICAL single-line diffs). Uses Callable callbacks to interface with the text editor.  
+* `FindReplaceController.gd`: Extracted from `LnzTextEdit.gd`. Handles all find/replace UI callbacks and unified regex compilation. Provides `find_text()`, `replace_current()`, and `replace_all()` methods with shared pattern caching.  
+* `LnzMirrorController.gd`: Extracted from `LnzTextEdit.gd`. Handles all mirroring and symmetry operations (full left-to-right/right-to-left mirror and per-ball mirror-copy). Routes all mirror ID resolution through `_resolve_mirror_id`.  
 * `PetViewContainer.gd`: The 2D viewport overlay translating mouse inputs (clicks, drags) into 3D raycasts. It also manages all the Tools / Modes (Select, Move, Recolor, Paintball). Calculates 3D-to-2D dragging math and commits visual edits to `LnzTextEdit.gd`.  
 * `editor.tscn`: The root UI scene containing all layouts, panels, buttons, and viewports.
 
@@ -268,7 +348,73 @@ Most tools and modes have settings panels that extend `DraggablePanel.gd` to all
 
 ## Resources
 
-All the static assets, examples, and original game data required to render the models.
+### Model (BHD) files
+
+### Animation (BDT) files
+
+### LNZ files
+
+### Textures
+
+#### Loading
+
+All runtime texture loading goes through `texture_cache.gd:load_texture()`. The entry point determines the pathway by texture origin:
+
+```
+Is texture a user texture (user://) or game texture (res://)?
+│
+├─ res:// (game texture) → Path A: Atlas Lookup
+│   1. Look up basename in atlas_manifest.json (case-insensitive)
+│   2. Select petz_atlas or babyz_atlas based on is_babyz_mode
+│   3. Load atlas PNG from res://resources/texture_atlas/
+│   4. Create AtlasTexture with region from manifest
+│   5. Cache in _texture_cache, return
+│
+└─ user:// (user texture) → Path B: CPU-baked BMP
+    1. Look up basename in _path_cache (case-insensitive, recursive depth 3)
+    2. Call LnzLiveUtils.load_raw_8bit_bmp() on the file
+    3. Compare BMP palette vs DEFAULT_PALETTE / BABYZ_PALETTE / custom_lnz_palette
+    4. If palette matches (< 1.0 diff) → use raw indices as-is (FORMAT_L8)
+    5. If palette differs → requantize indices → create FORMAT_L8 ImageTexture
+    6. Cache in _texture_cache, return
+    │
+    └─ If Path B fails → Path C: petz_image.gd fallback
+        1. Try loaded_path (if found in _path_cache) or user:// + res:// candidates
+        2. Load via PETZ_IMAGE.load_image() (BMP parser or Godot PNG loader)
+        3. Convert to FORMAT_L8, create ImageTexture with FLAG_REPEAT
+        4. Cache in _texture_cache, return
+```
+
+All pathways also check `_texture_cache` first (keyed by lowercase filename + mode suffix) and fall through to a preloader lookup if everything else fails.
+
+#### Texture (BMP) files
+
+#### Atlas (PNG) files
+
+### Palettes
+
+## Texture Atlas System
+
+The texture atlas system is critical for performance. Instead of loading hundreds of individual BMP textures, LnzLive uses pre-baked sprite sheets (atlas textures) that pack multiple textures into a single image.
+
+### How it works:
+
+1. **Atlas Manifest:** A JSON manifest file maps individual texture IDs to their UV coordinates within the atlas.
+2. **Texture Cache:** `data_classes/texture_cache.gd` (`TextureCache` class) manages loading with caching. It holds `_texture_cache`, `_atlas_manifest`, `_atlas_manifest_normalized`, and `_atlas_textures` dictionaries.
+3. **Initialization:** `TextureCache.init(atlas_manifest_data)` is called during startup with the parsed JSON manifest.
+4. **Lookup Flow:** Atlas manifest → case-insensitive filename match → CPU-baked 8-bit BMP fallback → `ResourceLoader` → preloader fallback.
+5. **Normalization:** Manifest keys are case-normalized for lookup consistency.
+
+### Utility Scripts:
+
+- `scripts/texture_atlas_baker.gd`: Generates texture atlas from BMP textures
+- `scripts/texture_atlas_baker_per_game.gd`: Game-specific (Petz, Babyz) texture atlas baking script
+- `scripts/texture_reimporter.gd`: Re-imports modified textures into texture atlas
+- `scripts/thumbnail_baker.gd`: Generates thumbnail previews for FileTree
+
+You will rarely need to run or modify these scripts. They are primarily used during the build process when adding new textures to the project.
+
+## Resources
 
 - **`animations/`**: Contains the original binary `.bhd` and `.bdt` files for standard base models (e.g., `DOG`, `CAT`, `BABY`) and toys (e.g., `BONE`, `MOUSE`). These are parsed to determine base body proportions and frame-by-frame 3D positioning.
 - **`fonts/`**: Custom fonts used throughout the editor interface, including monospaced coding fonts (`PixelCode`, `CascadiaCode`) for the text editor and retro pixel fonts for the UI labels.
@@ -287,15 +433,15 @@ Currently, the data model that LnzLive builds from LNZ is temporary, and  the on
 
 The `.lnz` text file is the only thing that matters. The 3D viewport is just a visualization of that text. Never try to save changes directly to the 3D nodes and hope they stick. Always ensure your changes are serialized back to the `LnzTextEdit` script. If the text doesn't update, the visual change is temporary and will vanish on reload.
 
-### Check the Godot 3.2 documentation and use built-in linter
+### Check the Godot 3.5.2 documentation and use built-in linter
 
-LnzLive is basically locked to Godot version 3.2, unless someone is willing to take on migrating to Godot 4, which would be admirable but masochistic. The custom Godot engine is compiled for Windows and provided in `engine/godot.zip`, but you can compile from source in  from [mnemoli/godot-petz](https://github.com/mnemoli/godot-petz/ or [Draconizations/godot-petz](https://github.com/Draconizations/godot-petz/).
+When in doubt, check out the [Godot 3.5 docs](https://docs.godotengine.org/en/3.5/)!
 
 If you use code assistants, then anticipate that these will likely spit out Godot 4 syntax that just won't work for Godot 3. Notably, Godot 3 does not use `@onready`, `await`, or typed signals (`signal name(arg: Type)`).
 
 The Godot editor has a good built-in linter when you use its script editor, but you can also install Godot Tools extension for VSCode. Just keep in mind that for the linter to work outside of the editor, the editor needs to be open.
 
-When in doubt, check out the [Godot 3.5 docs](https://docs.godotengine.org/en/3.5/)!
+LnzLive is basically locked to Godot version 3.x, unless someone is willing to take on migrating to Godot 4, which would be admirable but masochistic.
 
 ## Helpers and utilities are your friend
 
@@ -327,6 +473,17 @@ Use the following method to send messages to both the debug window and in-editor
 
 Use descriptive prefixes to categorize messages: `[STATUS]`, `[ERROR]`, `[WARNING]`, `[TIME]`, `[HELPER]`, and also note the script from which the message originated (helps pinpoint bugs later, too!)
 
+### Debug Logging
+
+LnzLive also writes debug logs to a file via Godot's built-in logging system. The log path is configured in `project.godot`:
+
+```
+file_logging/enable_file_logging=true
+file_logging/log_path="user://logs/lnzlive_debug.log"
+```
+
+The log file is stored at `%APPDATA%/Godot/app_userdata/LnzLive/logs/lnzlive_debug.log` on Windows. This is useful for tracking down issues that occur outside of the Godot editor.
+
 ## Developer Tools
 
 ### Godot Unit Testing (GUT)
@@ -350,6 +507,6 @@ Check out [GUT v7.4.3 documentation](https://gut.readthedocs.io/en/godot_3x/inde
    - Click the "Run All" button. GUT will automatically find your script and execute all functions starting with `test_`.
 
 ## Helpful Links
-- [**Godot 3.2 Docs**](https://docs.godotengine.org/en/3.2/)
+- [**Godot 3.5 Docs**](https://docs.godotengine.org/en/3.5/)
 - [**GUT Docs**](https://gut.readthedocs.io/en/godot_3x/index.html)
 - [**LnzLive Task Tracker**](https://github.com/users/tabbzi/projects/3)

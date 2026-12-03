@@ -199,7 +199,7 @@ onready var _pixel_mode: CheckBox = find_node("PixelMode")
 
 var pet_node: Node = null
 
-var _is_loading_settings: bool = false
+var _pending_paintball_count: int = 0
 
 var cached_palette_colors: Array = []
 
@@ -209,23 +209,12 @@ var _ordered_texture_index: int = 0
 var _ordered_ball_index: int = 0
 
 func _ready() -> void:
-	if get_tree().root.has_node("Root/PetRoot/Node"):
-		pet_node = get_tree().root.get_node("Root/PetRoot/Node")
-	elif get_tree().root.has_node("Root/PetRoot"):
-		pet_node = get_tree().root.get_node("Root/PetRoot")
+	pet_node = LnzLiveUtils.get_pet_node(get_tree().root)
 		
 	if pet_node:
 		pet_node.connect("palette_changed", self, "_on_palette_changed")
 		
-	var viewport_size: Vector2 = get_viewport().size
-	var panel: Control = self
-	var panel_size: Vector2 = panel.rect_size
-	
-	var default_x: float = (viewport_size.x - panel_size.x) / 2.0
-	var default_y: float = viewport_size.y - panel_size.y - 10.0
-	var default_pos: Vector2 = Vector2(default_x, default_y)
-	
-	panel.restore_position(default_pos)
+	restore_position(_default_position())
 	
 	_randomize_button.connect("pressed", self, "_on_RandomizeButton_pressed")
 	_affected_ballz.connect("text_changed", self, "_on_AffectedBallz_text_changed")
@@ -294,25 +283,37 @@ func _on_palette_changed(palette_name = "") -> void:
 	_refresh_all_previews()
 
 func get_closest_palette_index(target_color: Color) -> int:
-	if cached_palette_colors.empty():
-		return 0
-	var best_index: int = 0
-	var min_dist: float = INF
-	for i in range(cached_palette_colors.size()):
-		var c: Color = cached_palette_colors[i]
-		var dist: float = pow(c.r - target_color.r, 2) + pow(c.g - target_color.g, 2) + pow(c.b - target_color.b, 2)
-		if dist < min_dist:
-			min_dist = dist
-			best_index = i
-	return best_index
-
-func get_color_from_index(index: int) -> Color:
-	if index >= 0 and index < cached_palette_colors.size():
-		return cached_palette_colors[index]
-	return Color.white
+	return PaletteCache.get_palette_index_fast(cached_palette_colors, target_color)
 
 func _on_UseSeed_toggled(button_pressed: bool) -> void:
 	_seed_edit.editable = button_pressed
+
+func _process(_delta: float) -> void:
+	if _is_loading_settings:
+		return
+	
+	var pet: Node = LnzLiveUtils.get_pet_node(get_tree().root)
+	if not is_instance_valid(pet):
+		return
+	
+	var count: int = 0
+	if pet.has_method("get_auto_paintball_nodes"):
+		count = pet.get_auto_paintball_nodes().size()
+	elif "_auto_paintballs_data" in pet:
+		count = pet._auto_paintballs_data.size()
+	
+	if count != _pending_paintball_count:
+		_pending_paintball_count = count
+		_update_auto_paintball_buttons()
+
+func _update_auto_paintball_buttons() -> void:
+	if _pending_paintball_count > 0:
+		_apply_button.text = "Apply (%d)" % _pending_paintball_count
+	else:
+		_apply_button.text = "Apply"
+	
+	if _clear_button:
+		_clear_button.disabled = _pending_paintball_count == 0
 
 func _on_RandomSystemButton_pressed() -> void:
 	var random_system: Dictionary = LnzLiveUtils.generate_random_lsystem()
@@ -464,6 +465,19 @@ func _on_Distribution_item_selected(index: int) -> void:
 			num_spots_edit.value = new_val
 
 
+func _get_ball_weight(ball_id: int) -> float:
+	var w: float = 0.1
+	if "ball_map" in pet_node and pet_node.ball_map.has(ball_id):
+		var vb = pet_node.ball_map.get(ball_id)
+		if is_instance_valid(vb):
+			if "current_radius" in vb: return max(0.1, float(vb.current_radius))
+			elif "ball_size" in vb and vb.ball_size > 0: return max(0.1, float(vb.ball_size))
+			elif "scale" in vb and vb.scale.x > 0: return max(0.1, float(vb.scale.x))
+	if pet_node.lnz and pet_node.lnz.balls.has(ball_id):
+		return max(0.1, abs(float(pet_node.lnz.balls[ball_id].size)))
+	return w
+	
+
 func _on_RandomizeButton_pressed() -> void:
 	var properties: Dictionary = get_properties()
 	
@@ -485,7 +499,7 @@ func _on_RandomizeButton_pressed() -> void:
 	var texture_list_str: String = properties["texture_list"]
 	var texture_list: Array = LnzLiveUtils.parse_number_list(texture_list_str, true) # Allow negatives
 	if texture_list.empty() and not texture_list_str.strip_edges().empty():
-		push_warning("Could not parse [Texture List] so using default.")
+		push_warning("[WARNING] AutoPaintballerSettings: Could not parse [Texture List] so using default.")
 		texture_list.append(-1)
 	elif texture_list.empty():
 		texture_list.append(-1)
@@ -508,14 +522,19 @@ func _on_RandomizeButton_pressed() -> void:
 		seed(base_seed + (b_idx * 13)) 
 		var num_spots: int = int(properties["num_spots"])
 		var spots_per_ball: int = 0
-		if properties.get("size_adaptive", false) and pet_node and pet_node.lnz and pet_node.lnz.balls:
+		
+		if properties.get("size_adaptive", false) and pet_node:
 			var total_w: float = 0.0
+			
 			for id in affected_ballz:
-				if pet_node.lnz.balls.has(id): total_w += pet_node.lnz.balls[id].size
-			var current_w: float = 1.0
-			if pet_node.lnz.balls.has(affected_ballz[b_idx]): current_w = pet_node.lnz.balls[affected_ballz[b_idx]].size
-			if total_w > 0: spots_per_ball = int(round((current_w / total_w) * num_spots))
-			else: spots_per_ball = num_spots / affected_ballz.size()
+				total_w += _get_ball_weight(id)
+				
+			var current_w: float = _get_ball_weight(affected_ballz[b_idx])
+			
+			if total_w > 0: 
+				spots_per_ball = int(round((current_w / total_w) * num_spots))
+			else: 
+				spots_per_ball = num_spots / affected_ballz.size()
 		else:
 			spots_per_ball = num_spots / affected_ballz.size()
 			if b_idx < (num_spots % affected_ballz.size()):
@@ -871,9 +890,17 @@ func _generate_fractal_pattern(p: Dictionary, ball_no: int, color_list: Array, o
 	return pbs
 
 func _on_ApplyButton_pressed() -> void:
+	_pending_paintball_count = 0
+	_apply_button.text = "Apply"
+	if _clear_button:
+		_clear_button.disabled = true
 	emit_signal("apply_auto_paintballz")
 
 func _on_ClearButton_pressed() -> void:
+	_pending_paintball_count = 0
+	_apply_button.text = "Apply"
+	if _clear_button:
+		_clear_button.disabled = true
 	emit_signal("clear_auto_paintballz")
 
 func _create_paintball(pos: Vector3, size: float, ball_no: int, properties: Dictionary, color_list: Array, outline_color_list: Array, texture_list: Array) -> PaintBallData:
@@ -958,39 +985,11 @@ func export_autopaintballer_json() -> void:
 	var settings_dict: Dictionary = get_properties()
 	settings_dict["format"] = "LnzLive Preset"
 	settings_dict["version"] = 1
-	settings_dict["exporter"] = "LnzLive"
 	settings_dict["exporter_version"] = "3.2"
-	var json_string: String = JSON.print(settings_dict, "  ")
-	var filename: String = str("LnzLive_autopaintballer_preset_", OS.get_unix_time(), ".json")
-
-	if OS.has_feature("HTML5"):
-		var base64_content: String = Marshalls.raw_to_base64(json_string.to_utf8())
-		var js_code: String = """
-		var element = document.createElement('a');
-		element.setAttribute('href', 'data:application/json;base64,' + '""" + base64_content + """');
-		element.setAttribute('download', '""" + filename + """');
-		element.style.display = 'none';
-		document.body.appendChild(element);
-		element.click();
-		document.body.removeChild(element);
-		"""
-		JavaScript.eval(js_code)
-	else:
-		var file_dialog: FileDialog = FileDialog.new()
-		file_dialog.window_title = "Export Auto Paintballer Preset"
-		file_dialog.mode = FileDialog.MODE_SAVE_FILE
-		file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-		file_dialog.filters = ["*.json ; JSON Preset"]
-		file_dialog.rect_min_size = Vector2(400, 400)
-		file_dialog.current_file = filename
-		file_dialog.connect("file_selected", self, "_save_settings_file")
-		file_dialog.connect("popup_hide", self, "_on_file_dialog_closed", [file_dialog])
-		get_tree().root.add_child(file_dialog)
-		file_dialog.popup_centered_ratio(0.6)
+	LnzLiveUtils.export_json_preset(settings_dict, "LnzLive_autopaintballer_preset", self, "_save_settings_file")
 
 func _on_file_dialog_closed(dialog: FileDialog) -> void:
-	if is_instance_valid(dialog):
-		dialog.queue_free()
+	LnzLiveUtils.queue_free_safe(dialog)
 
 func _save_settings_file(path: String) -> void:
 	var settings_dict: Dictionary = get_properties()
@@ -1040,13 +1039,9 @@ func _on_web_import_completed(args: Array) -> void:
 		_apply_settings_dict(json_res.result)
 
 func _load_preset_file(path: String) -> void:
-	var file: File = File.new()
-	if file.open(path, File.READ) == OK:
-		var text: String = file.get_as_text()
-		var json_res = JSON.parse(text)
-		if json_res.error == OK and typeof(json_res.result) == TYPE_DICTIONARY:
-			_apply_settings_dict(json_res.result)
-		file.close()
+	var json_res = LnzLiveUtils.load_json_preset(path)
+	if typeof(json_res) == TYPE_DICTIONARY and not json_res.empty():
+		_apply_settings_dict(json_res)
 
 func add_affected_ball(ball_no: int) -> void:
 	var current_text: String = _affected_ballz.text
@@ -1063,40 +1058,7 @@ func add_affected_ball(ball_no: int) -> void:
 	_on_AffectedBallz_text_changed(_affected_ballz.text)
 
 func update_selected_balls_text(ball_ids: Array) -> void:
-	if not _affected_ballz or _affected_ballz.has_focus():
-		return
-
-	if ball_ids.empty():
-		_affected_ballz.text = ""
-		return
-
-	ball_ids.sort()
-	var start: int = ball_ids[0]
-	var prev: int = start
-	var ranges: Array = []
-	
-	for i in range(1, ball_ids.size()):
-		var curr: int = ball_ids[i]
-		if curr == prev + 1:
-			prev = curr
-		else:
-			if start == prev:
-				ranges.append(str(start))
-			else:
-				ranges.append(str(start) + "-" + str(prev))
-			start = curr
-			prev = curr
-			
-	if start == prev:
-		ranges.append(str(start))
-	else:
-		ranges.append(str(start) + "-" + str(prev))
-		
-	var temp_pool: PoolStringArray = PoolStringArray(ranges)
-	_affected_ballz.text = temp_pool.join(",")
-	temp_pool.resize(0)
-	
-	_on_AffectedBallz_text_changed(_affected_ballz.text)
+	LnzLiveUtils.update_ball_text(_affected_ballz, ball_ids, self, "_on_AffectedBallz_text_changed")
 
 func _on_UnselectButton_pressed() -> void:
 	emit_signal("unselect_all")
@@ -1144,103 +1106,79 @@ func _on_setting_changed(_arg = null) -> void:
 	save_settings()
 
 func save_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK and err != ERR_FILE_NOT_FOUND:
-		return
-
-	var p: Dictionary = get_properties()
-	
-	for key in p.keys():
-		config.set_value("AutoPaintballer", key, p[key])
-
-	var save_err: int = config.save(SETTINGS_PATH)
-	if save_err != OK:
-		print("Error saving AutoPaintballerSettings: ", save_err)
+	var values: Dictionary = get_properties()
+	LnzLiveUtils.save_config("AutoPaintballer", values, "user://settings.cfg")
 
 func load_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK:
+	var data: Dictionary = LnzLiveUtils.load_config("AutoPaintballer", "user://settings.cfg")
+	if data.empty():
 		return
 
 	print("[STATUS] AutoPaintballerSettings: loading settings configuration")
 	_is_loading_settings = true
 
-	_affected_ballz.text = config.get_value("AutoPaintballer", "affected_ballz", "")
-	_distribution.selected = config.get_value("AutoPaintballer", "distribution", 0)
-	_num_spots.value = config.get_value("AutoPaintballer", "num_spots", 25.0)
-	_ordered.pressed = config.get_value("AutoPaintballer", "ordered", false)
-	_use_seed.pressed = config.get_value("AutoPaintballer", "use_seed", false)
-	_seed_edit.text = config.get_value("AutoPaintballer", "seed", "")
-
-	_size_min.value = config.get_value("AutoPaintballer", "size_min", 10.0)
-	_size_max.value = config.get_value("AutoPaintballer", "size_max", 20.0)
-	_pixel_mode.pressed = config.get_value("AutoPaintballer", "pixel_mode", false)
-	
-	if _color_list: _color_list.text = config.get_value("AutoPaintballer", "color_list", "")
-	if _outline_color_list: _outline_color_list.text = config.get_value("AutoPaintballer", "outline_color_list", "244")
-	
-	_texture_list.text = config.get_value("AutoPaintballer", "texture_list", "0")
-	_outline_type_min.value = config.get_value("AutoPaintballer", "outline_type_min", -1.0)
-	_outline_type_max.value = config.get_value("AutoPaintballer", "outline_type_max", -1.0)
-	_fuzz_min.value = config.get_value("AutoPaintballer", "fuzz_min", 0.0)
-	_fuzz_max.value = config.get_value("AutoPaintballer", "fuzz_max", 0.0)
-	_group.value = config.get_value("AutoPaintballer", "group", 0.0)
-	_anchored.pressed = config.get_value("AutoPaintballer", "anchored", true)
-
-	_spiral_turns.value = config.get_value("AutoPaintballer", "spiral_turns", 5.0)
-	_star_point_size.value = config.get_value("AutoPaintballer", "star_point_size", 4.0)
-	_star_points.value = config.get_value("AutoPaintballer", "star_points", 5.0)
-	_ray_length.value = config.get_value("AutoPaintballer", "ray_length", 4.0)
-	_rainbow_angle.value = config.get_value("AutoPaintballer", "rainbow_angle", 0.0)
-	_rainbow_curvature.value = config.get_value("AutoPaintballer", "rainbow_curvature", 0.0)
-	_rainbow_width.value = config.get_value("AutoPaintballer", "rainbow_width", 0.5)
-	_rainbow_length.value = config.get_value("AutoPaintballer", "rainbow_length", 1.0)
-
-	_band_direction.selected = config.get_value("AutoPaintballer", "band_direction", 0)
-	_num_bands.value = config.get_value("AutoPaintballer", "num_bands", 5.0)
-	_band_spacing.value = config.get_value("AutoPaintballer", "band_spacing", 0.5)
-	_band_offset.value = config.get_value("AutoPaintballer", "band_offset", 0.0)
-	_band_angle.value = config.get_value("AutoPaintballer", "band_angle", 0.0)
-	_grid_size.value = config.get_value("AutoPaintballer", "grid_size", 5.0)
-	_num_clusters.value = config.get_value("AutoPaintballer", "num_clusters", 3.0)
-	_num_rings.value = config.get_value("AutoPaintballer", "num_rings", 3.0)
-
-	_noise_scale.value = config.get_value("AutoPaintballer", "noise_scale", 10.0)
-	_noise_threshold.value = config.get_value("AutoPaintballer", "noise_threshold", 0.5)
-	_noise_octaves.value = config.get_value("AutoPaintballer", "noise_octaves", 3.0)
-	_voronoi_cells.value = config.get_value("AutoPaintballer", "voronoi_cells", 5.0)
-	_voronoi_edge_size.value = config.get_value("AutoPaintballer", "voronoi_edge_size", 0.05)
-	_wave_degree_l.value = config.get_value("AutoPaintballer", "wave_degree_l", 2.0)
-	_wave_order_m.value = config.get_value("AutoPaintballer", "wave_order_m", 1.0)
-	_wave_threshold.value = config.get_value("AutoPaintballer", "wave_threshold", 0.6)
-
-	_stripe_feed_rate.value = config.get_value("AutoPaintballer", "stripe_feed_rate", 0.07)
-	_stripe_kill_rate.value = config.get_value("AutoPaintballer", "stripe_kill_rate", 0.05)
-	_diffusion_activator.value = config.get_value("AutoPaintballer", "diffusion_b", 0.5)
-	_diffusion_inhibitor.value = config.get_value("AutoPaintballer", "diffusion_a", 1.0)
-	_stripe_timestep.value = config.get_value("AutoPaintballer", "stripe_timestep", 1.0)
-
-	_leopard_radius_min.value = config.get_value("AutoPaintballer", "leopard_radius_min", 0.05)
-	_leopard_radius_max.value = config.get_value("AutoPaintballer", "leopard_radius_max", 0.1)
-	_leopard_irregularity.value = config.get_value("AutoPaintballer", "leopard_irregularity", 0.3)
-	_leopard_completeness.value = config.get_value("AutoPaintballer", "leopard_completeness", 0.75)
-	_leopard_paired_colors.pressed = config.get_value("AutoPaintballer", "leopard_use_paired_colors", false)
-
-	_fractal_iterations.value = config.get_value("AutoPaintballer", "fractal_iterations", 5.0)
-	_fractal_angle.value = config.get_value("AutoPaintballer", "fractal_angle", 90.0)
-	_fractal_preset.selected = config.get_value("AutoPaintballer", "fractal_preset", 0)
-	_fractal_axiom.text = config.get_value("AutoPaintballer", "fractal_axiom", "F")
-	_fractal_rules.text = config.get_value("AutoPaintballer", "fractal_rules", "")
-
-	_halfie_axis.selected = config.get_value("AutoPaintballer", "halfie_axis", 0)
-	_halfie_side.selected = config.get_value("AutoPaintballer", "halfie_side", 0)
-
+	_affected_ballz.text = data.get("affected_ballz", "")
+	_distribution.selected = data.get("distribution", 0)
+	_num_spots.value = data.get("num_spots", 25.0)
+	_ordered.pressed = data.get("ordered", false)
+	_use_seed.pressed = data.get("use_seed", false)
+	_seed_edit.text = data.get("seed", "")
+	_size_min.value = data.get("size_min", 10.0)
+	_size_max.value = data.get("size_max", 20.0)
+	_pixel_mode.pressed = data.get("pixel_mode", false)
+	if _color_list: _color_list.text = data.get("color_list", "")
+	if _outline_color_list: _outline_color_list.text = data.get("outline_color_list", "244")
+	_texture_list.text = data.get("texture_list", "0")
+	_outline_type_min.value = data.get("outline_type_min", -1.0)
+	_outline_type_max.value = data.get("outline_type_max", -1.0)
+	_fuzz_min.value = data.get("fuzz_min", 0.0)
+	_fuzz_max.value = data.get("fuzz_max", 0.0)
+	_group.value = data.get("group", 0.0)
+	_anchored.pressed = data.get("anchored", true)
+	_spiral_turns.value = data.get("spiral_turns", 5.0)
+	_star_point_size.value = data.get("star_point_size", 4.0)
+	_star_points.value = data.get("star_points", 5.0)
+	_ray_length.value = data.get("ray_length", 4.0)
+	_rainbow_angle.value = data.get("rainbow_angle", 0.0)
+	_rainbow_curvature.value = data.get("rainbow_curvature", 0.0)
+	_rainbow_width.value = data.get("rainbow_width", 0.5)
+	_rainbow_length.value = data.get("rainbow_length", 1.0)
+	_band_direction.selected = data.get("band_direction", 0)
+	_num_bands.value = data.get("num_bands", 5.0)
+	_band_spacing.value = data.get("band_spacing", 0.5)
+	_band_offset.value = data.get("band_offset", 0.0)
+	_band_angle.value = data.get("band_angle", 0.0)
+	_grid_size.value = data.get("grid_size", 5.0)
+	_num_clusters.value = data.get("num_clusters", 3.0)
+	_num_rings.value = data.get("num_rings", 3.0)
+	_noise_scale.value = data.get("noise_scale", 10.0)
+	_noise_threshold.value = data.get("noise_threshold", 0.5)
+	_noise_octaves.value = data.get("noise_octaves", 3.0)
+	_voronoi_cells.value = data.get("voronoi_cells", 5.0)
+	_voronoi_edge_size.value = data.get("voronoi_edge_size", 0.05)
+	_wave_degree_l.value = data.get("wave_degree_l", 2.0)
+	_wave_order_m.value = data.get("wave_order_m", 1.0)
+	_wave_threshold.value = data.get("wave_threshold", 0.6)
+	_stripe_feed_rate.value = data.get("stripe_feed_rate", 0.07)
+	_stripe_kill_rate.value = data.get("stripe_kill_rate", 0.05)
+	_diffusion_activator.value = data.get("diffusion_b", 0.5)
+	_diffusion_inhibitor.value = data.get("diffusion_a", 1.0)
+	_stripe_timestep.value = data.get("stripe_timestep", 1.0)
+	_leopard_radius_min.value = data.get("leopard_radius_min", 0.05)
+	_leopard_radius_max.value = data.get("leopard_radius_max", 0.1)
+	_leopard_irregularity.value = data.get("leopard_irregularity", 0.3)
+	_leopard_completeness.value = data.get("leopard_completeness", 0.75)
+	_leopard_paired_colors.pressed = data.get("leopard_use_paired_colors", false)
+	_fractal_iterations.value = data.get("fractal_iterations", 5.0)
+	_fractal_angle.value = data.get("fractal_angle", 90.0)
+	_fractal_preset.selected = data.get("fractal_preset", 0)
+	_fractal_axiom.text = data.get("fractal_axiom", "F")
+	_fractal_rules.text = data.get("fractal_rules", "")
+	_halfie_axis.selected = data.get("halfie_axis", 0)
+	_halfie_side.selected = data.get("halfie_side", 0)
 	_on_Distribution_item_selected(_distribution.selected)
 	_on_FractalPreset_item_selected(_fractal_preset.selected)
 	_on_UseSeed_toggled(_use_seed.pressed)
-
 	_is_loading_settings = false
 	_refresh_all_previews()
 
@@ -1438,7 +1376,7 @@ func _generate_surprise_color_string() -> String:
 		_on_palette_changed()
 		
 	var base_index: int = randi() % 255 + 1
-	var base_color: Color = get_color_from_index(base_index)
+	var base_color: Color = LnzLiveUtils.color_from_index(base_index, cached_palette_colors)
 	
 	var p_type: int = randi() % 5
 	var generated_colors: Array = []
@@ -1522,4 +1460,7 @@ func _get_random_static_accent() -> String:
 	if randf() > 0.4:
 		return "244"
 	return str(randi() % (214 - 150 + 1) + 150)
+
+func get_affected_ball_ids() -> Array:
+	return LnzLiveUtils.parse_number_list(_affected_ballz.text)
 

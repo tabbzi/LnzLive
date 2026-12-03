@@ -9,6 +9,8 @@ const ICON_EYE_NOLID = preload("res://resources/icons/ico_eyelid_nolid.png")
 const ICON_EYE_ANGRY = preload("res://resources/icons/ico_eyelid_angry.png")
 const ICON_EYE_SCARED = preload("res://resources/icons/ico_eyelid_scared.png")
 
+const ATLAS_MANIFEST_PATH = "res://resources/texture_atlas/atlas_manifest.json"
+
 # Shared row offsets for Petz circle fuzz variants, encoded as shift + 7.
 const _CIRCLE_FUZZ_CACHE = {}
 
@@ -35,6 +37,10 @@ static func circle_fuzz_texture() -> ImageTexture:
 	_CIRCLE_FUZZ_CACHE.texture = texture
 	return texture
 
+const PATH_TEXTEDIT = "Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit"
+const PATH_PETROOT = "Root/PetRoot/Node"
+const PATH_PETVIEW = "Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer"
+
 # Godot maps command to Ctrl on Windows/Linux and Command on macOS.
 # Keep physical Ctrl available on macOS for existing tool controls.
 static func shortcut_modifier(event: InputEventWithModifiers) -> bool:
@@ -42,6 +48,49 @@ static func shortcut_modifier(event: InputEventWithModifiers) -> bool:
 
 static func shortcut_modifier_pressed() -> bool:
 	return Input.is_key_pressed(KEY_CONTROL) or (OS.get_name() == "OSX" and Input.is_key_pressed(KEY_META))
+
+static func format_ball_ranges(ball_ids: Array) -> String:
+	if ball_ids.empty():
+		return ""
+	
+	ball_ids.sort()
+	
+	var start: int = ball_ids[0]
+	var prev: int = start
+	var ranges: Array = []
+	
+	for i in range(1, ball_ids.size()):
+		var curr: int = ball_ids[i]
+		if curr == prev + 1:
+			prev = curr
+		else:
+			if start == prev:
+				ranges.append(str(start))
+			else:
+				ranges.append(str(start) + "-" + str(prev))
+			start = curr
+			prev = curr
+	
+	if start == prev:
+		ranges.append(str(start))
+	else:
+		ranges.append(str(start) + "-" + str(prev))
+	
+	var result: String = ""
+	for i in range(ranges.size()):
+		if i > 0:
+			result += ","
+		result += str(ranges[i])
+	return result
+
+static func update_ball_text(node: Control, ball_ids: Array, callback_target = null, callback_method = "") -> void:
+	if not node or node.has_focus():
+		return
+
+	node.text = format_ball_ranges(ball_ids)
+
+	if callback_target != null and callback_method != "":
+		callback_target.call(callback_method, node.text)
 
 static func parse_number_list(s: String, allow_negatives: bool = false) -> Array:
 	var result: Array = []
@@ -266,25 +315,47 @@ static func lnz_to_world_delta(lnz_delta: Vector3, pixel_world_size: float, engi
 
 
 ### SIZE CONVERSIONS ###
-static func visual_size_to_lnz_size(target_visual: float, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0) -> int:
-	var req_total: float = (target_visual / (engine_scale / 255.0)) + 2.0
+static func visual_size_to_lnz_size(target_visual: float, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0, is_anchored: bool = false) -> int:
+	# Converts a visual float size back to a raw LNZ integer size
+	if engine_scale <= 0.0:
+		return 0
 	
-	if not is_addball:
-		req_total = (req_total - enl_y) / (enl_x / 100.0)
+	var req_total: float = (target_visual / (engine_scale / 255.0)) + 2.0
+	req_total = (req_total - enl_y) / (enl_x / 100.0)
 		
 	return int(round(req_total - bhd_size))
 
-static func snap_visual_size(target_visual: float, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0) -> float:
-	var final_lnz: int = visual_size_to_lnz_size(target_visual, is_addball, engine_scale, bhd_size, enl_x, enl_y)
+static func lnz_to_visual_size(lnz_size: int, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0, is_anchored: bool = false) -> float:
+	# Converts a raw LNZ integer size to a visual float size
+	if engine_scale <= 0.0:
+		return 0.0
+	
+	var total: float = lnz_size + bhd_size
+	total = total * (enl_x / 100.0) + enl_y
+	return (total - 2.0) * (engine_scale / 255.0)
+
+static func snap_visual_size(target_visual: float, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0, is_anchored: bool = false) -> float:
+	# Takes a visual size, converts to LNZ, snaps to even, converts back to visual size, and returns snapped value
+	if engine_scale <= 0.0:
+		return 0.0
+	
+	var final_lnz: int = visual_size_to_lnz_size(target_visual, is_addball, engine_scale, bhd_size, enl_x, enl_y, false)
 	var current_base_size: float = bhd_size + final_lnz
 	
-	if not is_addball:
-		current_base_size = floor(current_base_size * (enl_x / 100.0)) + enl_y
+	current_base_size = floor(current_base_size * (enl_x / 100.0)) + enl_y
 		
 	var offset: float = 2.0
 	var snapped: float = round((current_base_size - offset) * (engine_scale / 255.0))
 	snapped -= 1.0 - fmod(snapped, 2.0) # Apply LNZ's native snapping behavior
 	return snapped
+
+static func lnz_to_visual_size_snapped(lnz_size: float, engine_scale: float) -> float:
+	# Converts raw LNZ size to visual float size with even-snapping
+	if engine_scale <= 0.0:
+		return 0.0
+	var s = max(1, round((lnz_size - 2.0) * (engine_scale / 255.0)))
+	s -= 1.0 - fmod(s, 2.0)
+	return max(1.0, s)
 
 
 ### PATTERN & PAINTBALL UTILITIES ###
@@ -450,13 +521,17 @@ static func compute_distance_transform(mask: Array, size: int) -> Array:
 		
 		var x: int = i % size
 		var y: int = i / size
-		var min_d: float = 100.0
+		var min_d_sq: float = 10000.0
 		for my in range(size):
+			var dy = y - my
 			for mx in range(size):
 				if not mask[my * size + mx]:
-					var d: float = sqrt(pow(x - mx, 2) + pow(y - my, 2))
-					if d < min_d: min_d = d
+					var dx = x - mx
+					var d_sq = dx * dx + dy * dy
+					if d_sq < min_d_sq:
+						min_d_sq = d_sq
 
+		var min_d = sqrt(min_d_sq)
 		min_d = min(min_d, min(x + 0.5, min(y + 0.5, min(size - 1 - x + 0.5, size - 1 - y + 0.5))))
 		dists[i] = min_d
 	return dists
@@ -464,7 +539,9 @@ static func compute_distance_transform(mask: Array, size: int) -> Array:
 static func verify_palette_compatibility(bmp_palette: Array, palette: Array) -> float:
 	var total_diff: float = 0.0
 	var samples: int = 0
-	for i in range(0, 256, 10): 
+	for i in range(0, 256, 10):
+		if i == 0:
+			continue
 		if i < bmp_palette.size() and i < palette.size():
 			var bmp_col: Color = bmp_palette[i]
 			var petz_col: Color = palette[i]
@@ -472,6 +549,94 @@ static func verify_palette_compatibility(bmp_palette: Array, palette: Array) -> 
 			samples += 1
 	
 	return total_diff / float(samples)
+
+static func get_bmp_dimensions(path: String) -> Dictionary:
+	var result: Dictionary = {"width": 0, "height": 0}
+	var f: File = File.new()
+	if f.open(path, File.READ) != OK:
+		return result
+	
+	if f.get_len() < 54:
+		f.close()
+		return result
+	
+	if f.get_8() != 66 or f.get_8() != 77:
+		f.close()
+		return result
+	
+	f.seek(10)
+	var pixel_offset: int = f.get_32()
+	
+	f.seek(14)
+	var header_size: int = f.get_32()
+	
+	var w: int = 0
+	var h: int = 0
+	
+	if header_size == 12:
+		w = f.get_16()
+		h = f.get_16()
+	elif header_size >= 40:
+		w = f.get_32()
+		h = f.get_32()
+	
+	f.close()
+	
+	result["width"] = w
+	result["height"] = abs(h)
+	return result
+
+static func get_texture_dimensions(path: String) -> Dictionary:
+	var result: Dictionary = {"width": 0, "height": 0}
+	
+	if path.begins_with("res://resources/textures/"):
+		var atlas_key: String = path.get_file().get_basename()
+		var manifest = _load_atlas_manifest()
+		if manifest.has(atlas_key.to_lower()):
+			result["width"] = manifest[atlas_key.to_lower()].get("w", 0)
+			result["height"] = manifest[atlas_key.to_lower()].get("h", 0)
+			return result
+	
+	if not path.begins_with("res://"):
+		return result
+	
+	var texture = ResourceLoader.load(path)
+	if texture == null:
+		return result
+	if texture is Texture:
+		result["width"] = texture.get_width()
+		result["height"] = texture.get_height()
+	return result
+
+static func _load_atlas_manifest() -> Dictionary:
+	var cache_key = "atlas_manifest_cache"
+	var cache = Engine.get_meta(cache_key)
+	if cache != null:
+		return cache
+
+	var manifest := {}
+	var f := File.new()
+	if f.open(ATLAS_MANIFEST_PATH, File.READ) == OK:
+		var json_text := f.get_as_text()
+		f.close()
+		var parsed = JSON.parse(json_text)
+		if parsed.result is Dictionary:
+			for key in parsed.result:
+				var lower_key = str(key).to_lower()
+				manifest[lower_key] = parsed.result[key]
+	elif ResourceLoader.exists(ATLAS_MANIFEST_PATH):
+		var res = ResourceLoader.load(ATLAS_MANIFEST_PATH)
+		if res is Dictionary:
+			for key in res:
+				var lower_key = str(key).to_lower()
+				manifest[lower_key] = res[key]
+
+	Engine.set_meta(cache_key, manifest)
+	return manifest
+
+static func clear_atlas_manifest_cache() -> void:
+	if Engine.has_meta("atlas_manifest_cache"):
+		Engine.remove_meta("atlas_manifest_cache")
 
 static func validate_8bit_bmp(path: String) -> Dictionary:
 	var f: File = File.new()
@@ -540,7 +705,7 @@ static func resolve_user_texture(texture_path: String, lnz_path: String = "") ->
 			dir = parent
 	return find_texture_file("user://resources/textures", texture_path)
 
-static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: bool = false) -> Dictionary:
+static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: bool = false, custom_lnz_palette: Array = []):
 	var f: File = File.new()
 	if f.open(path, File.READ) != OK:
 		return {}
@@ -589,7 +754,15 @@ static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: 
 	if debug:
 		print("[DEBUG] BMP Import - Dumping first 5 palette entries for: ", path)
 		
-	for i in range(256):
+	f.seek(46)
+	var colors_used: int = f.get_32()
+	var palette_entry_count: int = colors_used if (colors_used > 0 and colors_used < 256) else 256
+	
+	f.seek(14 + _header_size)
+	var max_possible_entries: int = (pixel_offset - (14 + _header_size)) / 4
+	var palette_limit: int = min(palette_entry_count, max_possible_entries)
+	
+	for i in range(palette_limit):
 		var b: int = f.get_8()
 		var g: int = f.get_8()
 		var r: int = f.get_8()
@@ -606,34 +779,44 @@ static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: 
 	if bpp != 8:
 		f.close()
 		return {}
+	
+	if w <= 0 or h <= 0 or w > 16384 or h > 16384:
+		print("[WARNING] lnzlive_utils: BMP dimensions out of range: ", w, "x", h)
+		f.close()
+		return {}
 		
 	f.seek(pixel_offset)
 	var row_size: int = int((w + 3) / 4) * 4
+	var pixel_data_size: int = row_size * h
+	var raw_pixels: PoolByteArray = f.get_buffer(pixel_data_size)
+	f.close()
+	
 	var index_data: PoolByteArray = PoolByteArray()
 	index_data.resize(w * h)
 	
-	for i in range(h):
-		var y: int = (h - 1 - i) if is_bottom_up else i
-		var row_data: PoolByteArray = f.get_buffer(row_size)
-		for x in range(w):
-			if x < row_data.size():
-				index_data[y * w + x] = row_data[x]
-		row_data.resize(0)
-				
-	f.close()
+	if not is_bottom_up and row_size == w:
+		for i in range(pixel_data_size):
+			index_data[i] = raw_pixels[i]
+	else:
+		for i in range(h):
+			var y: int = (h - 1 - i) if is_bottom_up else i
+			var src_start: int = i * row_size
+			for x in range(w):
+				if x < row_size:
+					index_data[y * w + x] = raw_pixels[src_start + x]
 
 	var target_tex: Texture = BABYZ_PALETTE if is_babyz_mode else DEFAULT_PALETTE
-	var target_palette: Array = extract_palette_from_image(target_tex)
+	var target_palette: Array = extract_palette_from_rampimg(target_tex)
 
-	var diff: float = verify_palette_compatibility(bmp_palette, target_palette)
-	
+	var decision: Dictionary = get_texture_load_action(bmp_palette, target_palette, custom_lnz_palette)
+
 	if debug:
-		print("[DEBUG] Palette difference score: ", diff)
-	
-	if diff > 0.05:
+		print("[DEBUG] Palette difference score: ", decision)
+
+	if decision["action"] == "quantize":
 		if debug:
 			print("[INFO] Palette mismatch detected. Requantizing: ", path)
-		var new_index_data: PoolByteArray = requantize_bmp_data(index_data, bmp_palette, target_palette)
+		var new_index_data: PoolByteArray = requantize_bmp_data(index_data, bmp_palette, decision["target_palette"])
 		index_data.resize(0)
 		index_data = new_index_data
 
@@ -648,10 +831,14 @@ static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: 
 
 	return { "w": w, "h": h, "data": index_data }
 
-static func extract_palette_from_image(tex: Texture) -> Array:
+static func extract_palette_from_rampimg(tex: Texture, use_cache: bool = true) -> Array:
+	if use_cache and tex != null and tex.get("resource_path") != "":
+		var cache_key: String = "palette_extract_" + str(hash(tex.resource_path))
+		if Engine.has_meta(cache_key):
+			return Engine.get_meta(cache_key)
 	var img: Image = tex.get_data()
 	if img == null:
-		print("[ERROR] extract_palette_from_image: Texture data is null!")
+		print("[ERROR] extract_palette_from_rampimg: Texture data is null!")
 		return []
 		
 	img.lock()
@@ -659,18 +846,88 @@ static func extract_palette_from_image(tex: Texture) -> Array:
 	for i in range(256):
 		pal.append(img.get_pixel(i, 0))
 	img.unlock()
+	if use_cache and tex != null and tex.get("resource_path") != "":
+		Engine.set_meta("palette_extract_" + str(hash(tex.resource_path)), pal)
 	return pal
+
+static func clear_palette_cache() -> void:
+	var keys_to_remove = []
+	for key in Engine.get_meta_list():
+		if str(key).begins_with("palette_extract_"):
+			keys_to_remove.append(key)
+	for key in keys_to_remove:
+		Engine.remove_meta(key)
+
+static func get_texture_load_action(bmp_palette: Array, default_palette: Array, custom_lnz_palette: Array = []) -> Dictionary:
+	var default_diff: float = verify_palette_compatibility(bmp_palette, default_palette)
+
+	if default_diff < 1.0:
+		return { "action": "use_as_is", "target_palette": default_palette }
+
+	if custom_lnz_palette.size() > 0:
+		var custom_diff: float = verify_palette_compatibility(bmp_palette, custom_lnz_palette)
+
+		if custom_diff < 1.0:
+			return { "action": "use_as_is", "target_palette": custom_lnz_palette }
+
+	var target: Array = custom_lnz_palette if custom_lnz_palette.size() > 0 else default_palette
+	return { "action": "quantize", "target_palette": target }
+
+static func resolve_palette_resource(palette_name, is_babyz_mode: bool, preloader: ResourcePreloader = null) -> Texture:
+	var pal_texture: Texture = null
+	var default_palette: Texture = DEFAULT_PALETTE
+	if is_babyz_mode:
+		default_palette = BABYZ_PALETTE
+
+	if palette_name != null and palette_name != "":
+		var user_res_path = "user://resources/palettes".plus_file(palette_name)
+		var res_res_path = "res://resources/palettes".plus_file(palette_name)
+
+		if ResourceLoader.exists(user_res_path):
+			pal_texture = ResourceLoader.load(user_res_path)
+		elif ResourceLoader.exists(res_res_path):
+			pal_texture = ResourceLoader.load(res_res_path)
+		else:
+			if not preloader:
+				var tree = Engine.get_main_loop()
+				if tree:
+					var root_node = tree.get_root()
+					if root_node:
+						preloader = root_node.get_node_or_null("Root/ResourcePreloader")
+			var lookup_key = "palette_" + palette_name.to_lower()
+			if preloader and preloader.has_resource(lookup_key):
+				pal_texture = preloader.get_resource(lookup_key)
+
+	if pal_texture == null:
+		pal_texture = default_palette
+
+	return pal_texture
+
+static func get_custom_palette_array(pet_node: Node, is_babyz_mode: bool = false) -> Array:
+	var custom_palette: Array = []
+	if not pet_node or not pet_node.lnz or not pet_node.lnz.palette:
+		return custom_palette
+
+	var pal_name: String = pet_node.lnz.palette
+	var pal_texture: Texture = resolve_palette_resource(pal_name, is_babyz_mode)
+	if pal_texture:
+		custom_palette = extract_palette_from_rampimg(pal_texture)
+
+	return custom_palette
 
 static func requantize_bmp_data(raw_data: PoolByteArray, bmp_palette: Array, target_palette: Array) -> PoolByteArray:
 	var lut: PoolByteArray = PoolByteArray()
 	lut.resize(256)
 	for i in range(bmp_palette.size()):
-		var best_idx: int = 0
+		var best_idx: int = 10
 		var min_dist: float = 1000000.0
 		var col1: Color = bmp_palette[i]
-		for j in range(target_palette.size()):
+		for j in range(10, target_palette.size()):
 			var col2: Color = target_palette[j]
-			var d: float = pow(col1.r - col2.r, 2) + pow(col1.g - col2.g, 2) + pow(col1.b - col2.b, 2)
+			var dr: float = col1.r - col2.r
+			var dg: float = col1.g - col2.g
+			var db: float = col1.b - col2.b
+			var d: float = dr * dr + dg * dg + db * db
 			if d < min_dist:
 				min_dist = d
 				best_idx = j
@@ -687,7 +944,7 @@ static func requantize_bmp_data(raw_data: PoolByteArray, bmp_palette: Array, tar
 
 ### COLOR UTILITIES ###
 static func get_luminance(color: Color) -> float:
-	return color.r * 0.299 + color.g * 0.587 + color.b * 0.114
+	return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 
 static func get_saturation(color: Color) -> float:
 	var max_c: float = max(color.r, max(color.g, color.b))
@@ -713,40 +970,6 @@ static func get_hue(color: Color) -> float:
 	if h < 0.0:
 		h += 360.0
 	return h
-
-static func get_closest_palette_index(palette_colors: Array, target_color: Color) -> int:
-	if palette_colors.empty():
-		return 1
-	var best_index: int = -1
-	var min_dist: float = INF
-	for i in range(palette_colors.size()):
-		if i == 0:
-			continue
-		var c: Color = palette_colors[i]
-		var dist: float = pow(c.r - target_color.r, 2) + pow(c.g - target_color.g, 2) + pow(c.b - target_color.b, 2)
-		if dist < min_dist:
-			min_dist = dist
-			best_index = i
-	if best_index == -1:
-		return 1
-	return best_index
-
-static func find_closest_palette_index(palette_colors: Array, target_color: Color) -> int:
-	if palette_colors.empty():
-		return 1
-	var best_index: int = -1
-	var min_dist: float = INF
-	for i in range(palette_colors.size()):
-		if i == 0:
-			continue
-		var c: Color = palette_colors[i]
-		var dist: float = pow(c.r - target_color.r, 2) + pow(c.g - target_color.g, 2) + pow(c.b - target_color.b, 2)
-		if dist < min_dist:
-			min_dist = dist
-			best_index = i
-	if best_index == -1:
-		return 1
-	return best_index
 
 static func darken_color(color: Color, factor: float) -> Color:
 	return Color(
@@ -775,6 +998,35 @@ static func clamp_color_within_range(base_color: Color, factor: float, min_facto
 		result.a
 	)
 
+
+static func save_config(section: String, values: Dictionary, path: String) -> int:
+	var config: ConfigFile = ConfigFile.new()
+	var err: int = config.load(path)
+	if err != OK and err != ERR_FILE_NOT_FOUND:
+		print("[WARNING] LnzLiveUtils: error loading existing config for save: ", err)
+		return err
+
+	for key in values.keys():
+		config.set_value(section, key, values[key])
+
+	var save_err: int = config.save(path)
+	if save_err != OK:
+		print("[WARNING] LnzLiveUtils: failed to save config to %s (Error: %s)" % [path, save_err])
+	return save_err
+
+static func load_config(section: String, path: String) -> Dictionary:
+	var result: Dictionary = {}
+	var config: ConfigFile = ConfigFile.new()
+	var err: int = config.load(path)
+	if err != OK:
+		return result
+
+	if not config.has_section(section):
+		return result
+
+	for key in config.get_section_keys(section):
+		result[key] = config.get_value(section, key)
+	return result
 
 ### WEB UTILITIES ###
 static func web_file_dialog(accept_extensions: String) -> void:
@@ -808,10 +1060,11 @@ static func get_web_file_name() -> String:
 
 static func web_download_text(filename: String, content: String) -> void:
 	var escaped = content.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
+	var safe_filename = filename.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 	var js_code = """
 	var element = document.createElement('a');
 	element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent('""" + escaped + """'));
-	element.setAttribute('download', '""" + filename + """');
+	element.setAttribute('download', '""" + safe_filename + """');
 	element.style.display = 'none';
 	document.body.appendChild(element);
 	element.click();
@@ -821,10 +1074,11 @@ static func web_download_text(filename: String, content: String) -> void:
 
 static func web_download_json(filename: String, content: String) -> void:
 	var base64_content: String = Marshalls.raw_to_base64(content.to_utf8())
+	var safe_filename = filename.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 	var js_code = """
 	var element = document.createElement('a');
 	element.setAttribute('href', 'data:application/json;base64,' + '""" + base64_content + """');
-	element.setAttribute('download', '""" + filename + """');
+	element.setAttribute('download', '""" + safe_filename + """');
 	element.style.display = 'none';
 	document.body.appendChild(element);
 	element.click();
@@ -852,12 +1106,83 @@ static func web_prompt_import_text(callback_target: Object, callback_method: Str
 	JavaScript.get_interface("window").godotTextImport = cb
 	JavaScript.eval(js_code)
 
+static func get_lnz_text_edit(root_node: Node) -> Node:
+	return root_node.get_node_or_null(PATH_TEXTEDIT)
+
+static func get_pet_view_container(root_node: Node) -> Node:
+	return root_node.get_node_or_null(PATH_PETVIEW)
+
+static func get_pet_node(root_node: Node, node_name: String = "") -> Node:
+	if node_name != "":
+		var full_path: String = PATH_PETROOT + "/" + node_name
+		var result: Node = root_node.get_node_or_null(full_path)
+		if result != null:
+			return result
+		return null
+	var result: Node = root_node.get_node_or_null(PATH_PETROOT)
+	if result != null:
+		return result
+	return root_node.get_node_or_null("Root/PetRoot")
+
+static func queue_free_safe(node: Node) -> void:
+	if is_instance_valid(node):
+		node.queue_free()
+
+static func color_from_index(index: int, palette: Array) -> Color:
+	if index >= 0 and index < palette.size():
+		return palette[index]
+	return Color.white
+
+static func export_json_preset(settings_dict: Dictionary, preset_name: String, callback_target: Node, callback_method: String, exporter_name: String = "LnzLive") -> void:
+	settings_dict["exporter"] = exporter_name
+	var json_string: String = JSON.print(settings_dict, "  ")
+	var filename: String = str(preset_name, "_", OS.get_unix_time(), ".json")
+	
+	if OS.has_feature("HTML5"):
+		var safe_filename = filename.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
+		var base64_content: String = Marshalls.raw_to_base64(json_string.to_utf8())
+		var js_code: String = """
+		var element = document.createElement('a');
+		element.setAttribute('href', 'data:application/json;base64,' + '""" + base64_content + """');
+		element.setAttribute('download', '""" + safe_filename + """');
+		element.style.display = 'none';
+		document.body.appendChild(element);
+		element.click();
+		document.body.removeChild(element);
+		"""
+		JavaScript.eval(js_code)
+	else:
+		var file_dialog: FileDialog = FileDialog.new()
+		file_dialog.window_title = "Export " + preset_name + " Preset"
+		file_dialog.mode = FileDialog.MODE_SAVE_FILE
+		file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		file_dialog.filters = ["*.json ; JSON Preset"]
+		file_dialog.rect_min_size = Vector2(400, 400)
+		file_dialog.current_file = filename
+		file_dialog.connect("file_selected", callback_target, callback_method)
+		file_dialog.connect("popup_hide", callback_target, "_on_file_dialog_closed")
+		if is_instance_valid(callback_target):
+			callback_target.add_child(file_dialog)
+		file_dialog.popup_centered_ratio(0.6)
+
+static func load_json_preset(file_path: String) -> Dictionary:
+	var result: Dictionary = {}
+	var file: File = File.new()
+	if file.open(file_path, File.READ) == OK:
+		var text: String = file.get_as_text()
+		file.close()
+		var json_res = JSON.parse(text)
+		if json_res.error == OK and typeof(json_res.result) == TYPE_DICTIONARY:
+			result = json_res.result
+	return result
+
 static func ensure_web_ref_dir() -> void:
 	JavaScript.eval("""
 	if (!window.fileUploadData) window.fileUploadData = {}
 	""")
 
 static func web_upload_image(dest_dir: String, callback_target: Object, callback_method: String) -> void:
+	var safe_dest_dir = dest_dir.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 	var js_code = """
 	window.refUploadData = {}
 	var el = document.createElement("input");
@@ -909,10 +1234,10 @@ static func setup_preview_wrapper(parent_script: Object, le: Control, le_name: S
 		return
 	var parent: Node = le.get_parent()
 
-	var hbox = HBoxContainer.new()
+	var hbox: HBoxContainer = HBoxContainer.new()
 	hbox.name = le_name + "Wrapper"
-	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hbox.rect_min_size = le.rect_min_size
+	hbox.size_flags_horizontal = 0
+	hbox.add_constant_override("separation", 2)
 
 	var pos: int = le.get_index()
 	var orig_owner: Node = le.owner
@@ -922,16 +1247,160 @@ static func setup_preview_wrapper(parent_script: Object, le: Control, le_name: S
 	parent.move_child(hbox, pos)
 
 	hbox.add_child(le)
-	if orig_owner != null:
+	if is_instance_valid(orig_owner):
 		hbox.owner = orig_owner
 	le.owner = orig_owner
-	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var preview_container = HBoxContainer.new()
+	var preview_container: HBoxContainer = HBoxContainer.new()
 	preview_container.name = le_name + "_Preview"
+	preview_container.rect_min_size = Vector2(16, 0)
 	hbox.add_child(preview_container)
-	if orig_owner != null:
+	if is_instance_valid(orig_owner):
 		preview_container.owner = orig_owner
 
 	if not le.is_connected("text_changed", parent_script, "_on_color_list_text_changed"):
 		le.connect("text_changed", parent_script, "_on_color_list_text_changed", [preview_container])
+
+static func setup_relative_width(control: Control, char_count: int = 3) -> void:
+	if not is_instance_valid(control):
+		return
+	if control is LineEdit:
+		control.add_constant_override("minimum_spaces", 1)
+	elif control is SpinBox:
+		var inner_le: LineEdit = control.get_line_edit()
+		if is_instance_valid(inner_le):
+			inner_le.add_constant_override("minimum_spaces", 1)
+
+	var font: Font = control.get_font("font") if control.has_method("get_font") else null
+	var sample: String = ""
+	for _i in range(max(1, char_count)):
+		sample += "0"
+
+	var text_width: float = float(char_count) * 8.0
+	if font:
+		text_width = font.get_string_size(sample).x
+
+	var style_pad: float = 8.0
+	if control.has_method("get_stylebox"):
+		var sb: StyleBox = control.get_stylebox("normal")
+		if sb:
+			style_pad = max(6.0, sb.get_minimum_size().x + 2.0)
+
+	var target_w: float = clamp(ceil(text_width + style_pad), 28.0, 128.0)
+	control.rect_min_size.x = target_w
+	control.rect_size.x = target_w
+	control.set_meta("relative_char_count", char_count)
+
+static func color_to_hsv(color: Color) -> Vector3:
+	var h: float = 0.0
+	var s: float = 0.0
+	var v: float = 0.0
+	var min_c: float = min(color.r, min(color.g, color.b))
+	var max_c: float = max(color.r, max(color.g, color.b))
+	var delta: float = max_c - min_c
+	v = max_c
+	if delta != 0.0:
+		if max_c == color.r:
+			h = fmod((color.g - color.b) / delta, 6.0)
+		elif max_c == color.g:
+			h = fmod((color.b - color.r) / delta + 2.0, 6.0)
+		else:
+			h = fmod((color.r - color.g) / delta + 4.0, 6.0)
+		h = fmod(h, 6.0)
+		if h < 0.0:
+			h += 6.0
+		h = h / 6.0
+		s = delta / max_c
+	else:
+		s = 0.0
+	return Vector3(h, s, v)
+
+static func hsv_to_color(h: float, s: float, v: float) -> Color:
+	var r: float = 0.0
+	var g: float = 0.0
+	var b: float = 0.0
+	var hi: int = int(floor(h * 6.0)) % 6
+	var f: float = (h * 6.0) - floor(h * 6.0)
+	var p: float = v * (1.0 - s)
+	var q: float = v * (1.0 - f * s)
+	var t: float = v * (1.0 - (1.0 - f) * s)
+	if hi == 0:
+		r = v; g = t; b = p
+	elif hi == 1:
+		r = q; g = v; b = p
+	elif hi == 2:
+		r = p; g = v; b = t
+	elif hi == 3:
+		r = p; g = q; b = v
+	elif hi == 4:
+		r = t; g = p; b = v
+	else:
+		r = v; g = p; b = q
+	return Color(r, g, b, 1.0)
+
+static func color_distance_rgb(a: Color, b: Color) -> float:
+	var dr: float = a.r - b.r
+	var dg: float = a.g - b.g
+	var db: float = a.b - b.b
+	return sqrt(dr * dr + dg * dg + db * db)
+
+class ColorSorter:
+	static func cmp_hue(a: Color, b: Color) -> bool:
+		return a.h < b.h
+
+	static func cmp_sat(a: Color, b: Color) -> bool:
+		return a.s < b.s
+
+	static func cmp_val(a: Color, b: Color) -> bool:
+		return a.v < b.v
+
+	static func cmp_lum(a: Color, b: Color) -> bool:
+		return 0.2126 * a.r + 0.7152 * a.g + 0.0722 * a.b < 0.2126 * b.r + 0.7152 * b.g + 0.0722 * b.b
+
+static func get_sorted_palette_indices(colors: Array, sort_mode: String) -> Array:
+	var indexed: Array = []
+	for i in range(colors.size()):
+		indexed.append([i, colors[i]])
+	var sorter = ColorSorter.new()
+
+	if sort_mode.begins_with("hue"):
+		indexed.sort_custom(sorter, "cmp_hue")
+	elif sort_mode.begins_with("saturation"):
+		indexed.sort_custom(sorter, "cmp_sat")
+	elif sort_mode.begins_with("value"):
+		indexed.sort_custom(sorter, "cmp_val")
+	elif sort_mode.begins_with("luminance"):
+		indexed.sort_custom(sorter, "cmp_lum")
+
+	if sort_mode.ends_with("_desc"):
+		indexed.invert()
+
+	var result: Array = []
+	for entry in indexed:
+		result.append(entry[0])
+	return result
+
+static func find_closest_color_index(colors: Array, target: Color) -> int:
+	var best_idx: int = 0
+	var best_dist: float = color_distance_rgb(colors[0], target)
+	for i in range(1, colors.size()):
+		var d = color_distance_rgb(colors[i], target)
+		if d < best_dist:
+			best_dist = d
+			best_idx = i
+	return best_idx
+
+static func find_closest_color(colors: Array, target: Color) -> Color:
+	var idx = find_closest_color_index(colors, target)
+	return colors[idx]
+
+static func sanitize_filename(name: String) -> String:
+	var sanitized := ""
+	var regex := RegEx.new()
+	regex.compile("[a-zA-Z0-9 _\\-\\.]")
+	var matches := regex.search_all(name)
+	for m in matches:
+		sanitized += m.get_string()
+	if sanitized.empty():
+		sanitized = "unnamed"
+	return sanitized

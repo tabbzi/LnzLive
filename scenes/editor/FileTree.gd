@@ -11,6 +11,7 @@ extends Tree
 signal example_file_selected(filepath)
 signal user_file_selected(filepath)
 signal palette_selected(fileprefix)
+signal palettes_rescanned
 signal backup_file
 
 enum ImportType { NONE, LNZ, TEXTURE, PALETTE, PET, BREED, PET_BREED }
@@ -22,6 +23,19 @@ var pending_pet_breed_file: String = ""
 enum SortMode { ALPHABETICAL, MODIFIED_DATE }
 var current_sort_mode: int = SortMode.ALPHABETICAL
 
+enum RmbAction {
+	DELETE = 0,
+	RENAME,
+	BACKUP,
+	COPY_FILENAME,
+	EXPORT_FILE,
+	NEW_FOLDER,
+	MOVE_TO,
+	DUPLICATE,
+	ADD_TO_BASES,
+	ADD_TO_TEXTURE_LIST
+}
+
 const MAX_RECURSION_DEPTH: int = 3
 
 const INDEX_EXAMPLE: int = 0
@@ -31,8 +45,8 @@ const INDEX_GAME_TEXTURES: int = 3
 const INDEX_USER_TEXTURES: int = 4
 const INDEX_USER_PALETTES: int = 5
 
-onready var pet_view_container: Control = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
-onready var lnz_text_edit: Control = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+onready var pet_view_container: Control = LnzLiveUtils.get_pet_view_container(get_tree().root)
+onready var lnz_text_edit: Control = LnzLiveUtils.get_lnz_text_edit(get_tree().root) as Control
 
 var examples: TreeItem
 var local_storage: TreeItem
@@ -66,9 +80,10 @@ onready var menu_import_tex: Button = get_tree().root.get_node("Root/SceneRoot/H
 onready var menu_import_pal: Button = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/FileOptionButton/PopupPanel/FileOptionContainer/MenuImportPalette")
 onready var menu_open_user_folder: Button = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/FileOptionButton/PopupPanel/FileOptionContainer/MenuOpenUserFolder")
 
-onready var file_dialog: FileDialog = get_node("./ItemPopupMenu/FileDialog")
+onready var file_dialog: FileDialog = get_node("../FileDialog")
 
 var saved_subfolder_states: Dictionary = {}
+var _thumbnail_cache: Dictionary = {}
 
 func _ready() -> void:
 	var user_path: String = ProjectSettings.globalize_path("user://")
@@ -90,9 +105,9 @@ func _ready() -> void:
 	
 	res_textures = create_item(root, INDEX_GAME_TEXTURES)
 	res_textures.set_text(0, "Game Textures")
-	
 	local_storage_textures = create_item(root, INDEX_USER_TEXTURES)
 	local_storage_textures.set_text(0, "User Textures")
+	local_storage_textures.set_metadata(0, user_file_location + "textures/")
 	
 	local_storage_palettes = create_item(root, INDEX_USER_PALETTES)
 	local_storage_palettes.set_text(0, "User Palettes")
@@ -139,11 +154,6 @@ func _ready() -> void:
 		upload_popup.connect("popup_hide", self, "_on_FileDialog_popup_hide")
 
 	var popup: PopupMenu = $ItemPopupMenu
-	if popup.get_item_count() < 9: # Increased count to accommodate new items
-		popup.add_item("New Folder", 5)
-		popup.add_item("Move To...", 6)
-		popup.add_item("Duplicate", 7)
-		popup.add_item("Add to Bases", 8)
 
 	var dir: Directory = Directory.new()
 	var lnz_dir_path: String = example_file_location + "lnz/"
@@ -174,7 +184,6 @@ func _ready() -> void:
 
 	# rescan(null)
 	# rescan_textures(true)
-	# rescan_res_textures()
 	# rescan_palettes()
 	# rescan_bases()
 
@@ -369,7 +378,7 @@ func _on_FileDialog_file_selected(selected_path: String, skip_rescan: bool = fal
 		print("[ERROR] FileTree: _on_FileDialog_file_selected: unknown import type")
 		return ""
 
-	var dest_filename: String = selected_path.get_file()
+	var dest_filename: String = LnzLiveUtils.sanitize_filename(selected_path.get_file())
 	if current_import_type == ImportType.LNZ and file_extension == "txt":
 		dest_filename = dest_filename.get_basename() + ".lnz"
 	
@@ -432,12 +441,13 @@ func _on_FileDialog_file_selected(selected_path: String, skip_rescan: bool = fal
 	return ""
 		
 func web_file_dialog(accept_extensions: String) -> void:
+	var safe_ext = accept_extensions.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 	JavaScript.eval("""
 	window.fileUploadData = {}
 
 	let el = document.createElement("input");
 	el.type = "file"
-	el.accept = '""" + accept_extensions + """'
+	el.accept = '""" + safe_ext + """'
 	el.addEventListener("change", (e) => {
 	  if (e.target.files.length > 0) {
 		let file = e.target.files[0]
@@ -580,7 +590,7 @@ func _on_Tree_item_activated() -> void:
 func rescan(selected_filepath = null) -> void:
 	var t_start: int = OS.get_ticks_msec()
 	var was_collapsed: bool = true
-	if local_storage != null:
+	if is_instance_valid(local_storage):
 		was_collapsed = local_storage.collapsed
 		_save_subfolder_states(local_storage)
 		root.remove_child(local_storage)
@@ -605,40 +615,34 @@ func _save_subfolder_states(item: TreeItem) -> void:
 	
 func rescan_textures(reload_model: bool = false) -> void:
 	var was_collapsed: bool = true
-	if local_storage_textures != null:
+	if is_instance_valid(local_storage_textures):
 		was_collapsed = local_storage_textures.collapsed
 		root.remove_child(local_storage_textures)
+		local_storage_textures.free()
 	local_storage_textures = create_item(root, INDEX_USER_TEXTURES)
 	local_storage_textures.set_text(0, "User Textures")
+	local_storage_textures.set_metadata(0, user_file_location + "textures/")
 	local_storage_textures.collapsed = was_collapsed
 	scan_local_textures()
 
 	if reload_model:
-		var pet_node: Node = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+		var pet_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
 		if pet_node and pet_node.has_method("clear_texture_cache"):
 			pet_node.clear_texture_cache()
 			if pet_node.lnz:
 				pet_node.recompose_model()
 
-func rescan_res_textures() -> void:
+func rescan_palettes(allow_bmp_conversion: bool = false) -> void:
 	var was_collapsed: bool = true
-	if res_textures != null:
-		was_collapsed = res_textures.collapsed
-		root.remove_child(res_textures)
-	res_textures = create_item(root, INDEX_GAME_TEXTURES)
-	res_textures.set_text(0, "Game Textures")
-	res_textures.collapsed = was_collapsed
-	scan_res_textures()
-	
-func rescan_palettes() -> void:
-	var was_collapsed: bool = true
-	if local_storage_palettes != null:
+	if is_instance_valid(local_storage_palettes):
 		was_collapsed = local_storage_palettes.collapsed
 		root.remove_child(local_storage_palettes)
+		local_storage_palettes.free()
 	local_storage_palettes = create_item(root, INDEX_USER_PALETTES)
 	local_storage_palettes.set_text(0, "User Palettes")
 	local_storage_palettes.collapsed = was_collapsed
-	scan_local_palettes()
+	scan_local_palettes(allow_bmp_conversion)
+	emit_signal("palettes_rescanned")
 
 func rescan_bases() -> void:
 	var was_collapsed: bool = true
@@ -648,9 +652,10 @@ func rescan_bases() -> void:
 	if not dir.dir_exists(bases_dir):
 		dir.make_dir(bases_dir)
 		
-	if local_storage_bases != null:
+	if is_instance_valid(local_storage_bases):
 		was_collapsed = local_storage_bases.collapsed
 		root.remove_child(local_storage_bases)
+		local_storage_bases.free()
 	local_storage_bases = create_item(root, INDEX_BASE_LNZ)
 	local_storage_bases.set_text(0, "Base LNZ")
 	local_storage_bases.collapsed = was_collapsed
@@ -759,6 +764,135 @@ func _scan_dir_recursive(path: String, parent_item: TreeItem, selected_filepath:
 		if full_path == selected_filepath:
 			new_item.select(0)
 
+func _scan_local_textures_recursive(path: String, parent_item: TreeItem, depth: int = 0, visited_paths: Dictionary = {}) -> void:
+	if depth > MAX_RECURSION_DEPTH:
+		return
+
+	var dir: Directory = Directory.new()
+	if dir.open(path) != OK:
+		return
+
+	dir.list_dir_begin(true, true)
+	var filename: String = dir.get_next()
+
+	var folders: Array = []
+	var files: Array = []
+	var file_checker: File = File.new()
+
+	while filename != "":
+		if dir.current_is_dir():
+			folders.append({"name": filename, "time": 0})
+		elif filename.to_lower().ends_with(".bmp"):
+			var full_path: String = path.plus_file(filename)
+			var mod_time: int = file_checker.get_modified_time(full_path)
+			files.append({"name": filename, "path": full_path, "time": mod_time})
+			visited_paths[full_path] = true
+		filename = dir.get_next()
+	dir.list_dir_end()
+
+	folders.sort_custom(self, "_sort_by_name")
+
+	if current_sort_mode == SortMode.ALPHABETICAL:
+		files.sort_custom(self, "_sort_by_name")
+	elif current_sort_mode == SortMode.MODIFIED_DATE:
+		files.sort_custom(self, "_sort_by_time")
+
+	for folder_data in folders:
+		var f_name: String = folder_data["name"]
+		var sub_path: String = path.plus_file(f_name)
+		var sub_item: TreeItem = create_item(parent_item)
+		sub_item.set_text(0, f_name)
+
+		var meta_path: String = sub_path + "/"
+		sub_item.set_metadata(0, meta_path)
+
+		if saved_subfolder_states.has(meta_path):
+			sub_item.set_collapsed(saved_subfolder_states[meta_path])
+		else:
+			sub_item.set_collapsed(true)
+
+		if depth < 1:
+			_scan_local_textures_recursive(sub_path, sub_item, depth + 1, visited_paths)
+
+	for file_data in files:
+		var f_name: String = file_data["name"]
+		var full_path: String = file_data["path"]
+		var mod_time: int = file_data["time"]
+
+		var new_item: TreeItem = create_item(parent_item)
+		new_item.set_text(0, f_name)
+		new_item.set_metadata(0, full_path)
+
+		if _thumbnail_cache.has(full_path) and _thumbnail_cache[full_path].time == mod_time:
+			var cached = _thumbnail_cache[full_path]
+			new_item.set_icon(0, cached.icon_tex)
+			new_item.set_text(0, cached.text)
+			continue
+
+		var file: File = File.new()
+		if file.open(full_path, File.READ) != OK:
+			new_item.set_text(0, f_name + " (OPEN FAILED)")
+			continue
+
+		var buf_size: int = file.get_len()
+		var buf: PoolByteArray = file.get_buffer(buf_size)
+		file.close()
+
+		if buf_size < 54:
+			new_item.set_text(0, f_name + " (TOO SMALL)")
+			continue
+
+		if buf[0] != 66 or buf[1] != 77:
+			new_item.set_text(0, f_name + " (NOT BMP)")
+			continue
+
+		var header_size_val: int = 0
+		var pixel_offset_val: int = 0
+		var raw_w: int = 0
+		var raw_h: int = 0
+		var bpp_val: int = 0
+
+		pixel_offset_val = buf[10] | (buf[11] << 8) | (buf[12] << 16) | (buf[13] << 24)
+		header_size_val = buf[14] | (buf[15] << 8) | (buf[16] << 16) | (buf[17] << 24)
+
+		if header_size_val == 12:
+			raw_w = buf[16] | (buf[17] << 8)
+			raw_h = buf[18] | (buf[19] << 8)
+			bpp_val = buf[24] | (buf[25] << 8)
+		elif header_size_val >= 40:
+			raw_w = buf[18] | (buf[19] << 8) | (buf[20] << 16) | (buf[21] << 24)
+			raw_h = buf[22] | (buf[23] << 8) | (buf[24] << 16) | (buf[25] << 24)
+			bpp_val = buf[28] | (buf[29] << 8)
+
+		if bpp_val != 8:
+			new_item.set_text(0, f_name + " (NOT 8BIT)")
+			continue
+
+		if raw_w <= 0 or abs(raw_h) <= 0:
+			new_item.set_text(0, f_name + " (BAD DIMS)")
+			continue
+
+		var icon_img: Image = Image.new()
+		var icon_err: int = preload("res://scripts/petz_image.gd").load_bmp(icon_img, buf, false, false)
+
+		var final_text = f_name + " (" + str(raw_w) + "x" + str(abs(raw_h)) + ")"
+		var icon_tex: ImageTexture = null
+
+		if icon_err == OK and icon_img.get_width() > 0:
+			icon_img.convert(Image.FORMAT_RGBA8)
+			icon_img.resize(32, 32, Image.INTERPOLATE_NEAREST)
+
+			icon_tex = ImageTexture.new()
+			icon_tex.create_from_image(icon_img, ImageTexture.FLAG_FILTER)
+			new_item.set_icon(0, icon_tex)
+
+		_thumbnail_cache[full_path] = {
+			"time": mod_time,
+			"icon_tex": icon_tex,
+			"text": final_text
+		}
+
+
 func scan_local_textures() -> void:
 	print("[STATUS] FileTree: scan_local_textures: running")
 	var t_start: int = OS.get_ticks_msec()
@@ -772,7 +906,8 @@ func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, s
 	if dir.open(textures_dir) != OK:
 		print("[WARNING] FileTree: scan_local_textures: directory not found, will create on texture import")
 		return
-	dir.list_dir_begin()
+
+	dir.list_dir_begin(true, true)
 	var filename: String = dir.get_next()
 	var file: File = File.new()
 
@@ -836,10 +971,90 @@ func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, s
 		filename = dir.get_next()
 	dir.list_dir_end()
 
+func _scan_res_dir_recursive(path: String, parent_item: TreeItem, manifest: Dictionary, atlas_tex_cache: Dictionary = {}) -> void:
+	var dir: Directory = Directory.new()
+	if dir.open(path) != OK:
+		return
+		
+	dir.list_dir_begin(true, true)
+	var filename: String = dir.get_next()
+	
+	var folders: Array = []
+	var files: Array = []
+	
+	while filename != "":
+		if dir.current_is_dir():
+			folders.append(filename)
+		else:
+			files.append(filename)
+		filename = dir.get_next()
+	dir.list_dir_end()
+	
+	folders.sort()
+	files.sort()
+	
+	for f_name in folders:
+		var sub_path: String = path.plus_file(f_name)
+		var sub_item: TreeItem = create_item(parent_item)
+		sub_item.set_text(0, f_name)
+		sub_item.set_metadata(0, sub_path + "/")
+		sub_item.set_collapsed(true)
+		_scan_res_dir_recursive(sub_path, sub_item, manifest, atlas_tex_cache)
+		
+	var added_files: Dictionary = {}
+	for f_name in files:
+		var final_filename: String = ""
+		
+		if f_name.to_lower().ends_with(".bmp"):
+			final_filename = f_name
+		elif f_name.to_lower().ends_with(".bmp.import"):
+			final_filename = f_name.get_basename()
+
+		if final_filename != "" and not added_files.has(final_filename):
+			added_files[final_filename] = true
+			var full_path: String = path.plus_file(final_filename)
+
+			var new_item: TreeItem = create_item(parent_item)
+			new_item.set_text(0, final_filename)
+			new_item.set_metadata(0, full_path)
+
+			var thumb_path: String = full_path.get_basename() + "_thumb.png"
+			if ResourceLoader.exists(thumb_path):
+				var thumb = load(thumb_path)
+				if is_instance_valid(thumb):
+					new_item.set_icon(0, thumb)
+			else:
+				var lookup_key: String = final_filename.get_basename()
+				if not manifest.has(lookup_key) and manifest.has(lookup_key.to_lower()):
+					lookup_key = lookup_key.to_lower()
+					
+				if manifest.has(lookup_key):
+					var entry: Dictionary = manifest[lookup_key]
+					var atlas_file: String = entry.get("petz_atlas", entry.get("atlas", ""))
+					if atlas_file != "":
+						if atlas_file.to_lower().ends_with(".bmp"):
+							atlas_file = atlas_file.get_basename() + ".png"
+						
+						var atlas_path: String = "res://resources/texture_atlas/" + atlas_file
+						if ResourceLoader.exists(atlas_path):
+							var atlas_tex = null
+							if atlas_tex_cache.has(atlas_path):
+								atlas_tex = atlas_tex_cache[atlas_path]
+							else:
+								atlas_tex = ResourceLoader.load(atlas_path)
+								atlas_tex_cache[atlas_path] = atlas_tex
+							if atlas_tex:
+								var region: Rect2 = Rect2(entry["x"], entry["y"], entry["w"], entry["h"])
+								var icon_tex: AtlasTexture = AtlasTexture.new()
+								icon_tex.atlas = atlas_tex
+								icon_tex.region = region
+								new_item.set_icon(0, icon_tex)
+
+
 func scan_res_textures() -> void:
 	print("[STATUS] FileTree: scan_res_textures: running")
 	var t_start: int = OS.get_ticks_msec()
-	var processed: Array = []
+	var manifest: Dictionary = {}
 	var textures_dir: String = "res://resources/textures"
 	
 	var atlas_manifest_path: String = "res://resources/texture_atlas/atlas_manifest.json"
@@ -848,79 +1063,19 @@ func scan_res_textures() -> void:
 		var result = JSON.parse(f.get_as_text())
 		f.close()
 		if result.error == OK:
-			var manifest: Dictionary = result.result
-			print("[STATUS] FileTree: scan_res_textures: loading texture atlas")
+			manifest = result.result
+			print("[STATUS] FileTree: scan_res_textures: loaded texture atlas manifest")
 
-			var sorted_keys: Array = manifest.keys()
-			sorted_keys.sort()
-			
-			for key in sorted_keys:
-				var entry: Dictionary = manifest[key]
-				var texture_name: String = key
-				if !texture_name.to_lower().ends_with(".bmp"):
-					texture_name += ".bmp"
-				
-				processed.append(texture_name)
-				
-				var new_item: TreeItem = create_item(res_textures)
-				new_item.set_text(0, texture_name)
-				new_item.set_metadata(0, textures_dir.plus_file(texture_name))
-				
-				var thumb_path: String = textures_dir.plus_file(texture_name.get_basename() + "_thumb.png")
-				
-				if ResourceLoader.exists(thumb_path):
-					var thumb: StreamTexture = ResourceLoader.load(thumb_path)
-					new_item.set_icon(0, thumb)
-				else:
-					var atlas_file: String = entry["atlas"]
-					if atlas_file.to_lower().ends_with(".bmp"):
-						atlas_file = atlas_file.get_basename() + ".png"
-					var atlas_path: String = "res://resources/texture_atlas/" + atlas_file
-					
-					if ResourceLoader.exists(atlas_path):
-						var atlas_tex: ImageTexture = ResourceLoader.load(atlas_path)
-						var region: Rect2 = Rect2(entry["x"], entry["y"], entry["w"], entry["h"])
-						var icon_tex: AtlasTexture = AtlasTexture.new()
-						icon_tex.atlas = atlas_tex
-						icon_tex.region = region
-						new_item.set_icon(0, icon_tex)
+	var atlas_tex_cache: Dictionary = {}
+	_scan_res_dir_recursive(textures_dir, res_textures, manifest, atlas_tex_cache)
 
-	var dir: Directory = Directory.new()
-	if dir.open(textures_dir) == OK:
-		dir.list_dir_begin()
-		var filename: String = dir.get_next()
-
-		while filename != "":
-			var final_filename: String = ""
-			
-			if filename.to_lower().ends_with(".bmp"):
-				final_filename = filename
-			elif filename.to_lower().ends_with(".bmp.import"):
-				final_filename = filename.get_basename()
-
-			if final_filename != "" and not final_filename in processed:
-				processed.append(final_filename)
-				var full_path: String = textures_dir.plus_file(final_filename)
-
-				var new_item: TreeItem = create_item(res_textures)
-				new_item.set_text(0, final_filename)
-				new_item.set_metadata(0, full_path)
-
-				var thumb_path: String = full_path.get_basename() + "_thumb.png"
-				
-				if ResourceLoader.exists(thumb_path):
-					var thumb_tex: ImageTexture = load(thumb_path)
-					if thumb_tex:
-						new_item.set_icon(0, thumb_tex)
-
-			filename = dir.get_next()
-		dir.list_dir_end()
 	print("[STATUS] FileTree: scan_res_textures: complete")
 	print("[TIME] FileTree: scan_res_textures took " + str(OS.get_ticks_msec() - t_start) + "ms")
 
-func scan_local_palettes() -> void:
+func scan_local_palettes(allow_bmp_conversion: bool = false) -> void:
 	print("[STATUS] FileTree: scan_local_palettes: running")
 	var t_start: int = OS.get_ticks_msec()
+	LnzLiveUtils.clear_palette_cache()
 	var dir2: Directory = Directory.new()
 	if not dir2.dir_exists(user_file_location + "/palettes"):
 		print("[WARNING] FileTree: scan_local_palettes: directory not found")
@@ -933,81 +1088,94 @@ func scan_local_palettes() -> void:
 	while(!filename.empty()):
 		if filename.ends_with(".png"):
 			var full_path: String = user_file_location + "/palettes/" + filename
+			_process_palette_item(filename, full_path)
+		
+		elif allow_bmp_conversion and filename.ends_with(".bmp"):
+			var bmp_path: String = user_file_location + "/palettes/" + filename
+			var png_filename: String = filename.get_basename() + ".png"
+			var png_path: String = user_file_location + "/palettes/" + png_filename
 			
-			var new_item: TreeItem = create_item(local_storage_palettes)
-			new_item.set_text(0, filename)
-			new_item.set_metadata(0, full_path)
-			
-			var img: Image = Image.new()
-			var err: int = preload("res://scripts/petz_image.gd").load_image(img, full_path, true, true)
-			
-			if err == OK:
-				var tex: ImageTexture = ImageTexture.new()
-				tex.create_from_image(img, 0)
-				var clean_key: String = "palette_" + filename.strip_edges().to_lower()
-				preloader.add_resource(clean_key, tex)
-				
-				if img.get_format() != Image.FORMAT_RGBA8:
-					img.convert(Image.FORMAT_RGBA8)
-				
-				var w: int = img.get_width()
-				var h: int = img.get_height()
-				
-				if w >= 200:
-					img.lock()
-					
-					var preview_img: Image = Image.new()
-					preview_img.create(32, 20, false, Image.FORMAT_RGBA8)
-					preview_img.lock()
-					
-					var color_index: int = 0
-					
-					for i in range(10, 200, 10):
-						var pos_start: Vector2 = Vector2(0, i) if h > w else Vector2(i, 0)
-						var pos_end: Vector2 = Vector2(0, i + 8) if h > w else Vector2(i + 8, 0)
-						
-						var c1: Color = img.get_pixel(pos_start.x, pos_start.y)
-						var c2: Color = img.get_pixel(pos_end.x, pos_end.y)
-						
-						var row: int = color_index / 8
-						var col: int = color_index % 8
-						var x_base: int = col * 4
-						var y_base: int = row * 4
-
-						for y in range(4):
-							for x in range(4):
-								if x_base + x < 32 and y_base + y < 20:
-									preview_img.set_pixel(x_base + x, y_base + y, c1)
-						color_index += 1
-						
-						row = color_index / 8
-						col = color_index % 8
-						x_base = col * 4
-						y_base = row * 4
-						for y in range(4):
-							for x in range(4):
-								if x_base + x < 32 and y_base + y < 20:
-									preview_img.set_pixel(x_base + x, y_base + y, c2)
-						color_index += 1
-					
-					preview_img.unlock()
-					img.unlock()
-					
-					var icon_tex: ImageTexture = ImageTexture.new()
-					icon_tex.create_from_image(preview_img, 0)
-					new_item.set_icon(0, icon_tex)
-					
-				else:
-					var fallback: Image = img.duplicate()
-					fallback.resize(32, 32, Image.INTERPOLATE_NEAREST)
-					var icon_tex: ImageTexture = ImageTexture.new()
-					icon_tex.create_from_image(fallback, 0)
-					new_item.set_icon(0, icon_tex)
+			if not ResourceLoader.exists(png_path):
+				convert_bmp_to_palette_png(bmp_path, user_file_location + "/palettes/", png_filename)
 
 		filename = dir2.get_next()
 	dir2.list_dir_end()
 	print("[STATUS] FileTree: scan_local_palettes: complete")
 	print("[TIME] FileTree: scan_local_palettes took " + str(OS.get_ticks_msec() - t_start) + "ms")
+
+func _process_palette_item(display_filename: String, full_path: String) -> void:
+	var new_item: TreeItem = create_item(local_storage_palettes)
+	new_item.set_text(0, display_filename)
+	new_item.set_metadata(0, full_path)
+	
+	var img: Image = Image.new()
+	var err: int = preload("res://scripts/petz_image.gd").load_image(img, full_path, true, true)
+	
+	if err != OK:
+		new_item.set_text(0, display_filename + " (LOAD FAILED)")
+		return
+	
+	var tex: ImageTexture = ImageTexture.new()
+	tex.create_from_image(img, 0)
+	var clean_key: String = "palette_" + display_filename.strip_edges().to_lower()
+	preloader.add_resource(clean_key, tex)
+	
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	
+	if w >= 200:
+		img.lock()
+		
+		var preview_img: Image = Image.new()
+		preview_img.create(32, 20, false, Image.FORMAT_RGBA8)
+		preview_img.lock()
+		
+		var color_index: int = 0
+		
+		for i in range(10, 200, 10):
+			var pos_start: Vector2 = Vector2(0, i) if h > w else Vector2(i, 0)
+			var pos_end: Vector2 = Vector2(0, i + 8) if h > w else Vector2(i + 8, 0)
+			
+			var c1: Color = img.get_pixel(pos_start.x, pos_start.y)
+			var c2: Color = img.get_pixel(pos_end.x, pos_end.y)
+			
+			var row: int = color_index / 8
+			var col: int = color_index % 8
+			var x_base: int = col * 4
+			var y_base: int = row * 4
+
+			for y in range(4):
+				for x in range(4):
+					if x_base + x < 32 and y_base + y < 20:
+						preview_img.set_pixel(x_base + x, y_base + y, c1)
+			color_index += 1
+			
+			row = color_index / 8
+			col = color_index % 8
+			x_base = col * 4
+			y_base = row * 4
+			for y in range(4):
+				for x in range(4):
+					if x_base + x < 32 and y_base + y < 20:
+						preview_img.set_pixel(x_base + x, y_base + y, c2)
+			color_index += 1
+		
+		preview_img.unlock()
+		img.unlock()
+		
+		var icon_tex: ImageTexture = ImageTexture.new()
+		icon_tex.create_from_image(preview_img, 0)
+		new_item.set_icon(0, icon_tex)
+		
+	else:
+		var fallback: Image = img.duplicate()
+		fallback.resize(32, 32, Image.INTERPOLATE_NEAREST)
+		var icon_tex: ImageTexture = ImageTexture.new()
+		icon_tex.create_from_image(fallback, 0)
+		new_item.set_icon(0, icon_tex)
 
 func convert_bmp_to_palette_png(source_path: String, dest_dir: String, custom_dest_filename: String = "") -> bool:
 	print("[STATUS] FileTree: convert_bmp_to_palette_png: converting BMP palette to PNG: " + source_path)
@@ -1094,7 +1262,7 @@ func _on_Tree_item_rmb_selected(position: Vector2) -> void:
 	if items.size() > 1:
 		for i in range($ItemPopupMenu.get_item_count()):
 			var id: int = $ItemPopupMenu.get_item_id(i)
-			var allowed_multi: bool = (id == 0 or id == 5 or id == 6)
+			var allowed_multi: bool = (id == RmbAction.DELETE or id == RmbAction.NEW_FOLDER or id == RmbAction.MOVE_TO)
 			$ItemPopupMenu.set_item_disabled(i, !allowed_multi)
 	else:
 		var item: TreeItem = get_selected()
@@ -1107,33 +1275,63 @@ func _on_Tree_item_rmb_selected(position: Vector2) -> void:
 		var is_local_content: bool = false
 		var is_local_file: bool = false
 		var is_bases_file: bool = false
+		var is_game_texture: bool = false
+		var is_user_texture: bool = false
 		
-		var curr: TreeItem = p
+		var curr: TreeItem = item
 		while curr:
+			var parent: TreeItem = curr.get_parent()
+			if is_instance_valid(parent):
+				var parent_text: String = parent.get_text(0)
+				if parent_text == "Game Textures":
+					is_game_texture = true
+				elif parent_text == "User Textures":
+					is_user_texture = true
+				elif parent_text in ["User LNZ", "User Textures", "User Palettes", "Base LNZ"]:
+					is_local_content = true
+				if parent_text in ["User LNZ", "Base LNZ"]:
+					is_local_file = true
+				if parent_text == "Base LNZ":
+					is_bases_file = true
 			if curr == local_storage or curr == local_storage_textures or curr == local_storage_palettes or curr == local_storage_bases:
 				is_local_content = true
 			if curr == local_storage or curr == local_storage_bases:
 				is_local_file = true
 			if curr == local_storage_bases:
 				is_bases_file = true
-			curr = curr.get_parent()
+			if curr == res_textures:
+				is_game_texture = true
+			if curr == local_storage_textures:
+				is_user_texture = true
+			curr = parent
 
 		for i in range($ItemPopupMenu.get_item_count()):
 			var id: int = $ItemPopupMenu.get_item_id(i)
-			if id == 0: $ItemPopupMenu.set_item_disabled(i, !is_local_content) # Delete
-			elif id == 1: $ItemPopupMenu.set_item_disabled(i, !is_local_content) # Rename
-			elif id == 2: $ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Backup
-			elif id == 3: $ItemPopupMenu.set_item_disabled(i, false) # Copy Filename
-			elif id == 4: $ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Export File
-			elif id == 5: $ItemPopupMenu.set_item_disabled(i, !is_local_file) # New Folder
-			elif id == 6: $ItemPopupMenu.set_item_disabled(i, !is_local_file) # Move To...
-			elif id == 7: $ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Duplicate
-			elif id == 8: $ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Add to Bases
+			if id == RmbAction.DELETE:
+				$ItemPopupMenu.set_item_disabled(i, !is_local_content) # Delete
+			elif id == RmbAction.RENAME:
+				$ItemPopupMenu.set_item_disabled(i, !is_local_content) # Rename
+			elif id == RmbAction.BACKUP:
+				$ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Backup
+			elif id == RmbAction.COPY_FILENAME:
+				$ItemPopupMenu.set_item_disabled(i, false) # Copy Filename - always enabled
+			elif id == RmbAction.EXPORT_FILE:
+				$ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Export File
+			elif id == RmbAction.NEW_FOLDER:
+				$ItemPopupMenu.set_item_disabled(i, !(is_local_file or is_user_texture)) # New Folder
+			elif id == RmbAction.MOVE_TO:
+				$ItemPopupMenu.set_item_disabled(i, !(is_local_file or is_user_texture)) # Move To...
+			elif id == RmbAction.DUPLICATE:
+				$ItemPopupMenu.set_item_disabled(i, !(is_local_file or is_user_texture) or is_dir) # Duplicate
+			elif id == RmbAction.ADD_TO_BASES:
+				$ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Add to Bases
+			elif id == RmbAction.ADD_TO_TEXTURE_LIST:
+				$ItemPopupMenu.set_item_disabled(i, (!is_game_texture and !is_user_texture) or is_dir) # Add to Texture List
 
 	$ItemPopupMenu.popup()
 	
 func _on_ItemPopupMenu_id_pressed(id: int) -> void:
-	if id == 0: # delete file/folder
+	if id == RmbAction.DELETE: # delete file/folder
 		var items: Array = get_all_selected()
 		if items.size() == 0: return
 		
@@ -1164,7 +1362,7 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 		rescan_palettes()
 		rescan_bases()
 
-	elif id == 1: # rename file
+	elif id == RmbAction.RENAME: # rename file
 		var item: TreeItem = get_selected()
 		if not item: return
 		
@@ -1176,18 +1374,18 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 		rename_dialog.popup()
 		rename_dialog.get_node("LineEdit").text = filepath.get_file()
 		
-	elif id == 2: # backup
+	elif id == RmbAction.BACKUP: # backup
 		emit_signal("backup_file")
 		
-	elif id == 3: # copy file name
+	elif id == RmbAction.COPY_FILENAME: # copy file name
 		var item: TreeItem = get_selected()
 		if not item: return
 		var meta = item.get_metadata(0)
 		if is_valid_filepath(meta):
 			var filename: String = str(meta).get_file()
 			OS.set_clipboard(filename)
-			
-	elif id == 4: # export file
+		
+	elif id == RmbAction.EXPORT_FILE: # export file
 		var item: TreeItem = get_selected()
 		if not item: return
 		
@@ -1207,16 +1405,21 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 		
 		_save_file_as(filename, content_bytes)
 		
-	elif id == 5: # New Folder
+	elif id == RmbAction.NEW_FOLDER: # New Folder
 		var timestamp: String = str(OS.get_unix_time())
 		new_folder_input.text = "new_folder_" + timestamp 
 		new_folder_dialog.popup_centered(Vector2(250, 100))
 		
-	elif id == 6: # Move To
-		_populate_move_dropdown()
+	elif id == RmbAction.MOVE_TO: # Move To
+		var is_tex_move = false
+		var items: Array = get_all_selected()
+		if items.size() > 0:
+			if str(items[0].get_metadata(0)).find("/textures/") != -1:
+				is_tex_move = true
+		_populate_move_dropdown(is_tex_move)
 		move_dialog.popup_centered(Vector2(300, 100))
 		
-	elif id == 7: # Duplicate
+	elif id == RmbAction.DUPLICATE: # Duplicate
 		var items: Array = get_all_selected()
 		if items.size() != 1: return
 		
@@ -1249,7 +1452,7 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 		else:
 			print("[WARNING] FileTree: Duplicate name already exists: ", new_filepath)
 		
-	elif id == 8: # Add to Bases
+	elif id == RmbAction.ADD_TO_BASES: # Add to Bases
 		var items: Array = get_all_selected()
 		if items.size() != 1: return
 		
@@ -1295,6 +1498,90 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 			else:
 				print("[ERROR] FileTree: Failed to copy to Bases: " + str(err))
 
+	elif id == RmbAction.ADD_TO_TEXTURE_LIST: # Add to Texture List
+		var item: TreeItem = get_selected()
+		if not item: return
+		var item_meta = item.get_metadata(0)
+		if not is_valid_filepath(item_meta): return
+		var item_filepath: String = str(item_meta)
+		if item_filepath.ends_with("/"): return
+		
+		var filename: String = item.get_text(0)
+		var tex_filename: String = str(item.get_metadata(0)).get_file()
+		if not tex_filename.to_lower().ends_with(".bmp"):
+			print("[WARNING] FileTree: Only BMP files can be added to Texture List: " + tex_filename)
+			return
+		
+		var is_user_tex: bool = false
+		var check_parent: TreeItem = item.get_parent()
+		while check_parent:
+			if check_parent == local_storage_textures:
+				is_user_tex = true
+				break
+			check_parent = check_parent.get_parent()
+		
+		_add_to_texture_list(item_filepath, is_user_tex)
+
+func _add_to_texture_list(source_path: String, is_user_texture: bool = false) -> void:
+	var pet_node = LnzLiveUtils.get_pet_node(get_tree().root)
+	if not pet_node or not is_instance_valid(pet_node):
+		print("[ERROR] FileTree: Could not find pet node to update Texture List")
+		return
+	
+	var lnz = pet_node.lnz
+	if not lnz:
+		print("[WARNING] FileTree: No LNZ loaded, cannot add to Texture List")
+		return
+	
+	if not lnz.texture_list:
+		lnz.texture_list = []
+	
+	var tex_filename: String = source_path.get_file()
+	var tex_index: int = lnz.texture_list.size()
+	
+	var bmp_info: Dictionary = LnzLiveUtils.get_texture_dimensions(source_path)
+	if bmp_info.get("width", 0) == 0:
+		bmp_info = LnzLiveUtils.get_bmp_dimensions(source_path)
+	var width: int = bmp_info.get("width", 0)
+	var height: int = bmp_info.get("height", 0)
+	
+	var display_path: String = _get_display_path(source_path, is_user_texture)
+	var user_settings = get_tree().root.get_node_or_null("Root/SceneRoot")
+	var append_dims: bool = false
+	var default_transparent_color: int = 0
+	if is_instance_valid(user_settings):
+		append_dims = user_settings.append_dimensions
+		default_transparent_color = user_settings.default_transparent_color
+	
+	lnz.texture_list.append({
+		"filename": tex_filename,
+		"transparent_color": default_transparent_color,
+		"texture_size": Vector2(width, height) if width > 0 and height > 0 else null
+	})
+	
+	var tex_line: String
+	if append_dims:
+		tex_line = display_path + " " + str(default_transparent_color) + " " + str(width) + " " + str(height)
+	else:
+		tex_line = display_path + " " + str(default_transparent_color)
+	
+	print("[STATUS] FileTree: Added '%s' as texture index %d to Texture List (size: %dx%d, transparency: 0)" % [tex_filename, tex_index, width, height])
+	
+	if lnz_text_edit:
+		lnz_text_edit.add_texture_entry(tex_line)
+		lnz_text_edit.save_file(true)
+		lnz_text_edit.commit_full_snapshot("Added texture to Texture List: %s" % tex_filename)
+
+func _get_display_path(source_path: String, is_user_texture: bool = false) -> String:
+	if is_user_texture:
+		var user_settings = get_tree().root.get_node_or_null("Root/SceneRoot")
+		var tex_path: String = "\\resource\\textures\\"
+		if is_instance_valid(user_settings):
+			tex_path = user_settings.default_texture_path
+		return tex_path + source_path.get_file()
+	
+	return "\\art\\textures\\" + source_path.get_file()
+
 func _delete_dir_recursive(path: String, depth: int = 0) -> void:
 	if depth > MAX_RECURSION_DEPTH:
 		print("[WARNING] FileTree: _delete_dir_recursive: max deletion depth reached at: ", path)
@@ -1336,8 +1623,7 @@ func _count_files_in_dir(path: String) -> int:
 	return count
 
 func _on_file_dialog_closed(dialog: FileDialog) -> void:
-	if is_instance_valid(dialog):
-		dialog.queue_free()
+	LnzLiveUtils.queue_free_safe(dialog)
 
 func _on_SaveDialog_file_selected(path: String, content_bytes: PoolByteArray) -> void:
 	var file: File = File.new()
@@ -1468,20 +1754,31 @@ func set_expanded_states(states: Dictionary) -> void:
 	if states.has("Subfolders"):
 		saved_subfolder_states = states.get("Subfolders")
 
-func _populate_move_dropdown() -> void:
+func _populate_move_dropdown(is_texture: bool = false) -> void:
 	move_dropdown.clear()
-	move_dropdown.add_item("Root (user://resources/)")
-	move_dropdown.set_item_metadata(0, user_file_location) 
 	
-	var dirs: Array = []
-	_get_all_subdirs(user_file_location, dirs)
+	var base_dir: String = user_file_location
+	if is_texture:
+		base_dir = user_file_location.plus_file("textures")
+		move_dropdown.add_item("Root (user://resources/textures/)")
+	else:
+		move_dropdown.add_item("Root (user://resources/)")
+		
+	move_dropdown.set_item_metadata(0, base_dir) 
 	
-	var idx: int = 1
-	for d in dirs:
-		var display_name: String = d.replace(user_file_location, "")
-		move_dropdown.add_item(display_name)
-		move_dropdown.set_item_metadata(idx, d)
-		idx += 1
+	var dir: Directory = Directory.new()
+	if dir.open(base_dir) == OK:
+		dir.list_dir_begin(true, true)
+		var file_name: String = dir.get_next()
+		var idx: int = 1
+		while file_name != "":
+			if dir.current_is_dir():
+				var full_path: String = base_dir.plus_file(file_name)
+				move_dropdown.add_item(file_name)
+				move_dropdown.set_item_metadata(idx, full_path + "/")
+				idx += 1
+			file_name = dir.get_next()
+		dir.list_dir_end()
 
 func _get_all_subdirs(path: String, out_array: Array, depth: int = 0) -> void:
 	if depth > MAX_RECURSION_DEPTH:
@@ -1524,7 +1821,7 @@ func _on_NewFolderDialog_confirmed() -> void:
 	var dir: Directory = Directory.new()
 	
 	if not dir.dir_exists(new_dir_path):
-		dir.make_dir(new_dir_path)
+		dir.make_dir_recursive(new_dir_path)
 		
 	for item in items:
 		var raw_meta = item.get_metadata(0)
@@ -1542,7 +1839,14 @@ func _on_NewFolderDialog_confirmed() -> void:
 		
 		dir.rename(clean_meta, new_dir_path.plus_file(item_name))
 			
-	rescan(null)
+	if base_dir.find("/textures/") != -1:
+		rescan_textures()
+	elif base_dir.find("/palettes/") != -1:
+		rescan_palettes()
+	elif base_dir.find("/bases/") != -1:
+		rescan_bases()
+	else:
+		rescan(null)
 
 func _on_MoveFileDialog_confirmed() -> void:
 	var items: Array = get_all_selected()
@@ -1581,7 +1885,14 @@ func _on_MoveFileDialog_confirmed() -> void:
 				last_lnz_path = new_path
 			
 	if any_moved:
-		rescan(null)
+		if target_dir.find("/textures/") != -1:
+			rescan_textures(true)
+		elif target_dir.find("/palettes/") != -1:
+			rescan_palettes()
+		elif target_dir.find("/bases/") != -1:
+			rescan_bases()
+		else:
+			rescan(last_lnz_path if last_lnz_path != "" else null)
 
 func _sort_by_name(a: Dictionary, b: Dictionary) -> bool:
 	return a["name"].to_lower() < b["name"].to_lower()
@@ -1592,7 +1903,7 @@ func _sort_by_time(a: Dictionary, b: Dictionary) -> bool:
 func _on_RescanButton_pressed() -> void:
 	rescan(null)
 	rescan_textures(true) 
-	rescan_palettes()
+	rescan_palettes(true)
 	rescan_bases()
 
 # Binary sources are read only. Extracted text enters the normal user LNZ flow.

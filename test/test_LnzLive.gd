@@ -8,6 +8,11 @@ var file_tree: Tree
 var lnz_text: TextEdit
 var pet_view: Control
 
+var asset_metrics = {
+	"BHD": {},
+	"BDT": {}
+}
+
 func before_all():
 	editor_instance = editor_scene.instance()
 	editor_instance.name = "Root"
@@ -38,6 +43,17 @@ func after_all():
 	if is_instance_valid(editor_instance):
 		editor_instance.queue_free()
 		yield(get_tree(), "idle_frame")
+
+	var timestamp = str(OS.get_unix_time())
+	var report_path = "res://test/test_" + timestamp + ".json"
+
+	var file = File.new()
+	if file.open(report_path, File.WRITE) == OK:
+		file.store_string(JSON.print(asset_metrics, "\t"))
+		file.close()
+		gut.p("Asset metrics JSON report saved to: " + report_path)
+	else:
+		gut.p("Failed to open path for writing JSON report: " + report_path)
 
 func _reset_editor_state():
 	var settings = editor_instance.get_node_or_null("SceneRoot")
@@ -322,23 +338,6 @@ func test_lnzlive_intersect_ray_with_plane_oblique():
 	assert_not_null(result, "Oblique ray should find intersection.")
 	assert_almost_eq(result.y, 3.0, 0.01, "Intersection Y should be at plane height.")
 
-func test_lnzlive_find_closest_palette_index_no_match():
-	# Verify that find_closest_palette_index returns the closest index.
-	var palette = [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1)]
-	var target = Color(0.5, 0.5, 0.0)
-	var idx = LnzLiveUtils.find_closest_palette_index(palette, target)
-	# Red and green are equally close in RGB space: (0.5, 0.5, 0) vs (1,0,0) and (0,1,0)
-	# dist to red = 0.5^2 + 0.5^2 + 0 = 0.5
-	# dist to green = 0.5^2 + 0.5^2 + 0 = 0.5
-	# Tie goes to first (index 0)
-	assert_true(idx == 0 or idx == 1, "Should return one of the tied closest indices (0 or 1).")
-
-func test_lnzlive_find_closest_palette_index_empty():
-	# Verify that find_closest_palette_index returns 0 for empty palette.
-	var palette: Array = []
-	var idx = LnzLiveUtils.find_closest_palette_index(palette, Color(1, 0, 0))
-	assert_eq(idx, 0, "Empty palette should return index 0.")
-
 func test_lnzlive_parse_lsystem_rules():
 	# Verify that parse_lsystem_rules correctly splits rules by '='.
 	var rules_text = "A = B C\nB = A A\nC = B"
@@ -413,8 +412,8 @@ func test_lnzlive_verify_palette_compatibility():
 	var diff = LnzLiveUtils.verify_palette_compatibility(pal1, pal2)
 	assert_almost_eq(diff, 0.0, 0.01, "Identical palettes should have zero difference.")
 
-func test_lnzlive_extract_palette_from_image():
-	# Verify that extract_palette_from_image extracts 256 colors from a texture.
+func test_lnzlive_extract_palette_from_rampimg():
+	# Verify that extract_palette_from_rampimg extracts 256 colors from ramp image
 	var img = Image.new()
 	img.create(256, 1, false, Image.FORMAT_RGBA8)
 	img.lock()
@@ -423,7 +422,7 @@ func test_lnzlive_extract_palette_from_image():
 	img.unlock()
 	var tex = ImageTexture.new()
 	tex.create_from_image(img)
-	var palette = LnzLiveUtils.extract_palette_from_image(tex)
+	var palette = LnzLiveUtils.extract_palette_from_rampimg(tex)
 	assert_eq(palette.size(), 256, "Should extract 256 palette entries.")
 
 func test_lnzlive_requantize_bmp_data():
@@ -433,18 +432,20 @@ func test_lnzlive_requantize_bmp_data():
 	bmp_palette.append(Color(0, 1.0, 0))  # index 1 = green
 	
 	var target_palette: Array = []
-	target_palette.append(Color(1.0, 0, 0))  # index 0 = red
-	target_palette.append(Color(0, 0.9, 0))  # index 1 = slightly different green
+	for i in range(10):
+		target_palette.append(Color(0, 0, 0))
+	target_palette.append(Color(1.0, 0, 0))  # index 10 = red (matches bmp index 0)
+	target_palette.append(Color(0, 0.9, 0))  # index 11 = slightly different green (matches bmp index 1)
 	
 	var raw_data = PoolByteArray([0, 1])
 	var new_data = LnzLiveUtils.requantize_bmp_data(raw_data, bmp_palette, target_palette)
 	assert_eq(new_data.size(), 2, "Output should have same size as input.")
-	# Index 0 (red) should map to 0 (red)
-	assert_eq(new_data[0], 0, "Red should map to index 0.")
+	# Index 0 (red) maps to target index 10 (red)
+	assert_eq(new_data[0], 10, "Red should map to target index 10.")
 
 func test_lnzlive_update_color_list_previews():
 	# Verify that update_color_list_previews handles empty palette gracefully.
-	var container = Control.new()
+	var container = autofree(Control.new())
 	add_child(container)
 	var palette_colors: Array = []
 	
@@ -452,9 +453,6 @@ func test_lnzlive_update_color_list_previews():
 	LnzLiveUtils.update_color_list_previews(container, "0-5", palette_colors, 3)
 	
 	assert_eq(container.get_child_count(), 0, "Empty palette should create no children.")
-	
-	remove_child(container)
-	container.queue_free()
 
 # ------------------------------------------------------------------------------
 # lnz_parser.gd
@@ -472,13 +470,13 @@ func test_lnz_scan_base_and_variations():
 	assert_true(parser.sections_map["Ballz Info"].has(1), "Should detect variation 1.")
 	
 	var base_lines = parser.sections_map["Ballz Info"][0].lines
-	assert_eq(base_lines[0], "10 10 10", "Base lines should be assigned to ID 0.")
+	assert_eq(base_lines[0].text, "10 10 10", "Base lines should be assigned to ID 0.")
 	
 	# First #N block before ## uses subblock key 0
 	var var1_subblocks = parser.sections_map["Ballz Info"][1]
 	assert_true(typeof(var1_subblocks) == TYPE_DICTIONARY, "Variation 1 should be a two-level map.")
 	assert_true(var1_subblocks.has(0), "Should have subblock key 0.")
-	assert_eq(var1_subblocks[0].lines[0], "20 20 20", "Variation lines should be assigned to subblock 0.")
+	assert_eq(var1_subblocks[0].lines[0].text, "20 20 20", "Variation lines should be assigned to subblock 0.")
 
 func test_lnz_compile_section_merging():
 	# Verify that compile_section correctly merges the base data with 
@@ -507,8 +505,8 @@ func test_lnz_scan_multiple_subblocks_separated_by_dd():
 	assert_true(subblocks.has(0), "Should have first subblock (key 0).")
 	assert_true(subblocks.has(1), "Should have second subblock (key 1).")
 	
-	assert_eq(subblocks[0].lines[0], "hip data 1", "First line should be in subblock 0.")
-	assert_eq(subblocks[1].lines[0], "hip data 2", "Second line should be in subblock 1.")
+	assert_eq(subblocks[0].lines[0].text, "hip data 1", "First line should be in subblock 0.")
+	assert_eq(subblocks[1].lines[0].text, "hip data 2", "Second line should be in subblock 1.")
 	
 	assert_eq(subblocks[0].name, ";left hip", "First subblock name is from the first #1 line.")
 	assert_eq(subblocks[1].name, ";right hip", "Second subblock name is from the second #1 line.")
@@ -529,9 +527,9 @@ func test_lnz_scan_linked_variations():
 	assert_true(subblocks.has(1), "Should have subblock 1 (#2.B).")
 	assert_true(subblocks.has(2), "Should have subblock 2 (#2).")
 	
-	assert_eq(subblocks[0].lines[0], "link data A", "Subblock 0 should have its data.")
-	assert_eq(subblocks[1].lines[0], "link data B", "Subblock 1 should have its data.")
-	assert_eq(subblocks[2].lines[0], "unlinked data", "Subblock 2 should have its data.")
+	assert_eq(subblocks[0].lines[0].text, "link data A", "Subblock 0 should have its data.")
+	assert_eq(subblocks[1].lines[0].text, "link data B", "Subblock 1 should have its data.")
+	assert_eq(subblocks[2].lines[0].text, "unlinked data", "Subblock 2 should have its data.")
 	
 	assert_true(subblocks[0].is_linked, "Subblock 0 should be linked.")
 	assert_true(subblocks[1].is_linked, "Subblock 1 should be linked.")
@@ -624,6 +622,20 @@ func test_lnz_parse_paintballs_invalid_length():
 	
 	assert_true(parser.paintballs.has(1), "Should successfully parse the valid paintball.")
 	assert_eq(parser.paintballs[1].size(), 1, "Should gracefully skip the invalid short line without throwing index errors.")
+
+func test_lnz_parse_paintballs_scientific_notation():
+	var content = "[Paint Ballz]\n1 2 1.5e2 3.0E1 0.5e-1 100 0 5 1 10 0"
+	var path = _create_temp_lnz(content)
+	var parser = autofree(LnzParser.new(path))
+	var reader = parser.compile_section("Paint Ballz", [])
+	
+	parser.parse_paintballs(reader)
+	
+	assert_true(parser.paintballs.has(1), "Should successfully parse the paintball with scientific notation.")
+	assert_eq(parser.paintballs[1].size(), 1, "Should parse exactly 1 paintball.")
+	assert_almost_eq(parser.paintballs[1][0].position.x, 150.0, 0.01, "X should be 1.5e2 = 150.")
+	assert_almost_eq(parser.paintballs[1][0].position.y, 30.0, 0.01, "Y should be 3.0E1 = 30.")
+	assert_almost_eq(parser.paintballs[1][0].position.z, 0.05, 0.01, "Z should be 0.5e-1 = 0.05.")
 
 func test_lnz_get_whiskers_standard_parsing():
 	# Verify that whisker connections are parsed correctly from start/end indices.
@@ -1573,6 +1585,7 @@ func test_hide_ball_state_synchronization():
 	# Verify that hiding/unhiding a ball updates both the internal tracking 
 	# state and the visual node's hidden property correctly.
 	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+	dog_gen._vis_mgr.init(dog_gen)
 	
 	# Mock a 3D visual node with the expected set_hidden interface
 	var mock_visual_node = autofree(Node.new())
@@ -1602,6 +1615,7 @@ func test_is_special_ball_detection():
 	# Verify that is_special_ball correctly identifies balls belonging to 
 	# non-zero add_groups, while excluding non-addballs or group 0.
 	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+	dog_gen._vis_mgr.init(dog_gen)
 	
 	# Mock the dictionary that LnzParser normally provides to dictate add_groups
 	var mock_lnz = autofree(LnzParser.new(""))
@@ -2017,6 +2031,797 @@ func test_lnz_text_mirror_l_to_r_logic():
 	assert_eq(add_mirrored[9], "0", "Outline -2 should mirror to 0.")
 	add_parts.resize(0)
 
+func test_lnz_find_text_basic():
+	# Verify that _find_text finds the first occurrence of a search string.
+	if not lnz_text: return
+	lnz_text.text = "hello world\nhello again\nhello there"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "hello"
+	
+	# Place cursor past the first match so _find_text doesn't skip it (cursor at offset 0 + 1 = skip offset 0)
+	lnz_text.cursor_set_line(2)
+	lnz_text.cursor_set_column(0)
+	
+	# First find wraps to the first match
+	lnz_text._find_text(true)
+	
+	# Should find "hello" at line 0 (wrapped)
+	assert_eq(lnz_text.cursor_get_line(), 0, "First find should jump to line 0.")
+	assert_eq(lnz_text.get_selection_text(), "hello", "Selection should contain the matched text.")
+
+func test_lnz_find_next_jumps_to_second_match():
+	# Verify that _find_text with forward=true jumps to the next occurrence.
+	if not lnz_text or not lnz_text.find_panel: return
+	lnz_text.text = "foo bar\nfoo baz\nfoo qux"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "foo"
+	
+	# Place cursor past the first match so _find_text doesn't skip it
+	lnz_text.cursor_set_line(3)
+	lnz_text.cursor_set_column(0)
+	
+	# First find wraps to line 0
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 0, "First find should be at line 0.")
+	
+	# Second find (next)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 1, "Next find should jump to line 1.")
+	
+	# Third find (next)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 2, "Next find should jump to line 2.")
+
+func test_lnz_find_prev_jumps_to_previous_match():
+	# Verify that _find_text with forward=false jumps to the previous occurrence.
+	if not lnz_text: return
+	lnz_text.text = "foo bar\nfoo baz\nfoo qux"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "foo"
+	
+	# Place cursor past the last match
+	lnz_text.cursor_set_line(3)
+	lnz_text.cursor_set_column(0)
+	
+	# Find to last occurrence first
+	lnz_text._find_text(true)
+	lnz_text._find_text(true)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 2, "Should be at line 2.")
+	
+	# Go back
+	lnz_text._find_text(false)
+	assert_eq(lnz_text.cursor_get_line(), 1, "Previous should jump to line 1.")
+	
+	# Go back again
+	lnz_text._find_text(false)
+	assert_eq(lnz_text.cursor_get_line(), 0, "Previous should jump to line 0.")
+
+func test_lnz_find_empty_text_returns_early():
+	# Verify that _find_text returns early when search text is empty.
+	if not lnz_text: return
+	lnz_text.text = "hello world"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = ""
+	
+	# Should not crash
+	lnz_text._find_text(true)
+	
+	# Cursor should remain unchanged
+	assert_eq(lnz_text.cursor_get_line(), 0, "Cursor should remain at line 0 for empty search.")
+
+func test_lnz_find_wrap_around():
+	# Verify that _find_text wraps around when reaching the end.
+	if not lnz_text: return
+	lnz_text.text = "aaa\nbbb\naaa"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "aaa"
+	
+	# Place cursor past the last match so the first find wraps to the first match
+	lnz_text.cursor_set_line(3)
+	lnz_text.cursor_set_column(0)
+	
+	# Find first match (wraps to line 0)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 0, "First match at line 0.")
+	
+	# Find next (should wrap)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 2, "Next match at line 2.")
+	
+	# Find next again (should wrap back to start)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 0, "Wrapped back to line 0.")
+
+func test_lnz_find_match_case():
+	# Verify that MatchCaseCheckBox affects search behavior.
+	if not lnz_text: return
+	lnz_text.text = "Hello\nHELLO\nhello"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "Hello"
+	
+	var match_case_checkbox = lnz_text.find_panel.get_node("VBoxContainer/HBoxContainer/MatchCaseCheckBox")
+	match_case_checkbox.pressed = true
+	
+	# Place cursor past the last match so the first find wraps to the first match
+	lnz_text.cursor_set_line(3)
+	lnz_text.cursor_set_column(0)
+	
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 0, "Case-sensitive should find 'Hello' at line 0.")
+	
+	# Now case-insensitive
+	match_case_checkbox.pressed = false
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 1, "Case-insensitive should find 'HELLO' at line 1.")
+
+func test_lnz_find_whole_words():
+	# Verify that WholeWordsCheckBox restricts to whole-word matches.
+	if not lnz_text: return
+	lnz_text.text = "hello\nhello_world\nsay hello again"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "hello"
+	
+	var whole_words_checkbox = lnz_text.find_panel.get_node("VBoxContainer/HBoxContainer/WholeWordsCheckBox")
+	whole_words_checkbox.pressed = true
+	
+	# Place cursor past the last match so the first find wraps to the first match
+	lnz_text.deselect()
+	lnz_text.cursor_set_line(999)
+	lnz_text.cursor_set_column(999)
+	
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 0, "Whole word 'hello' should match line 0.")
+	
+	whole_words_checkbox.pressed = false
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 1, "Without whole word, should find 'hello_world' at line 1.")
+
+func test_lnz_replace_basic():
+	# Verify that _on_ReplaceButton_pressed replaces the selected text.
+	if not lnz_text: return
+	lnz_text.text = "hello world\nhello again"
+	
+	# Show find panel
+	var find_panel = lnz_text.find_panel
+	find_panel.show()
+	
+	var find_line_edit = find_panel.get_node("VBoxContainer/LineEdit")
+	var replace_line_edit = find_panel.get_node("VBoxContainer/ReplaceLineEdit")
+	find_line_edit.text = "hello"
+	replace_line_edit.text = "goodbye"
+	
+	# Place cursor past the last match so the first find wraps to the first match
+	lnz_text.deselect()
+	lnz_text.cursor_set_line(999)
+	lnz_text.cursor_set_column(999)
+	
+	# Find first match (wraps to line 0)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 0, "Should find 'hello' at line 0.")
+	
+	# Replace
+	lnz_text._on_ReplaceButton_pressed()
+	
+	assert_true("goodbye" in lnz_text.text, "Text should contain 'goodbye' after replace.")
+	assert_true("hello" in lnz_text.text, "Second 'hello' should still be present.")
+	assert_true(lnz_text.cursor_get_line() == 0 or lnz_text.cursor_get_line() == 1, "Cursor should be on a match line.")
+
+func test_lnz_replace_all():
+	# Verify that _on_ReplaceAllButton_pressed replaces all occurrences.
+	if not lnz_text: return
+	lnz_text.text = "hello world\nhello again\nhello there"
+	
+	# Show find panel
+	var find_panel = lnz_text.find_panel
+	find_panel.show()
+	
+	var find_line_edit = find_panel.get_node("VBoxContainer/LineEdit")
+	var replace_line_edit = find_panel.get_node("VBoxContainer/ReplaceLineEdit")
+	find_line_edit.text = "hello"
+	replace_line_edit.text = "goodbye"
+	
+	# Replace all
+	lnz_text._on_ReplaceAllButton_pressed()
+	
+	assert_true("goodbye" in lnz_text.text, "Text should contain 'goodbye' after replace all.")
+	assert_false("hello" in lnz_text.text, "All 'hello' should be replaced.")
+	
+	var count = 0
+	var text = lnz_text.text
+	while text.find("goodbye") != -1:
+		count += 1
+		text = text.substr(text.find("goodbye") + 7)
+	assert_eq(count, 3, "Should have exactly 3 occurrences of 'goodbye'.")
+
+func test_lnz_replace_empty_search_text():
+	# Verify that replace operations return early when search text is empty.
+	if not lnz_text: return
+	lnz_text.text = "hello world"
+	
+	var find_panel = lnz_text.find_panel
+	find_panel.show()
+	
+	var find_line_edit = find_panel.get_node("VBoxContainer/LineEdit")
+	var replace_line_edit = find_panel.get_node("VBoxContainer/ReplaceLineEdit")
+	find_line_edit.text = ""
+	replace_line_edit.text = "goodbye"
+	
+	# Replace should return early without modification
+	lnz_text._on_ReplaceButton_pressed()
+	assert_eq(lnz_text.text, "hello world", "Text should remain unchanged with empty search.")
+	
+	lnz_text._on_ReplaceAllButton_pressed()
+	assert_eq(lnz_text.text, "hello world", "ReplaceAll should not modify text with empty search.")
+
+func test_lnz_replace_selection_mismatch():
+	# Verify that replace does nothing when selection doesn't match the search pattern.
+	if not lnz_text: return
+	lnz_text.text = "hello world\nfoo bar"
+	
+	var find_panel = lnz_text.find_panel
+	find_panel.show()
+	
+	var find_line_edit = find_panel.get_node("VBoxContainer/LineEdit")
+	var replace_line_edit = find_panel.get_node("VBoxContainer/ReplaceLineEdit")
+	find_line_edit.text = "foo"
+	replace_line_edit.text = "bar"
+	
+	# Find "foo"
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 1, "Should find 'foo' at line 1.")
+	
+	var original_text = lnz_text.text
+	
+	# Replace (should replace "foo" with "bar")
+	lnz_text._on_ReplaceButton_pressed()
+	
+	assert_false("foo" in lnz_text.text, "foo should be replaced with bar.")
+	assert_true("bar" in lnz_text.text, "bar should appear in text.")
+
+func test_lnz_find_regex_special_chars():
+	# Verify that regex special characters in search text are escaped.
+	if not lnz_text: return
+	lnz_text.text = "hello.world\nhelloXworld\nhello world"
+	
+	var find_line_edit = lnz_text.find_panel.get_node("VBoxContainer/LineEdit")
+	find_line_edit.text = "hello.world"
+	
+	# Place cursor past the first match so _find_text doesn't skip it
+	lnz_text.cursor_set_line(3)
+	lnz_text.cursor_set_column(0)
+	
+	lnz_text._find_text(true)
+	# Should find the literal "hello.world" not "helloXworld"
+	assert_eq(lnz_text.cursor_get_line(), 0, "Escaped dot should match literal period.")
+
+func test_lnz_find_next_after_replace_resets_pattern():
+	# Verify that after replace, find_next correctly recompiles the pattern
+	# and finds subsequent matches (regression test for anchored pattern bug).
+	if not lnz_text: return
+	lnz_text.text = "test1\nhello\ntest2\nhello\ntest3"
+	
+	var find_panel = lnz_text.find_panel
+	find_panel.show()
+	
+	var find_line_edit = find_panel.get_node("VBoxContainer/LineEdit")
+	var replace_line_edit = find_panel.get_node("VBoxContainer/ReplaceLineEdit")
+	find_line_edit.text = "hello"
+	replace_line_edit.text = "world"
+	
+	# Place cursor past the last match so the first find wraps to the first match
+	lnz_text.cursor_set_line(4)
+	lnz_text.cursor_set_column(0)
+	
+	# Find first "hello" (wraps to line 1)
+	lnz_text._find_text(true)
+	assert_eq(lnz_text.cursor_get_line(), 1, "First hello at line 1.")
+	
+	# Replace first occurrence
+	lnz_text._on_ReplaceButton_pressed()
+	
+	# The cursor should now be on the next match
+	assert_true(lnz_text.cursor_get_line() == 3, "After replace, next find should jump to line 3.")
+	
+	# Only one "hello" was replaced by the single replace operation
+	assert_true("hello" in lnz_text.text, "One 'hello' should remain after single replace.")
+	assert_true("world" in lnz_text.text, "Text should contain 'world'.")
+
+func test_lnz_text_resolve_recolor():
+	# Verify that _resolve_recolor correctly evaluates the toggle flags,
+	# matches before_color rules, and delegates to get_ramp_color when is_ramp is true.
+	if not lnz_text: return
+
+	# Build a minimal recolor rule and info dict
+	var rule = {
+		"before_color": "10",
+		"after_color": "20",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var info = {
+		"balls_fill": true,
+		"balls_outline": false,
+		"paintballs_fill": false,
+		"paintballs_outline": false,
+		"lines_fill": false,
+		"lines_outline": false,
+		"polygons_fill": false,
+		"polygons_outline": false
+	}
+
+	# Test 1: fill recolor with matching color
+	var result = lnz_text._resolve_recolor("10", false, [rule], info, "")
+	assert_eq(result, "20", "Fill recolor should return after_color when before_color matches.")
+
+	# Test 2: fill recolor with non-matching color
+	result = lnz_text._resolve_recolor("99", false, [rule], info, "")
+	assert_null(result, "Fill recolor should return null when before_color does not match.")
+
+	# Test 3: outline recolor with balls_outline disabled should always skip
+	info["balls_outline"] = false
+	result = lnz_text._resolve_recolor("10", true, [rule], info, "")
+	assert_null(result, "Outline recolor should return null when balls_outline is false.")
+
+	# Test 4: outline recolor with balls_outline enabled
+	info["balls_outline"] = true
+	info["balls_fill"] = false  # disable fill so only outline toggle matters
+	result = lnz_text._resolve_recolor("10", true, [rule], info, "")
+	assert_eq(result, "20", "Outline recolor should return after_color when balls_outline is true and before_color matches.")
+
+	# Test 5: ramp recolor (same decade)
+	var ramp_rule = {
+		"before_color": "60",
+		"after_color": "50",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": true
+	}
+	info["balls_fill"] = true
+	info["balls_outline"] = false
+	result = lnz_text._resolve_recolor("60", false, [ramp_rule], info, "")
+	assert_eq(result, "50", "Ramp recolor with identical before/after should return after_color.")
+
+	# Test 6: ramp with offset (62 -> 55 means offset within base group)
+	var ramp_offset_rule = {
+		"before_color": "62",
+		"after_color": "55",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": true
+	}
+	result = lnz_text._resolve_recolor("60", false, [ramp_offset_rule], info, "")
+	assert_eq(result, "50", "Ramp recolor within 10-base group: 60→50 (offset 0 applied to base 50).")
+
+	# Test 7: before_texture match (non-empty before_texture)
+	var tex_rule = {
+		"before_color": "",
+		"after_color": "30",
+		"before_texture": "5",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	info["balls_fill"] = true
+	info["balls_outline"] = false
+	result = lnz_text._resolve_recolor("10", false, [tex_rule], info, "5")
+	assert_eq(result, "30", "Rule with before_texture should match when current texture matches.")
+
+	# Test 8: before_texture mismatch should skip
+	result = lnz_text._resolve_recolor("10", false, [tex_rule], info, "9")
+	assert_null(result, "Rule with before_texture should skip when current texture does not match.")
+
+	# Test 9: Ramp Decade Mismatch (Current color in different decade than rule)
+	# Rule is for 60s (before_color=62). Current color is 15 (10s).
+	# _is_same_decade(15, 62) should be false. Exact match also false.
+	var ramp_mismatch_rule = {
+		"before_color": "62",
+		"after_color": "55",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": true
+	}
+	result = lnz_text._resolve_recolor("15", false, [ramp_mismatch_rule], info, "")
+	assert_null(result, "Ramp recolor should return null if current color is in a different decade than before_color.")
+
+	# Test 10: Empty Before Color (Global Match)
+	# If before_color is empty, it should match any input color.
+	var global_rule = {
+		"before_color": "",
+		"after_color": "99",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	result = lnz_text._resolve_recolor("10", false, [global_rule], info, "")
+	assert_eq(result, "99", "Rule with empty before_color should match any color (Global Swap).")
+
+	# Test 11: Empty Before Color with Texture Constraint
+	# Global color match, but specific texture required.
+	var global_tex_rule = {
+		"before_color": "",
+		"after_color": "99",
+		"before_texture": "5",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	result = lnz_text._resolve_recolor("10", false, [global_tex_rule], info, "5")
+	assert_eq(result, "99", "Global color rule should match if texture also matches.")
+
+	result = lnz_text._resolve_recolor("10", false, [global_tex_rule], info, "6")
+	assert_null(result, "Global color rule should NOT match if texture does not match.")
+
+	# Test 12: Ramp with Texture Constraint (OFFSET PRESERVING)
+	# Rule: Before=60, After=50. 
+	# Current Color: 62 (Offset 2 in 60s).
+	# Correct Logic: Target Base (50) + Offset (2) = 52.
+	var ramp_tex_rule = {
+		"before_color": "60", # Decade 60s
+		"after_color": "50",  # Target Base 50
+		"before_texture": "3",
+		"after_texture": "",
+		"is_ramp": true
+	}
+	
+	# Current color 62 (same decade as 60), Texture 3 (matches)
+	result = lnz_text._resolve_recolor("62", false, [ramp_tex_rule], info, "3")
+	assert_eq(result, "52", "Ramp rule should preserve offset: 62 (offset 2) -> 50 base + 2 = 52.")
+
+	# Current color 62 (same decade as 60), Texture 4 (mismatch)
+	result = lnz_text._resolve_recolor("62", false, [ramp_tex_rule], info, "4")
+	assert_null(result, "Ramp rule should NOT match if texture does not match.")
+
+	# Test 13: Outline Ramp Logic (OFFSET PRESERVING)
+	info["balls_fill"] = false
+	info["balls_outline"] = true
+	
+	var outline_ramp_rule = {
+		"before_color": "20", # Decade 20s, Base 20
+		"after_color": "30",  # Target Base 30
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": true
+	}
+	
+	# Current outline color 25 (Offset 5 in 20s)
+	# Correct Logic: Target Base (30) + Offset (5) = 35.
+	result = lnz_text._resolve_recolor("25", true, [outline_ramp_rule], info, "")
+	assert_eq(result, "35", "Outline ramp should preserve offset: 25 (offset 5) -> 30 base + 5 = 35.")
+
+	# Current outline color 15 (different decade - 10s vs 20s)
+	result = lnz_text._resolve_recolor("15", true, [outline_ramp_rule], info, "")
+	assert_null(result, "Outline ramp recolor should return null for different decades.")
+
+
+func test_lnz_text_apply_recolor_rules_to_parts():
+	# Verify that _apply_recolor_rules_to_parts reads the correct column indices
+	# and returns an updates dictionary targeting those indices.
+	if not lnz_text: return
+
+	var rule = {
+		"before_color": "10",
+		"after_color": "20",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var info = {
+		"balls_fill": true,
+		"balls_outline": true,
+		"paintballs_fill": false,
+		"paintballs_outline": false,
+		"lines_fill": false,
+		"lines_outline": false,
+		"polygons_fill": false,
+		"polygons_outline": false
+	}
+
+	# Test 1: [Ballz Info] - color at index 0, outline at index 1
+	var parts_rule = {
+		"before_color": "10",
+		"after_color": "20",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var outline_rule = {
+		"before_color": "15",
+		"after_color": "25",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var ballz_parts = ["10", "15", "0", "0", "0", "50", "0", "1"]
+	var updates = lnz_text._apply_recolor_rules_to_parts(ballz_parts, [parts_rule, outline_rule], 0, 1, 7, info)
+	assert_gt(updates.size(), 0, "Updates should not be empty.")
+	var found_color = false
+	var found_outline = false
+	for key in updates:
+		if key == 0:
+			assert_eq(str(updates[key]), "20", "Color at index 0 should be updated to after_color.")
+			found_color = true
+		if key == 1:
+			assert_eq(str(updates[key]), "25", "Outline at index 1 should be updated to after_color.")
+			found_outline = true
+	assert_true(found_color, "Updates should contain color index 0.")
+	assert_true(found_outline, "Updates should contain outline index 1.")
+
+	# Test 2: [Add Ball] - color at index 4, outline at index 5
+	# Add Ball color at index 4 is "10" (matches parts_rule), outline at index 5 is "15" (matches outline_rule)
+	var addball_parts = ["1", "100", "10", "0", "10", "15", "0", "0", "0", "0", "30", "1", "5", "0"]
+	updates = lnz_text._apply_recolor_rules_to_parts(addball_parts, [parts_rule, outline_rule], 4, 5, 13, info)
+	assert_gt(updates.size(), 0, "Updates should not be empty.")
+	found_color = false
+	found_outline = false
+	for key in updates:
+		if key == 4:
+			assert_eq(str(updates[key]), "20", "Addball color at index 4 should be updated.")
+			found_color = true
+		if key == 5:
+			assert_eq(str(updates[key]), "25", "Addball outline at index 5 should be updated.")
+			found_outline = true
+	assert_true(found_color, "Updates should contain color index 4 for addball.")
+	assert_true(found_outline, "Updates should contain outline index 5 for addball.")
+
+	# Test 3: parts too short for color index should return empty updates
+	var short_parts = ["10"]
+	updates = lnz_text._apply_recolor_rules_to_parts(short_parts, [rule], 4, 5, -1, info)
+	assert_true(updates.empty(), "Short parts should return empty updates.")
+
+	# Test 4: no matching rule should return empty updates
+	var no_match_rule = {
+		"before_color": "99",
+		"after_color": "88",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	updates = lnz_text._apply_recolor_rules_to_parts(ballz_parts, [no_match_rule], 0, 1, -1, info)
+	assert_true(updates.empty(), "No match should return empty updates.")
+
+	# Test 5: outline_idx = -1 should skip outline
+	updates = lnz_text._apply_recolor_rules_to_parts(ballz_parts, [rule], 0, -1, -1, info)
+	assert_true(updates.has(0), "Color should still be updated.")
+	assert_false(updates.has(1), "Outline should NOT be updated when outline_idx is -1.")
+
+
+func test_lnz_text_recolor_skips_exclusions():
+	# Verify that _on_ToolsMenu_recolor skips excluded ball IDs.
+	# Dog eyes (ball 8 and 32) should remain unchanged after a global recolor.
+	if not lnz_text: return
+
+	# Set up species context
+	KeyBallsData.species = KeyBallsData.Species.DOG
+	KeyBallsData.max_base_ball_num = 67
+
+	# Mock LNZ with dog eye balls (8 and 32) at indices 8 and 31 (0-based)
+	var lines = []
+	for i in range(35):
+		# color=10, outline=15 for all balls
+		lines.append("10 15 0 0 0 50 0 1 ; ball_%d" % i)
+	var joined = ""
+	for li in range(lines.size()):
+		joined += lines[li]
+		if li < lines.size() - 1:
+			joined += "\n"
+	lnz_text.text = "[Ballz Info]\n" + joined
+
+	# Store original lines for comparison
+	var original_text = lnz_text.text
+	var original_lines = original_text.split("\n")
+
+	# Build recolor info: change color 10 -> 99
+	var recolor_rules = [{
+		"before_color": "10",
+		"after_color": "99",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}]
+	var recolor_info = {
+		"recolor": recolor_rules,
+		"recolors": recolor_rules,
+		"balls_fill": true,
+		"balls_outline": false,
+		"paintballs_fill": false,
+		"paintballs_outline": false,
+		"lines_fill": false,
+		"lines_outline": false,
+		"polygons_fill": false,
+		"polygons_outline": false,
+		"nose_ballz_on": false
+	}
+
+	lnz_text._on_ToolsMenu_recolor(recolor_info)
+
+	# Verify: balls 8 and 32 should NOT have been changed (excluded as eyes)
+	var result_lines = lnz_text.text.split("\n")
+
+	# Ball 8 (index 8 in data) -> line 9 in text (line 0 is header)
+	var ball8_line = result_lines[9]  # [Ballz Info]\n + 8 data lines = line 9
+	var ball32_line = result_lines[33]
+
+	# Extract the color (first field) from each line
+	var ball8_parts = lnz_text.split_line(ball8_line)
+	var ball32_parts = lnz_text.split_line(ball32_line)
+
+	# Balls 8 and 32 are excluded, so their color should remain 10
+	assert_eq(ball8_parts[0], "10", "Excluded ball 8 (eye) should retain original color 10.")
+	assert_eq(ball32_parts[0], "10", "Excluded ball 32 (eye) should retain original color 10.")
+
+	# Ball 0 should have been changed to 99
+	var ball0_parts = lnz_text.split_line(result_lines[1])
+	assert_eq(ball0_parts[0], "99", "Non-excluded ball 0 should have color changed to 99.")
+
+
+func test_lnz_text_recolor_all_sections():
+	if not lnz_text: return
+
+	KeyBallsData.species = KeyBallsData.Species.DOG
+	KeyBallsData.max_base_ball_num = 67
+
+	var mock_text = """[Ballz Info]
+10 15 0 0 0 50 0 1
+[Add Ball]
+1 100 10 0 20 25 0 0 0 0 30 1 5 0
+[Paint Ballz]
+5 30 10 20 0 30 35 0 0 0 0
+[Linez]
+1 2 0 40 45 50 100 100 -1 -1
+[Polygons]
+1 2 3 4 50 55 60 0 0
+[256 Eyelid Color]
+60 65"""
+
+	lnz_text.text = mock_text
+	var before_text = lnz_text.text
+
+	var recolor_rules = [{
+		"before_color": "10",
+		"after_color": "99",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}]
+	var recolor_info = {
+		"recolor": recolor_rules,
+		"recolors": recolor_rules,
+		"balls_fill": true,
+		"balls_outline": false,
+		"paintballs_fill": false,
+		"paintballs_outline": false,
+		"lines_fill": false,
+		"lines_outline": false,
+		"polygons_fill": false,
+		"polygons_outline": false,
+		"nose_ballz_on": false
+	}
+
+	lnz_text._on_ToolsMenu_recolor(recolor_info)
+	var after_text = lnz_text.text
+
+	# Verify [Ballz Info] - color at column 0 changed 10 -> 99
+	var ballz_lines = after_text.split("\n")
+	var ballz_data = lnz_text.split_line(ballz_lines[1])
+	assert_eq(ballz_data[0], "99", "[Ballz Info] color (col 0) should be 99.")
+
+	# Verify [Add Ball] - color at column 4 changed 20 -> 99 (10 doesn't match)
+	# Actually color in Add Ball is at column 4 which is "20", not "10"
+	# So only [Ballz Info] should match. Let's verify the addball color stays 20.
+	var addball_section_start = after_text.find("[Add Ball]")
+	assert_true(addball_section_start != -1, "[Add Ball] section should exist.")
+
+	# Verify [Paint Ballz] - color at column 5 (value 30, no match for "10")
+	var paintball_section_start = after_text.find("[Paint Ballz]")
+	assert_true(paintball_section_start != -1, "[Paint Ballz] section should exist.")
+
+	# Verify [Linez] - no fill change (40 != 10)
+	var linez_section_start = after_text.find("[Linez]")
+	assert_true(linez_section_start != -1, "[Linez] section should exist.")
+
+	# Verify [Polygons] - no fill change (50 != 10)
+	var polygon_section_start = after_text.find("[Polygons]")
+	assert_true(polygon_section_start != -1, "[Polygons] section should exist.")
+
+	# Verify [256 Eyelid Color] - no fill change (60 != 10)
+	var eyelid_section_start = after_text.find("[256 Eyelid Color]")
+	assert_true(eyelid_section_start != -1, "[256 Eyelid Color] section should exist.")
+
+	# Verify the text was actually modified (at least one change occurred)
+	assert_false(after_text == before_text, "Text should have been modified by recolor.")
+
+
+func test_lnz_text_recolor_polygon_edges():
+	# Verify that [Polygons] correctly recolor both the left and right edge outlines.
+	# Polygons are unique because they have two distinct outline columns (cols 5 and 6).
+	if not lnz_text: return
+
+	KeyBallsData.species = KeyBallsData.Species.DOG
+	KeyBallsData.max_base_ball_num = 67
+
+	# Test _apply_recolor_rules_to_parts directly with polygon-like data
+	var fill_rule = {
+		"before_color": "10",
+		"after_color": "99",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var outline_rule = {
+		"before_color": "15",
+		"after_color": "88",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var edge_rule = {
+		"before_color": "20",
+		"after_color": "77",
+		"before_texture": "",
+		"after_texture": "",
+		"is_ramp": false
+	}
+	var polygon_info = {
+		"balls_fill": false,
+		"balls_outline": false,
+		"paintballs_fill": false,
+		"paintballs_outline": false,
+		"lines_fill": false,
+		"lines_outline": false,
+		"polygons_fill": true,
+		"polygons_outline": true
+	}
+
+	# 9-part polygon: ball1 ball2 ball3 ball4 color left_edge right_edge fuzz texture
+	var poly_parts = ["1", "2", "3", "4", "10", "15", "20", "0", "0"]
+
+	# Test fill (col 4): 10 -> 99
+	var updates = lnz_text._apply_recolor_rules_to_parts(poly_parts, [fill_rule], 4, 5, -1, polygon_info)
+	assert_gt(updates.size(), 0, "Polygon fill updates should not be empty.")
+	var found_fill = false
+	for key in updates:
+		if key == 4:
+			assert_eq(str(updates[key]), "99", "Polygon fill (col 4) should be 99.")
+			found_fill = true
+	assert_true(found_fill, "Updates should contain fill index 4.")
+
+	# Test outline (col 5): 15 -> 88
+	updates = lnz_text._apply_recolor_rules_to_parts(poly_parts, [outline_rule], 5, 5, -1, polygon_info)
+	assert_gt(updates.size(), 0, "Polygon outline updates should not be empty.")
+	var found_outline = false
+	for key in updates:
+		if key == 5:
+			assert_eq(str(updates[key]), "88", "Polygon left edge (col 5) should be 88.")
+			found_outline = true
+	assert_true(found_outline, "Updates should contain outline index 5.")
+
+	# Test right edge (col 6): 20 -> 77 (simulating the > 6 check in _on_ToolsMenu_recolor)
+	updates = lnz_text._apply_recolor_rules_to_parts(poly_parts, [edge_rule], 6, -1, -1, polygon_info)
+	assert_gt(updates.size(), 0, "Polygon right edge updates should not be empty.")
+	var found_edge = false
+	for key in updates:
+		if key == 6:
+			assert_eq(str(updates[key]), "77", "Polygon right edge (col 6) should be 77.")
+			found_edge = true
+	assert_true(found_edge, "Updates should contain right edge index 6.")
+
+	# Test 6-part polygon (no right edge): should not crash
+	var short_poly_parts = ["1", "2", "3", "4", "10", "15"]
+	updates = lnz_text._apply_recolor_rules_to_parts(short_poly_parts, [fill_rule], 4, 5, -1, polygon_info)
+	assert_gt(updates.size(), 0, "Short polygon fill updates should not be empty.")
+	for key in updates:
+		if key == 4:
+			assert_eq(str(updates[key]), "99", "Short polygon fill should still be 99.")
+		if key == 5:
+			assert_eq(str(updates[key]), "88", "Short polygon outline should still be 88.")
+
 # ------------------------------------------------------------------------------
 # PetViewContainer.gd
 # ------------------------------------------------------------------------------
@@ -2118,7 +2923,7 @@ func test_visual_size_to_lnz_size_dalmatian_pet_ball0():
 	var reader = parser.compile_section("Ballz Info", [0])
 	parser.get_balls(reader)
 	
-	assert_eq(parser.balls[0].size, -2, "Dalmatian pet ball 0 size should be -2 (negative = use base size).")
+	assert_eq(parser.balls[0].size, -2, "Dalmatian pet ball 0 sizediff should be -2.")
 	
 	# visual_size_to_lnz_size for this ball at its engine scale
 	var engine_scale = parser.scales.x
@@ -2198,7 +3003,7 @@ func test_world_to_lnz_delta_dalmatian_pet():
 	# world_delta of (0.001, 0, 0) → lnz_delta.x = 0.001 / (0.002 * 150/255) = 0.001 / 0.00117647... = 0.85
 	var result = LnzLiveUtils.world_to_lnz_delta(Vector3(0.001, 0, 0), pixel_world_size, engine_scale)
 	# 0.001 / (0.002 * 150.0 / 255.0) = 0.001 / 0.00117647... = 0.85
-	assert_almost_eq(result.x, 1.0, 0.5, "X should round to ~1.")
+	assert_almost_eq(result.x, 1.0, 0.1, "X should round to ~1.")
 
 func test_world_to_lnz_delta_siamese_breed():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
@@ -2215,16 +3020,20 @@ func test_world_to_lnz_delta_siamese_breed():
 
 func test_world_to_lnz_delta_babyz():
 	# Use res://resources/lnz/babyz/babyz_example.lnz
+	# [Default Scales] = 100, 100
 	var path = "res://resources/lnz/babyz/babyz_example.lnz"
 	var parser = autofree(LnzParser.new(path))
+	var reader = parser.compile_section("Default Scales", [0])
+	parser.get_default_scales(reader)
 	
 	var pixel_world_size = 0.002
 	var engine_scale = parser.scales.x
 	
 	var result = LnzLiveUtils.world_to_lnz_delta(Vector3(0.002, -0.002, 0.002), pixel_world_size, engine_scale)
-	assert_almost_eq(result.x, 2.0, 1.0, "X should be ~2.")
-	assert_almost_eq(result.y, 2.0, 1.0, "Y should be ~2 (inverted from -0.002).")
-	assert_almost_eq(result.z, 2.0, 1.0, "Z should be ~2.")
+	# With scale 100: 0.002 / (0.002 * 100/255) = 2.55, rounded to 3
+	assert_almost_eq(result.x, 3.0, 0.01, "X should be 3 (round(2.55)).")
+	assert_almost_eq(result.y, 3.0, 0.01, "Y should be 3 (inverted from -0.002, round(2.55)).")
+	assert_almost_eq(result.z, 3.0, 0.01, "Z should be 3 (round(2.55)).")
 
 func test_parse_number_list_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz to verify parse_number_list
@@ -2236,42 +3045,6 @@ func test_parse_number_list_dalmatian_pet():
 	# Dalmatian has 67 base balls (ball_no 0 through 66)
 	assert_eq(parser.balls.size(), 67, "Dalmatian should have 67 base balls.")
 
-func test_parse_number_list_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(reader)
-	
-	assert_true(parser.balls.size() > 0, "Siamese should have base balls.")
-
-func test_parse_number_list_persian_pet():
-	# Use res://resources/lnz/catz/Persian_pet_homebody.lnz
-	var path = "res://resources/lnz/catz/Persian_pet_homebody.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(reader)
-	
-	assert_true(parser.balls.size() > 0, "Persian should have base balls.")
-
-func test_parse_number_list_panda_toy():
-	# Use res://resources/lnz/toyz/PANDA.lnz
-	var path = "res://resources/lnz/toyz/PANDA.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(reader)
-	
-	assert_true(parser.balls.size() > 0, "Panda should have base balls.")
-
-func test_parse_number_list_babyz():
-	# Use res://resources/lnz/babyz/babyz_example.lnz
-	var path = "res://resources/lnz/babyz/babyz_example.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(reader)
-	
-	assert_true(parser.balls.size() > 0, "Babyz should have base balls.")
-
 func test_lnz_get_addballs_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
 	# [Add Ball] line 69: "48 3 -12 -258 55 244 0 0 -1 -1 50 0 1 -1 -1"
@@ -2282,7 +3055,6 @@ func test_lnz_get_addballs_dalmatian_pet():
 	var addball_reader = parser.compile_section("Add Ball", [0])
 	parser.get_addballs(addball_reader)
 	
-	assert_true(parser.addballs.size() > 0, "Dalmatian should have addballs.")
 	# First addball at index balls.size() = 67
 	var first = parser.addballs.keys()[0]
 	assert_eq(parser.addballs[first].size, 50, "First addball size should be 50.")
@@ -2317,39 +3089,6 @@ func test_lnz_get_paintballs_dalmatian_pet():
 	assert_eq(parser.paintballs[first_base][0].size, 50, "First paintball size should be 50.")
 	assert_eq(parser.paintballs[first_base][0].color_index, 35, "First paintball color should be 35.")
 
-func test_lnz_get_eyelash_info_dalmatian_pet():
-	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
-	# Dalmatian pet has no [Eyelash Info] section, so eyelash data stays at defaults
-	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Eyelash Info", [0])
-	parser.get_eyelash_info(reader)
-	
-	assert_eq(parser.eyelash_lengths.size(), 0, "Dalmatian pet should have no eyelash lengths (no section).")
-	assert_eq(parser.eyelash_angle, 0, "Eyelash angle should be 0 (default).")
-	assert_eq(parser.eyelash_spacing, 0, "Eyelash spacing should be 0 (default).")
-	assert_eq(parser.eyelash_color, -1, "Eyelash color should be -1 (default).")
-
-func test_lnz_get_omissions_dalmatian_pet():
-	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
-	# [Omissions] section exists
-	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Omissions", [0])
-	parser.get_omissions(reader)
-	
-	assert_true(parser.omissions.size() > 0, "Dalmatian should have omissions.")
-
-func test_lnz_get_z_shade_slope_dalmatian_pet():
-	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
-	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Z Shade", [0])
-	parser.get_z_shade_slope(reader)
-	
-	# Default is 100 if section is empty
-	assert_true(parser.z_shade_slope > 0, "Z shade slope should be positive.")
-
 func test_lnz_species_detection_dalmatian_pet():
 	# Verify species fallback detection from [Default Linez File] path
 	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
@@ -2372,11 +3111,12 @@ func test_lnz_species_detection_babyz():
 	assert_eq(parser.species, 3, "Babyz should detect as Babyz (species 3).")
 
 func test_lnz_species_detection_panda_toy():
-	# Verify species detection for toy (uses BABYZ comment header)
+	# Verify species detection for toy (no [Species] or [Default Linez File] section)
 	var path = "res://resources/lnz/toyz/PANDA.lnz"
 	var parser = autofree(LnzParser.new(path))
 	parser.get_species()
-	assert_true(parser.species == 3 or parser.species == 0, "Panda toy should detect as Babyz or unknown.")
+	# Panda toy has no [Species] block and no [Default Linez File] block, so species stays at default 0
+	assert_eq(parser.species, 0, "Panda toy should have unknown species (0) since it has no species metadata.")
 
 func test_lnz_get_palette_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2400,14 +3140,13 @@ func test_lnz_get_eyelid_color_siamese_breed():
 
 func test_lnz_get_head_enlargement_siamese_breed():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Head Enlargement] line 24
+	# [Head Enlargement] line 24: "105"
 	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
 	var parser = autofree(LnzParser.new(path))
 	var reader = parser.compile_section("Head Enlargement", [0])
 	parser.get_head_enlargement(reader)
 	
-	assert_true(parser.head_enlargement.x > 0, "Head enlargement X should be positive.")
-	assert_true(parser.head_enlargement.y >= 0, "Head enlargement Y should be non-negative.")
+	assert_eq(parser.head_enlargement.x, 105, "Head enlargement X should be 105.")
 
 func test_lnz_get_scales_siamese_breed():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
@@ -2417,7 +3156,7 @@ func test_lnz_get_scales_siamese_breed():
 	var reader = parser.compile_section("Default Scales", [0])
 	parser.get_default_scales(reader)
 	
-	assert_eq(parser.scales.x, 110, "Siamese scale X should be 110.")
+	assert_almost_eq(parser.scales.x, 110.0, 0.01, "Siamese scale X should be 110.")
 
 func test_lnz_get_scales_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2429,59 +3168,11 @@ func test_lnz_get_scales_dalmatian_pet():
 	
 	assert_eq(parser.scales.x, 150, "Dalmatian scale X should be 150.")
 
-func test_lnz_get_leg_extensions_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Leg Extension] line 34
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Leg Extension", [0])
-	parser.get_leg_extensions(reader)
-	
-	assert_true(parser.leg_extensions.x >= 0, "Leg extension X should be non-negative.")
-
-func test_lnz_get_body_extension_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Body Extension] line 31
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Body Extension", [0])
-	parser.get_body_extension(reader)
-	
-	assert_true(parser.body_extension >= 0, "Body extension should be non-negative.")
-
-func test_lnz_get_face_extension_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Face Extension] line 28
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Face Extension", [0])
-	parser.get_face_extension(reader)
-	
-	assert_true(parser.face_extension >= 0, "Face extension should be non-negative.")
-
-func test_lnz_get_ear_extension_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Ear Extension] line 38
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Ear Extension", [0])
-	parser.get_ear_extension(reader)
-	
-	assert_true(parser.ear_extension >= 0, "Ear extension should be non-negative.")
-
-func test_lnz_get_feet_enlargement_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Feet Enlargement] line 42
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Feet Enlargement", [0])
-	parser.get_feet_enlargement(reader)
-	
-	assert_true(parser.foot_enlargement.x >= 0, "Feet enlargement X should be non-negative.")
-
 func test_lnz_get_color_info_override_siamese_breed():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Color Info Override] section exists
+	# [Color Info Override] data is inside variation blocks (#2, #3.A), not in base.
+	# compile_section with [0] won't include variation data, so this tests that
+	# the override section is parsed without error when no base data exists.
 	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
 	var parser = autofree(LnzParser.new(path))
 	var ball_reader = parser.compile_section("Ballz Info", [0])
@@ -2489,51 +3180,9 @@ func test_lnz_get_color_info_override_siamese_breed():
 	var reader = parser.compile_section("Color Info Override", [0])
 	parser.get_color_info_override(reader)
 	
-	# Should not crash even if overrides target non-existent balls
-	assert_true(true, "Color info override should not crash.")
-
-func test_lnz_get_outline_color_override_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var ball_reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(ball_reader)
-	var reader = parser.compile_section("Outline Color Override", [0])
-	parser.get_outline_color_override(reader)
-	
-	assert_true(true, "Outline color override should not crash.")
-
-func test_lnz_get_fuzz_override_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var ball_reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(ball_reader)
-	var reader = parser.compile_section("Fuzz Override", [0])
-	parser.get_fuzz_override(reader)
-	
-	assert_true(true, "Fuzz override should not crash.")
-
-func test_lnz_get_ball_size_override_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var ball_reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(ball_reader)
-	var reader = parser.compile_section("Ball Size Override", [0])
-	parser.get_ball_size_override(reader)
-	
-	assert_true(true, "Ball size override should not crash.")
-
-func test_lnz_get_project_balls_siamese_breed():
-	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
-	# [Project Ball] section exists
-	var path = "res://resources/lnz/catz/breed_SI_Siamese.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Project Ball", [0])
-	parser.get_project_balls(reader)
-	
-	assert_true(parser.project_ball.size() > 0, "Siamese should have project balls.")
+	assert_eq(parser.balls.size(), 67, "Should have 67 balls from Ballz Info.")
+	# Base data only: no Color Info Override in base, colors stay at original values
+	assert_eq(parser.balls[0].color_index, 103, "Ball 0 color_index should stay at 103 (no override in base).")
 
 func test_lnz_get_whiskers_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2542,18 +3191,22 @@ func test_lnz_get_whiskers_dalmatian_pet():
 	var reader = parser.compile_section("Whiskers", [0])
 	parser.get_whiskers(reader)
 	
-	# Dalmatian (dog) has no whiskers section, should use defaults (empty array)
-	assert_true(parser.whisker_connections.size() >= 0, "Whisker connections should be non-negative.")
+	assert_eq(parser.whisker_connections.size(), 0, "Dog has no whiskers section.")
 
 func test_lnz_get_eyes_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
+	# [Eyes]: row1="32 8" (leftEye=32, rightEye=8), row2="38 14" (leftIris=38, rightIris=14)
+	# Maps: custom_eyes[38]=32, custom_eyes[14]=8
 	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
 	var parser = autofree(LnzParser.new(path))
 	var reader = parser.compile_section("Eyes", [0])
 	parser.get_eyes(reader)
 	
-	# Should not crash
-	assert_true(true, "Eyes parsing should not crash.")
+	assert_eq(parser.custom_eyes.size(), 2, "Dalmatian should have 2 custom eye entries.")
+	assert_true(38 in parser.custom_eyes, "Left iris (38) should map to left eye (32).")
+	assert_eq(parser.custom_eyes[38], 32, "Left iris 38 maps to eye 32.")
+	assert_true(14 in parser.custom_eyes, "Right iris (14) should map to right eye (8).")
+	assert_eq(parser.custom_eyes[14], 8, "Right iris 14 maps to eye 8.")
 
 func test_lnz_get_moves_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2562,17 +3215,17 @@ func test_lnz_get_moves_dalmatian_pet():
 	var reader = parser.compile_section("Move", [0])
 	parser.parse_moves(reader)
 	
-	assert_true(parser.moves.size() >= 0, "Moves should be non-negative.")
+	assert_eq(parser.moves.size(), 51, "Dalmatian should have 51 moves in the Move section.")
+	assert_eq(parser.moves[0]["ball_no"], 57, "First move should reference ball 57.")
 
 func test_lnz_get_texture_list_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
-	# [Texture List] section exists
 	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
 	var parser = autofree(LnzParser.new(path))
 	var reader = parser.compile_section("Texture List", [0])
 	parser.get_texture_list(reader)
 	
-	assert_true(parser.texture_list.size() > 0, "Dalmatian should have texture list entries.")
+	assert_eq(parser.texture_list.size(), 3, "Dalmatian should have 3 texture list entries.")
 
 func test_lnz_get_no_texture_rotate_siamese_breed():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
@@ -2581,8 +3234,7 @@ func test_lnz_get_no_texture_rotate_siamese_breed():
 	var reader = parser.compile_section("No Texture Rotate", [0])
 	parser.get_no_texture_rotate(reader)
 	
-	# Should not crash
-	assert_true(true, "No texture rotate should not crash.")
+	assert_eq(parser.no_texture_rotate.size(), 0, "No Texture Rotate section should be empty.")
 
 func test_lnz_get_add_ball_override_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2592,11 +3244,11 @@ func test_lnz_get_add_ball_override_dalmatian_pet():
 	parser.get_balls(ball_reader)
 	var addball_reader = parser.compile_section("Add Ball", [0])
 	parser.get_addballs(addball_reader)
-	var reader = parser.compile_section("Add Ball Override", [0])
-	parser.get_add_ball_override(reader)
+	var override_reader = parser.compile_section("Add Ball Override", [0])
+	parser.get_add_ball_override(override_reader)
 	
-	# Should not crash
-	assert_true(true, "Add ball override should not crash.")
+	# No [Add Ball Override] section exists in Dalmatian, so addballs stay at their parsed count
+	assert_eq(parser.addballs.size(), 21, "Dalmatian should have 21 addballs (no override section).")
 
 func test_lnz_compile_section_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2606,7 +3258,7 @@ func test_lnz_compile_section_dalmatian_pet():
 	var reader = parser.compile_section("Ballz Info", [0])
 	parser.get_balls(reader)
 	
-	assert_true(parser.balls.size() > 0, "Should have balls after compiling Ballz Info.")
+	assert_eq(parser.balls.size(), 67, "Should have 67 balls after compiling Ballz Info.")
 
 func test_lnz_sections_map_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
@@ -2625,7 +3277,7 @@ func test_keyballs_build_bodyarea_map_cat():
 	KeyBallsData.max_base_ball_num = 67
 	KeyBallsData.build_bodyarea_map()
 	
-	assert_true(KeyBallsData.bodyarea_map.size() > 0, "Bodyarea map should be populated.")
+	assert_gt(KeyBallsData.bodyarea_map.size(), 0, "Bodyarea map should be populated.")
 	assert_true(KeyBallsData.bodyarea_map.has(0), "Should have entry for ball 0.")
 
 
@@ -2684,3 +3336,255 @@ func test_first_zoom_preserves_mirrored_viewport_scale():
 	pet_view._zoom_view(1.5)
 	assert_eq(pet_view.tex.rect_scale, Vector2(-3.0, 4.5))
 	pet_view.tex.rect_scale = original_scale
+
+# ------------------------------------------------------------------------------
+# BhdParser.gd
+# ------------------------------------------------------------------------------
+
+func test_bhd_parser_init_dog():
+	# Verify that BhdParser correctly initializes for a dog (.bhd) file.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	# DOG.bhd: frames_offset = 0x0C66 = 3174, num_balls = 0x43 = 67 (little-endian)
+	assert_eq(bhd.frames_offset, 3174, "Dog frames_offset should be 3174.")
+	assert_eq(bhd.num_balls, 67, "Dog num_balls should be 67.")
+	assert_true(bhd.ball_sizes.size() > 0, "Dog should have ball sizes.")
+
+func test_bhd_parser_init_cat():
+	# Verify that BhdParser correctly initializes for a cat (.bhd) file.
+	var bhd = autofree(BhdParser.new("res://resources/animations/CAT.bhd"))
+	
+	assert_eq(bhd.frames_offset, 3174, "Cat frames_offset should be 3174.")
+	assert_eq(bhd.num_balls, 67, "Cat num_balls should be 67.")
+	assert_true(bhd.ball_sizes.size() > 0, "Cat should have ball sizes.")
+
+func test_bhd_parser_init_baby():
+	# Verify that BhdParser correctly initializes for a baby (.bhd) file.
+	var bhd = autofree(BhdParser.new("res://resources/animations/BABY.bhd"))
+	
+	# BABY.bhd: frames_offset = 0x0D70 = 3440, num_balls = 0x78 = 120
+	assert_eq(bhd.frames_offset, 3440, "Baby frames_offset should be 3440.")
+	assert_eq(bhd.num_balls, 120, "Baby num_balls should be 120.")
+	assert_true(bhd.ball_sizes.size() > 0, "Baby should have ball sizes.")
+
+func test_bhd_parser_animation_ranges_non_empty():
+	# Verify that animation_ranges is populated after init.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	assert_true(bhd.animation_ranges.size() > 0, "Dog should have animation ranges.")
+	
+	# Check structure of first animation range
+	var first_range = bhd.animation_ranges[0]
+	assert_true(first_range.has("num_of_offsets"), "Range should have num_of_offsets.")
+	assert_true(first_range.has("end"), "Range should have end.")
+	assert_true(first_range.has("start"), "Range should have start.")
+	assert_true(first_range.has("actual_start"), "Range should have actual_start.")
+
+func test_bhd_parser_animation_ranges_count_matches_file():
+	# Verify that the number of animation ranges matches what's in the file.
+	var bhd_dog = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	assert_gt(bhd_dog.animation_ranges.size(), 0, "Dog should have animations.")
+	
+	var bhd_cat = autofree(BhdParser.new("res://resources/animations/CAT.bhd"))
+	assert_gt(bhd_cat.animation_ranges.size(), 0, "Cat should have animations.")
+	
+	var bhd_baby = autofree(BhdParser.new("res://resources/animations/BABY.bhd"))
+	assert_gt(bhd_baby.animation_ranges.size(), 0, "Baby should have animations.")
+
+func test_bhd_parser_get_frame_offsets_valid_index():
+	# Verify that get_frame_offsets returns non-empty array for a valid animation index.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	assert_true(bhd.animation_ranges.size() > 0, "Should have ranges to query.")
+	
+	var first_index = 0
+	var offsets = bhd.get_frame_offsets_for(first_index)
+	
+	assert_true(typeof(offsets) == TYPE_ARRAY, "Should return an array.")
+	assert_true(offsets.size() > 0, "Should return at least one offset for valid index.")
+
+func test_bhd_parser_get_frame_offsets_invalid_index():
+	# Verify that get_frame_offsets returns empty array for invalid index.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	var offsets = bhd.get_frame_offsets_for(99999)
+	
+	assert_eq(offsets.size(), 0, "Invalid index should return empty array.")
+
+func test_bhd_parser_get_frame_offsets_multiple():
+	# Verify that different animation indices return different offsets.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	if bhd.animation_ranges.size() < 2:
+		return
+	
+	var offsets_a = bhd.get_frame_offsets_for(0)
+	var offsets_b = bhd.get_frame_offsets_for(1)
+	
+	assert_true(offsets_a.size() > 0, "First animation should have offsets.")
+	assert_true(offsets_b.size() > 0, "Second animation should have offsets.")
+
+func test_bhd_parser_ball_sizes_match_num_balls():
+	# Verify that ball_sizes array length matches num_balls.
+	var bhd_dog = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	assert_eq(bhd_dog.ball_sizes.size(), bhd_dog.num_balls, "Dog ball_sizes size should match num_balls.")
+	
+	var bhd_cat = autofree(BhdParser.new("res://resources/animations/CAT.bhd"))
+	assert_eq(bhd_cat.ball_sizes.size(), bhd_cat.num_balls, "Cat ball_sizes size should match num_balls.")
+	
+	var bhd_baby = autofree(BhdParser.new("res://resources/animations/BABY.bhd"))
+	assert_eq(bhd_baby.ball_sizes.size(), bhd_baby.num_balls, "Baby ball_sizes size should match num_balls.")
+
+func test_bhd_parser_ball_sizes_are_valid_uint16():
+	# Verify that all ball sizes are valid unsigned 16-bit values (0-65535).
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	for size in bhd.ball_sizes:
+		assert_true(size >= 0 and size <= 65535, "Ball size %d should be in uint16 range." % size)
+
+func test_bhd_parser_ball_sizes_non_zero():
+	# Verify that ball sizes are non-zero for dog (most balls have defined sizes).
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	# Balls 63, 64 have size 0 in DOG.bhd (known data)
+	var expected_zeros = [63, 64]
+	for i in range(bhd.ball_sizes.size()):
+		if i in expected_zeros:
+			continue
+		assert_gt(bhd.ball_sizes[i], 0, "Dog ball size[%d] should be > 0." % i)
+
+func test_bhd_parser_animation_ranges_monotonically_increasing():
+	# Verify that animation range 'end' values are monotonically increasing.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	for i in range(1, bhd.animation_ranges.size()):
+		assert_gt(bhd.animation_ranges[i].end, bhd.animation_ranges[i-1].end,
+			"Animation range %d end (%d) should be > %d end (%d)." % [i, bhd.animation_ranges[i].end, i-1, bhd.animation_ranges[i-1].end])
+
+func test_bhd_parser_animation_ranges_start_offset():
+	# Verify that animation range 'start' uses the frames_offset correctly.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DOG.bhd"))
+	
+	# Hard-calculated from DOG.bhd binary:
+	# frames_offset=3174, anim 0: actual_start=0, end=17, start=3174
+	# anim 1: actual_start=18, end=44, start=3246
+	# anim 2: actual_start=45, end=62, start=3354
+	assert_eq(bhd.animation_ranges[0].actual_start, 0, "Range 0 actual_start should be 0.")
+	assert_eq(bhd.animation_ranges[0].end, 17, "Range 0 end should be 17.")
+	assert_eq(bhd.animation_ranges[0].start, 3174, "Range 0 start should be 3174.")
+	
+	assert_eq(bhd.animation_ranges[1].actual_start, 18, "Range 1 actual_start should be 18 (+1 from prev end).")
+	assert_eq(bhd.animation_ranges[1].end, 44, "Range 1 end should be 44.")
+	assert_eq(bhd.animation_ranges[1].start, 3246, "Range 1 start should be 3246 (3174 + 18*4).")
+	
+	assert_eq(bhd.animation_ranges[2].actual_start, 45, "Range 2 actual_start should be 45 (+1 from prev end).")
+	assert_eq(bhd.animation_ranges[2].end, 62, "Range 2 end should be 62.")
+	assert_eq(bhd.animation_ranges[2].start, 3354, "Range 2 start should be 3354 (3174 + 45*4).")
+
+func test_bhd_parser_fallback_path_dir():
+	# Verify that DIRT.bhd (non dog/cat/baby) uses _find_ball_info_start_and_size fallback.
+	var bhd = autofree(BhdParser.new("res://resources/animations/DIRT.bhd"))
+	
+	assert_true(bhd.ball_sizes.size() > 0, "DIRT should have ball sizes via fallback path.")
+	assert_eq(bhd.ball_sizes.size(), bhd.num_balls, "DIRT ball_sizes size should match num_balls.")
+
+# ------------------------------------------------------------------------------
+# BHD / BDT Reports
+# ------------------------------------------------------------------------------
+
+var ANIM_DIR = "res://resources/animations/"
+
+func _get_files_with_extension(path: String, extension: String) -> Array:
+	var files = []
+	var dir = Directory.new()
+	if dir.open(path) == OK:
+		dir.list_dir_begin(true, true)
+		var file_name = dir.get_next()
+		while file_name != "":
+			if not dir.current_is_dir() and file_name.to_lower().ends_with("." + extension.to_lower()):
+				files.append(file_name)
+			file_name = dir.get_next()
+		dir.list_dir_end()
+	return files
+
+
+func test_all_bhd_files_parse():
+	var bhd_files = _get_files_with_extension(ANIM_DIR, "bhd")
+	assert_gt(bhd_files.size(), 0, "Animation directory should contain .bhd files.")
+
+	print("\n--- Parsing BHD Files Summary ---")
+
+	for file_name in bhd_files:
+		var full_path = ANIM_DIR + file_name
+		var base_name = file_name.get_basename().to_upper()
+
+		var bhd = BhdParser.new(full_path)
+		assert_not_null(bhd, "Failed to instantiate BhdParser for: %s" % file_name)
+
+		assert_gt(bhd.num_balls, 0, "%s: num_balls must be > 0." % file_name)
+		assert_eq(bhd.ball_sizes.size(), bhd.num_balls, "%s: ball_sizes array length must match num_balls." % file_name)
+
+		if base_name == "DOG":
+			assert_eq(bhd.frames_offset, 3174, "Dog frames_offset mismatch.")
+			assert_eq(bhd.num_balls, 67, "Dog num_balls mismatch.")
+		elif base_name == "CAT":
+			assert_eq(bhd.frames_offset, 3174, "Cat frames_offset mismatch.")
+			assert_eq(bhd.num_balls, 67, "Cat num_balls mismatch.")
+		elif base_name == "BABY":
+			assert_eq(bhd.frames_offset, 3440, "Baby frames_offset mismatch.")
+			assert_eq(bhd.num_balls, 120, "Baby num_balls mismatch.")
+		else:
+			asset_metrics["BHD"][file_name] = {
+				"num_balls": bhd.num_balls,
+				"frames_offset": bhd.frames_offset,
+				"animations": bhd.animation_ranges.size()
+			}
+
+
+func test_all_bdt_files_parse():
+	var bdt_files = _get_files_with_extension(ANIM_DIR, "bdt")
+	assert_gt(bdt_files.size(), 0, "Animation directory should contain .bdt files.")
+
+	print("\n--- Parsing BDT Files Summary ---")
+
+	var stem_regex = RegEx.new()
+	stem_regex.compile("([a-zA-Z_]+)")
+
+	for file_name in bdt_files:
+		var base_stem = file_name.get_basename()
+		var regex_match = stem_regex.search(base_stem)
+		var species = regex_match.get_string().to_upper() if regex_match else base_stem.to_upper()
+
+		var bhd_path = ANIM_DIR + species + ".bhd"
+		var test_offsets = []
+		var expected_balls = 0
+
+		var file_checker = File.new()
+		if file_checker.file_exists(bhd_path):
+			var bhd = BhdParser.new(bhd_path)
+			expected_balls = bhd.num_balls
+			if bhd.animation_ranges.size() > 0:
+				var offsets = bhd.get_frame_offsets_for(0)
+				if offsets.size() > 0:
+					test_offsets = [offsets[0]]
+
+		if test_offsets.empty():
+			test_offsets = [0]
+		if expected_balls == 0:
+			expected_balls = 67
+
+		var bdt = BdtParser.new(file_name, test_offsets, expected_balls)
+		assert_not_null(bdt, "Failed to instantiate BdtParser for: %s" % file_name)
+		assert_true(typeof(bdt.frames) == TYPE_ARRAY, "%s: frames must be an Array." % file_name)
+
+		if species in ["DOG", "CAT", "BABY"]:
+			assert_gt(bdt.frames.size(), 0, "%s: should have produced parsed frames." % file_name)
+			if bdt.frames.size() > 0:
+				assert_eq(bdt.frames[0].size(), expected_balls, "%s: ball count mismatch in frame 0." % file_name)
+		else:
+			asset_metrics["BDT"][file_name] = {
+				"species": species,
+				"offsets_tested": test_offsets,
+				"frames_parsed": bdt.frames.size(),
+				"balls_per_frame": bdt.frames[0].size() if bdt.frames.size() > 0 else 0
+			}

@@ -1,23 +1,23 @@
 extends Control
 
-# PetViewContainer.gd
-# - Translates 2D mouse input into 3D world interactions (raycasting/selection)
-# - Manages Modes (Move, Paint, Line, etc.)
-# - Handles coordinate conversion between spatial world and LNZ units
-# - Coordinates viewport visuals (gizmos, labels, and cursors)
+## PetViewContainer.gd
+## - Translates 2D mouse input into 3D world interactions (raycasting/selection)
+## - Manages Modes (Move, Paint, Line, etc.)
+## - Handles coordinate conversion between spatial world and LNZ units
+## - Coordinates viewport visuals (gizmos, labels, and cursors)
 
-# SECTIONS:
-#	SETUP & INITIALIZATION
-#	INPUT HANDLING
-#	MODE MANAGEMENT
-#	PALETTE VIEWER
-#	VARIATION VIEWER
-#	RECOLOR MODE
-#	PAINT MODE
-#	SHAPE MODE
-#	LINE MODE
-#	PRESET MODE
-#	MOVE MODE
+## SECTIONS:
+##	SETUP & INITIALIZATION
+##	INPUT HANDLING
+##	MODE MANAGEMENT
+##	PALETTE VIEWER
+##	VARIATION VIEWER
+##	RECOLOR MODE
+##	PAINT MODE
+##	SHAPE MODE
+##	LINE MODE
+##	PRESET MODE
+##	MOVE MODE
 
 var ui_is_dirty: bool = true
 
@@ -29,11 +29,9 @@ onready var default_font: Font = get_font("font")
 onready var file_tree: Tree = get_tree().root.get_node(
 	"Root/SceneRoot/HSplitContainer/VBoxContainer/SidebarTabs/FileTree/Tree"
 )
-onready var lnz_text_edit: TextEdit = get_tree().root.get_node(
-	"Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit"
-)
+onready var lnz_text_edit: TextEdit = LnzLiveUtils.get_lnz_text_edit(get_tree().root) as TextEdit
 onready var pet_view: Control = self
-onready var pet_node: Node = get_tree().root.get_node("Root/PetRoot/Node")
+onready var pet_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
 
 var px_scale: float setget , get_px_scale
 var lnz_scale: float setget , get_lnz_scale
@@ -55,7 +53,7 @@ onready var view_palette_check_box: CheckBox = find_node("ViewPaletteButton")
 onready var reference_image_bg: TextureRect = get_tree().root.find_node("ReferenceImageBg", true, false)
 
 onready var view_variations_check_box: CheckBox = find_node("ViewVariationsCheckBox")
-onready var variation_tree: Tree = get_tree().root.get_node(
+onready var variation_tree: Panel = get_tree().root.get_node(
 	"Root/SceneRoot/HSplitContainer/VBoxContainer/SidebarTabs/Variations"
 )
 
@@ -73,6 +71,7 @@ onready var preset_mode_check_box: CheckBox = find_node("PresetModeCheckBox")
 
 onready var tools_menu: Node = get_tree().root.get_node("Root/SceneRoot/ToolsMenu")
 onready var hidden_balls_label: Label = find_node("HiddenBallsLabel")
+onready var unapplied_changes_label: Label = find_node("UnappliedChangesLabel")
 
 var _auto_paint_affected_cache: Array = []
 
@@ -89,6 +88,9 @@ const TAB_RESET_THRESHOLD_PIXELS: float = 15.0
 
 enum Mode { NONE, MOVE, PAINTBALL, LINE, PRESET, RECOLOR, PROJECT, AUTO_PAINTBALLER, TEXTURE_EDITOR }
 var current_mode: int = Mode.NONE
+
+enum BallPickingMode { GEOMETRIC_DEPTH, VISUAL_DEPTH }
+var ball_picking_mode: int = BallPickingMode.VISUAL_DEPTH
 
 var input_is_paused: bool = false
 
@@ -111,16 +113,20 @@ var drag_start_pos: Vector2 = Vector2()
 
 var _scale_group_pivot: Vector3 = Vector3.ZERO
 var _scale_group_initial_data: Dictionary = {}
+var _scale_mirror_initial_data: Dictionary = {}
 
 var _group_panning: bool = false
 var _group_pan_start_pos: Vector2 = Vector2.ZERO
 var _group_pan_start_origin: Vector3 = Vector3.ZERO
+
+var _space_pan_active: bool = false
 
 var sidebar_controller = null
 
 var linez_mode: bool = false
 var linez_start_ball = null
 var line_mode_close: bool = false
+var _linez_hovered_ball = null
 
 var polygon_mode: bool = false
 var polygon_balls: Array = []
@@ -140,6 +146,7 @@ var close_paintball_on_apply: bool = false
 var freeline_active: bool = false
 var freeline_path: Array = []
 var last_freeline_point: Vector2 = Vector2()
+var freeline_start_pos: Vector2 = Vector2()
 
 var _ordered_color_index: int = 0
 var _ordered_outline_color_index: int = 0
@@ -175,6 +182,9 @@ var shader_settings_instance: Control
 var diameter_min_spinbox: SpinBox
 var diameter_max_spinbox: SpinBox
 var eraser_check_box: CheckBox
+var freeline_check_box: CheckBox
+var straight_line_check_box: CheckBox
+var target_option_button: OptionButton
 var pivot_ball_spinbox: SpinBox
 var use_pivot_check_box: CheckBox
 
@@ -330,9 +340,14 @@ func _ready() -> void:
 		paintball_settings_instance.connect(
 			"apply_paintballz", lnz_text_edit, "_on_apply_paintballz"
 		)
+		paintball_settings_instance.connect("apply_paintballz", self, "_update_unapplied_changes_label")
 		lnz_text_edit.connect("create_polygon", self, "_on_LnzTextEdit_create_polygon")
+		lnz_text_edit.connect("file_saved", self, "_update_unapplied_changes_label")
+		lnz_text_edit.connect("text_changed", self, "_update_unapplied_changes_label")
 	if is_instance_valid(pet_node):
 		paintball_settings_instance.connect("clear_paintballz", pet_node, "clear_pending_paintballz")
+		paintball_settings_instance.connect("clear_paintballz", self, "_on_paintball_clear")
+		paintball_settings_instance.connect("clear_paintballz", self, "_update_unapplied_changes_label")
 	paintball_settings_instance.connect("delete_mode_toggled", self, "_on_delete_mode_toggled")
 
 	if is_instance_valid(pet_node):
@@ -350,6 +365,7 @@ func _ready() -> void:
 	if is_instance_valid(pet_node):
 		auto_paintballer_settings_instance.connect("randomize_auto_paintballz", pet_node, "_on_randomize_auto_paintballz")
 		auto_paintballer_settings_instance.connect("clear_auto_paintballz", pet_node, "clear_auto_paintballz")
+		auto_paintballer_settings_instance.connect("clear_auto_paintballz", self, "_on_auto_paintballer_clear")
 		auto_paintballer_settings_instance.connect("apply_auto_paintballz", pet_node, "_on_apply_auto_paintballz")
 		pet_node.connect("hidden_balls_changed", self, "_on_hidden_balls_changed")
 
@@ -373,10 +389,12 @@ func _ready() -> void:
 	move_mode_settings_instance.connect("lock_all", self, "_on_lock_all")
 	move_mode_settings_instance.connect("unlock_all", self, "_on_unlock_all")
 	move_mode_settings_instance.connect("select_locked_balls_by_ids", self, "_on_select_locked_balls_by_ids")
+	move_mode_settings_instance.connect("duplicate_selection", self, "_duplicate_selected_addballz")
 
 	if is_instance_valid(lnz_text_edit):
 		recolor_settings_instance.connect("recolor", lnz_text_edit, "_on_ToolsMenu_recolor")
-		recolor_settings_instance.connect("apply_batch_bucket", lnz_text_edit, "apply_batch_presets")
+		recolor_settings_instance.connect("apply_batch_bucket", self, "_on_recolor_settings_apply_batch_bucket")
+		recolor_settings_instance.connect("apply_batch_bucket", self, "_update_unapplied_changes_label")
 
 	var shader_settings_btn: Button = get_tree().root.get_node_or_null("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/FileOptionButton/PopupPanel/FileOptionContainer/ShaderSettingsButton")
 	if is_instance_valid(shader_settings_btn):
@@ -389,6 +407,12 @@ func _ready() -> void:
 		shader_settings_instance.connect("texture_affected_by_rotation_changed", self, "_on_texture_affected_by_rotation_changed")
 		shader_settings_instance.connect("texture_flat_colors_changed", self, "_on_texture_flat_colors_changed")
 		# shader_settings_instance.connect("texture_use_quadrants_changed", self, "_on_texture_use_quadrants_changed")
+
+		if is_instance_valid(pet_node):
+			shader_settings_instance.connect("texture_rotation_mode_changed", pet_node, "_on_shader_rotation_mode_changed")
+			shader_settings_instance.connect("texture_rotation_input_changed", pet_node, "_on_shader_rotation_input_changed")
+			shader_settings_instance.connect("texture_affected_by_size_changed", pet_node, "_on_shader_affected_by_size_changed")
+			shader_settings_instance.connect("texture_affected_by_rotation_changed", pet_node, "_on_shader_affected_by_rotation_changed")
 		
 #		shader_settings_instance.connect("texture_rotation_mode_changed", get_tree().root.get_node("Root/SceneRoot"), "save_settings")
 #		shader_settings_instance.connect("texture_rotation_input_changed", get_tree().root.get_node("Root/SceneRoot"), "save_settings")
@@ -399,6 +423,9 @@ func _ready() -> void:
 	diameter_min_spinbox = paintball_settings_instance.find_node("DiameterMin")
 	diameter_max_spinbox = paintball_settings_instance.find_node("DiameterMax")
 	eraser_check_box = paintball_settings_instance.find_node("EraserCheckBox")
+	freeline_check_box = paintball_settings_instance.find_node("FreelineCheckBox")
+	straight_line_check_box = paintball_settings_instance.find_node("StraightLineCheckBox")
+	target_option_button = paintball_settings_instance.find_node("Target")
 	pivot_ball_spinbox = move_mode_settings_instance.find_node("PivotBall")
 	use_pivot_check_box = move_mode_settings_instance.find_node("UsePivotCheckBox")
 
@@ -416,19 +443,11 @@ func _ready() -> void:
 	)
 	mode_popup.connect("about_to_show", self, "_on_ModePopup_about_to_show")
 
-	call_deferred("_sync_shader_settings_to_pet")
 	_setup_3d_gizmos()
 
 	# check flipped view...
 	tex.rect_scale.x = -1.0
 	tex.rect_pivot_offset = tex.rect_size / 2.0
-
-func _sync_shader_settings_to_pet():
-	if is_instance_valid(shader_settings_instance) and is_instance_valid(pet_node):
-		pet_node._shader_rotation_mode = shader_settings_instance.get_mode()
-		pet_node._shader_rotation_input = shader_settings_instance.get_input_vec()
-		pet_node._shader_affected_by_size = shader_settings_instance.get_affected_by_size()
-		pet_node._shader_affected_by_rotation = shader_settings_instance.get_affected_by_rotation()
 
 func _on_reference_image_updated(config_data: Dictionary) -> void:
 	update_config_reference_image(config_data)
@@ -602,7 +621,8 @@ func get_lnz_scale() -> float:
 		return 1.0
 
 func _process(_delta: float) -> void:
-	_update_reference_image_bg()
+	if reference_image_bg and reference_image_bg.visible:
+		_update_reference_image_bg()
 	if is_instance_valid(_overlay_camera):
 		_sync_overlay()
 
@@ -643,18 +663,27 @@ func _process(_delta: float) -> void:
 			if polygon_balls.size() > 0:
 				body = "Polygon Mode: Click %d more ball(s) to complete polygon" % [MAX_POLYGON_BALLS - polygon_balls.size()]
 			else:
-				body = "Polygon Mode: Click 4 balls in order to create a polygon (key N to cycle ballz)"
+				body = "Polygon Mode: Click 4 balls in order to create a polygon (" + _get_hotkey_display("select_cycle_nearby") + " / " + _get_hotkey_display("select_cycle_nearby_alt") + " to cycle ballz)"
 		elif is_instance_valid(linez_start_ball): 
-			body = "Line Mode: Left-click target to END line (key N to cycle ballz)"
+			body = "Line Mode: Left-click target to END line (" + _get_hotkey_display("select_cycle_nearby") + " / " + _get_hotkey_display("select_cycle_nearby_alt") + " to cycle ballz)"
 		else:
-			body = "Line Mode: Left-click target to START line (key N to cycle ballz)"
+			body = "Line Mode: Left-click target to START line (" + _get_hotkey_display("select_cycle_nearby") + " / " + _get_hotkey_display("select_cycle_nearby_alt") + " to cycle ballz)"
 		
 		Input.set_custom_mouse_cursor(rope, 0, Vector2(30, 31))
 
 	elif paintball_mode:
-		#paintball_settings_instance.sync_camera(camera.global_transform)
-		var delete_mode: bool = paintball_settings_instance.find_node("EraserCheckBox").pressed
-		var temp_eraser_active: bool = LnzLiveUtils.shortcut_modifier_pressed()
+		var delete_mode: bool = eraser_check_box.pressed
+		var temp_eraser_active: bool = delete_mode
+
+		if HotkeyManager and InputMap.has_action("paint_eraser"):
+			var binding = HotkeyManager.get_binding("paint_eraser")
+			if not binding.empty():
+				if binding.get("ctrl", false) and LnzLiveUtils.shortcut_modifier_pressed(): temp_eraser_active = true
+				if binding.get("shift", false) and Input.is_key_pressed(KEY_SHIFT): temp_eraser_active = true
+				if binding.get("alt", false) and Input.is_key_pressed(KEY_ALT): temp_eraser_active = true
+		elif LnzLiveUtils.shortcut_modifier_pressed():
+			temp_eraser_active = true
+
 		var is_design_mode: bool = paintball_settings_instance.is_design_mode_active()
 
 		if delete_mode:
@@ -670,13 +699,13 @@ func _process(_delta: float) -> void:
 			Input.set_custom_mouse_cursor(smallbrush, 0, Vector2(30, 31))
 		else:
 			var freeline_on: bool = (
-				paintball_settings_instance.find_node("FreelineCheckBox").pressed
+				freeline_check_box.pressed
 				or Input.is_key_pressed(KEY_SHIFT)
 			)
 			var straight_line_on: bool = (
 				freeline_on
 				and (
-					paintball_settings_instance.find_node("StraightLineCheckBox").pressed
+					straight_line_check_box.pressed
 					or Input.is_key_pressed(KEY_ALT)
 					or Input.is_key_pressed(KEY_L)
 				)
@@ -700,9 +729,9 @@ func _process(_delta: float) -> void:
 
 	elif move_mode:
 		var queued_count: int = pending_moves.size()
-		var hint: String = "Move Mode: Click to select, CTRL+Click to toggle multiple.\nDrag selected balls to move group. Q = lock hovered ball."
+		var hint: String = "Move Mode: Click to select, " + _get_hotkey_display("global_box_select") + " to toggle multiple.\nDrag selected balls to move group. " + _get_hotkey_display("move_lock_ball") + " = lock hovered ball."
 		if not selected_balls.empty():
-			hint += "\nSHIFT + drag = pan selected group"
+			hint += "\n" + _get_hotkey_display("move_group_pan") + " = pan selected group"
 		body = hint
 		if queued_count > 0:
 			body += "\nQueued Moves: " + str(queued_count)
@@ -710,23 +739,24 @@ func _process(_delta: float) -> void:
 	elif preset_mode:
 		preset_settings_instance.sync_camera(camera.global_transform)
 		var is_eyedropper: bool = (
-			Input.is_key_pressed(KEY_ALT)
+			(HotkeyManager and HotkeyManager.is_action_pressed("preset_eyedropper"))
+			or Input.is_key_pressed(KEY_ALT)
 			or preset_settings_instance.is_eyedropper_active()
 		)
 		if is_eyedropper:
 			body = "Eyedropper Mode: Left-click a ball to sample its properties."
 			Input.set_custom_mouse_cursor(eyedropper, 0, Vector2(30, 31))
 		else:
-			body = "Preset Mode: Left-click to apply preset.\nHold ALT for eyedropper."
+			body = "Preset Mode: Left-click to apply preset.\nHold " + _get_hotkey_display("preset_eyedropper") + " for eyedropper."
 			if not preset_settings_instance.find_node("EyedropperToggle").pressed:
 				Input.set_custom_mouse_cursor(bigbrush, 0, Vector2(30, 31))
 
 	elif recolor_mode:
-		body = "Recolor Mode: Use Color Swap to replace colors or Paint Bucket to queue changes.\n(key N to cycle nearby ballz)"
+		body = "Recolor Mode: Use Color Swap to replace colors or Paint Bucket to queue changes.\n(" + _get_hotkey_display("select_cycle_nearby") + " / " + _get_hotkey_display("select_cycle_nearby_alt") + " to cycle nearby ballz)"
 		Input.set_custom_mouse_cursor(paintbucket, 0, Vector2(30, 31))
 
 	elif selecting_on:
-		body = "Select Mode: when hovering, cycle ballz using N key..."
+		body = "Select Mode: when hovering, cycle ballz using " + _get_hotkey_display("select_cycle_nearby") + " or " + _get_hotkey_display("select_cycle_nearby_alt") + " key..."
 
 	elif is_dragging:
 		pass
@@ -734,17 +764,19 @@ func _process(_delta: float) -> void:
 
 	else:
 		if LnzLiveUtils.shortcut_modifier_pressed():
-			body = "Open Tools Menu (CTRL + SPACE)\nApply and Save Changes (CTRL + S)\nFlash Ballz (CTRL + Q)"
+			body = "Open Tools Menu (" + _get_hotkey_display("select_tools_menu") + ")\nApply and Save Changes (" + _get_hotkey_display("text_save") + ")\nFlash Ballz (" + _get_hotkey_display("global_flash_ballz") + ")"
 		elif Input.is_key_pressed(KEY_SHIFT):
-			body = "Move Ball (SHIFT + left-click drag)\nScale Ball (SHIFT + ALT + left-click drag)"
+			body = "Move Ball (" + _get_hotkey_display("visual_move") + ")\nScale Ball (" + _get_hotkey_display("visual_scale") + ")"
 		elif Input.is_key_pressed(KEY_SPACE):
-			body = "Pan View (SPACE + left-click drag)"
+			body = "Pan View (<pan key> + left-click drag)"
 		else:
 			body = "Welcome to LnzLive!\nHelpful hints will appear here..."
 
 	# HOTKEYS
-	if highlighted_ball:
-		footer = "\nZ or B: [Ball Info] or [Add Ball] | X or M: [Move]\nC or P: [Project Ball] | V or L: [Line]"
+	if is_instance_valid(ball_label) and ball_label.visible:
+		var hovered_ball = get_intended_ball(_get_viewport_pos_from_screen_pos(get_local_mouse_position()))
+		var hotkey_hint: String = _get_hotkey_hint_for_ball(hovered_ball)
+		footer = hotkey_hint
 
 	var locks: Array = []
 	if Input.is_key_pressed(KEY_X):
@@ -885,15 +917,11 @@ func _update_3d_gizmo_visibility() -> void:
 	var show_y: bool = hotkey_y if any_hotkey else ui_active_y
 	var show_z: bool = hotkey_z if any_hotkey else ui_active_z
 
-	if not is_dragging:
+	if not is_dragging and not any_hotkey:
 		gizmo_3d_root.visible = false
 		return
 
-	gizmo_x.visible = show_x
-	gizmo_y.visible = show_y
-	gizmo_z.visible = show_z
-
-	if not is_dragging and not any_hotkey:
+	if not is_dragging:
 		gizmo_3d_root.visible = false
 		return
 
@@ -927,6 +955,7 @@ func _update_3d_gizmo_visibility() -> void:
 
 func _get_ball_sizing_info(pet_node: Node, ball_no: int) -> Dictionary:
 	var is_addball: bool = ball_no >= KeyBallsData.max_base_ball_num
+	var is_anchored: bool = false
 	var bhd_size: int = 0
 	var enl_x: float = 100.0
 	var enl_y: float = 0.0
@@ -950,14 +979,32 @@ func _get_ball_sizing_info(pet_node: Node, ball_no: int) -> Dictionary:
 	else:
 		if pet_node.lnz.addballs.has(ball_no):
 			var ab = pet_node.lnz.addballs[ball_no]
-			if ab != null and ab is Dictionary:
-				if ab.has("anchor_ball") and ab.anchor_ball != -1:
-					if ab.anchor_ball < pet_node.bhd.ball_sizes.size():
-						bhd_size = pet_node.bhd.ball_sizes[ab.anchor_ball]
+			# 15th column (anchor_ball): defines which base ball's final rendered visual size
+			# is used as the reference base for this addball's unscaled size delta.
+			if ab != null and ab.anchor_ball > -1:
+				var anchor_id: int = ab.anchor_ball
+				is_anchored = true
+				if anchor_id < pet_node.bhd.ball_sizes.size():
+					bhd_size = pet_node.bhd.ball_sizes[anchor_id]
+					if pet_node.lnz.balls.has(anchor_id):
+						bhd_size += pet_node.lnz.balls[anchor_id].size
+					
+					var head_ext: Array = KeyBallsData.get_head_ext(pet_node.lnz.species)
+					var foot_ext: Array = KeyBallsData.get_foot_ext(pet_node.lnz.species)
+					if anchor_id in head_ext:
+						enl_x = pet_node.lnz.head_enlargement.x
+						enl_y = pet_node.lnz.head_enlargement.y
+					else:
+						for foot_group in foot_ext:
+							if anchor_id in foot_group:
+								enl_x = pet_node.lnz.foot_enlargement.x
+								enl_y = pet_node.lnz.foot_enlargement.y
+								break
 
 
 	return {
-		"is_addball": is_addball, 
+		"is_addball": is_addball,
+		"is_anchored": is_anchored,
 		"bhd_size": bhd_size,
 		"enl_x": enl_x,
 		"enl_y": enl_y
@@ -978,28 +1025,44 @@ func _handle_box_selection(event: InputEvent) -> bool:
 	):
 		return false
 
-	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT:
-		if event.pressed:
-			box_selecting = true
-			box_start_pos = event.position
-			box_end_pos = event.position
-			return true
-		elif box_selecting:
-			box_selecting = false
-			update()
-			if box_start_pos.distance_to(event.position) < 5.0:
-				var hover = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
-				if hover:
-					if hover in selected_balls:
-						selected_balls.erase(hover)
-					else:
-						selected_balls.append(hover)
-					if is_instance_valid(hover) and hover.has_method("apply_outline_state"):
-						hover.apply_outline_state(get_visual_state_for_ball(hover))
-					_update_selected_ballz_in_settings()
-			else:
-				_commit_box_selection()
-			return true
+	var start_select: bool = false
+	if HotkeyManager and InputMap.has_action("global_box_select"):
+		start_select = HotkeyManager.is_exact_action(event, "global_box_select") and event.pressed
+	elif event is InputEventMouseButton and event.button_index == BUTTON_LEFT and LnzLiveUtils.shortcut_modifier(event) and event.pressed:
+		start_select = true
+
+	if start_select:
+		box_selecting = true
+		box_start_pos = event.position
+		box_end_pos = event.position
+		return true
+
+	var is_mouse_release: bool = event is InputEventMouseButton and not event.pressed
+	var is_bound_button_release: bool = false
+	
+	if is_mouse_release:
+		if HotkeyManager and InputMap.has_action("global_box_select"):
+			var binding: Dictionary = HotkeyManager.get_binding("global_box_select")
+			is_bound_button_release = (event.button_index == binding.get("scancode", BUTTON_LEFT))
+		else:
+			is_bound_button_release = (event.button_index == BUTTON_LEFT)
+
+	if box_selecting and is_bound_button_release:
+		box_selecting = false
+		update()
+		if box_start_pos.distance_to(event.position) < 5.0:
+			var hover: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
+			if hover:
+				if hover in selected_balls:
+					selected_balls.erase(hover)
+				else:
+					selected_balls.append(hover)
+				if is_instance_valid(hover) and hover.has_method("apply_outline_state"):
+					hover.apply_outline_state(get_visual_state_for_ball(hover))
+				_update_selected_ballz_in_settings()
+		else:
+			_commit_box_selection()
+		return true
 
 	if event is InputEventMouseMotion and box_selecting:
 		box_end_pos = event.position
@@ -1015,24 +1078,32 @@ func _initialize_move_drag(drag_target_ball: Spatial, start_pos: Vector2, resizi
 	is_resizing = resizing
 
 	if resizing:
-		#_scale_group_pivot = _get_rotation_pivot_origin(int(move_mode_settings_instance.find_node("PivotBall").value) if move_mode_settings_instance.find_node("UsePivotCheckBox").pressed else -1)
 		_scale_group_pivot = _get_rotation_pivot_origin(
 			int(pivot_ball_spinbox.value) if use_pivot_check_box.pressed else -1
 		)
 
 		_scale_group_initial_data.clear()
+		_scale_mirror_initial_data.clear()
+		_record_move_start_state()
 		for b in selected_balls:
 			if is_instance_valid(b):
 				_scale_group_initial_data[b.ball_no] = {
 					"pos": b.global_transform.origin, "size": b.ball_size
 				}
-				var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
-				if partner_id != -1 and partner_id != b.ball_no:
-					var mb: Spatial = find_visual_ball_by_no(partner_id)
-					if mb:
-						_scale_group_initial_data[partner_id] = {
-							"pos": mb.global_transform.origin, "size": mb.ball_size
-						}
+				if not pet_node._orig_world_pos.has(b.ball_no):
+					pet_node._orig_world_pos[b.ball_no] = b.global_transform.origin
+				_track_pending_move(b)
+				if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
+					var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
+					if partner_id != -1 and partner_id != b.ball_no:
+						var mb: Spatial = find_visual_ball_by_no(partner_id)
+						if mb and not _scale_mirror_initial_data.has(partner_id):
+							_scale_mirror_initial_data[partner_id] = {
+								"pos": mb.global_transform.origin, "size": mb.ball_size
+							}
+							if not pet_node._orig_world_pos.has(partner_id):
+								pet_node._orig_world_pos[partner_id] = mb.global_transform.origin
+							_track_pending_move(mb)
 		Input.set_custom_mouse_cursor(hand_pinch, 0, Vector2(30, 31))
 	else:
 		_record_move_start_state()
@@ -1044,25 +1115,38 @@ func _initialize_move_drag(drag_target_ball: Spatial, start_pos: Vector2, resizi
 
 	mark_ui_dirty()
 
+
 func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 	if not move_mode:
 		return false
 
-	# Group pan: SHIFT+drag on any area
+	# Handle group pan (fallback/default: SHIFT + LMB click-drag)
+
+	# 	InputMap actions:
+	# 		move_group_pan
+
 	if _handle_group_pan_input(event):
 		return true
 
-	# Check for Nudge hotkey via Scroll
-	if (
-		event is InputEventMouseButton
-		and (event.button_index == BUTTON_WHEEL_UP or event.button_index == BUTTON_WHEEL_DOWN)
-	):
+	# Handle X/Y/Z nudge with mouse wheel (fallback/default: X/Y/Z + Mouse Wheel)
+
+	# 	InputMap actions:
+	# 		axis_lock_x
+	# 		axis_lock_y
+	# 		axis_lock_z
+
+	if event is InputEventMouseButton and (event.button_index == BUTTON_WHEEL_UP or event.button_index == BUTTON_WHEEL_DOWN):
 		var nudge_axis: String = ""
-		if Input.is_key_pressed(KEY_X):
+		
+		var lock_x: bool = Input.is_action_pressed("axis_lock_x") if (HotkeyManager and InputMap.has_action("axis_lock_x")) else Input.is_key_pressed(KEY_X)
+		var lock_y: bool = Input.is_action_pressed("axis_lock_y") if (HotkeyManager and InputMap.has_action("axis_lock_y")) else Input.is_key_pressed(KEY_Y)
+		var lock_z: bool = Input.is_action_pressed("axis_lock_z") if (HotkeyManager and InputMap.has_action("axis_lock_z")) else Input.is_key_pressed(KEY_Z)
+
+		if lock_x:
 			nudge_axis = "x"
-		elif Input.is_key_pressed(KEY_Y):
+		elif lock_y:
 			nudge_axis = "y"
-		elif Input.is_key_pressed(KEY_Z):
+		elif lock_z:
 			nudge_axis = "z"
 
 		if nudge_axis != "":
@@ -1071,35 +1155,64 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 			get_tree().set_input_as_handled()
 			return true
 
+	# Handle selection, pivot setting, group scaling, and movement (fallback/default: LMB, CTRL+LMB, ALT+LMB, ALT+SHIFT+LMB)
+	
+	# 	InputMap actions:
+	# 		move_scale_group
+	# 		move_set_pivot
+	# 		global_multi_select
+	# 		visual_move
+
 	if event is InputEventMouseButton:
 		if event.button_index == BUTTON_LEFT:
 			if event.pressed:
-				if Input.is_key_pressed(KEY_ALT):
-					if Input.is_key_pressed(KEY_SHIFT) and selected_balls.size() > 0:
-						_initialize_move_drag(selected_balls[0], event.position, true)
+				var is_scale_group: bool = false
+				var is_set_pivot: bool = false
+				var is_multi_select: bool = false
+
+				if HotkeyManager:
+					if InputMap.has_action("move_scale_group") and HotkeyManager.is_exact_action(event, "move_scale_group"):
+						is_scale_group = true
+					elif InputMap.has_action("move_set_pivot") and HotkeyManager.is_exact_action(event, "move_set_pivot"):
+						is_set_pivot = true
+					
+					if InputMap.has_action("global_multi_select") and HotkeyManager.is_exact_action(event, "global_multi_select"):
+						is_multi_select = true
+
+				# Fallbacks if unmapped or HotkeyManager missing
+				if not is_scale_group and not is_set_pivot and not is_multi_select:
+					if event.alt and event.shift:
+						is_scale_group = true
+					elif event.alt:
+						is_set_pivot = true
+					elif LnzLiveUtils.shortcut_modifier(event):
+						is_multi_select = true
+
+				if is_scale_group and selected_balls.size() > 0:
+					_initialize_move_drag(selected_balls[0], event.position, true)
+					return true
+				elif is_set_pivot:
+					var hover_pos: Vector2 = _get_viewport_pos_from_screen_pos(event.position)
+					var hover_ball = get_intended_ball(hover_pos)
+					if hover_ball:
+						move_mode_settings_instance.set_pivot_ball(hover_ball.ball_no)
+						var all_balls: Array = (
+							get_tree().get_nodes_in_group("balls")
+							+ get_tree().get_nodes_in_group("addballs")
+						)
+						for b in all_balls:
+							if is_instance_valid(b) and b.has_method("apply_outline_state"):
+								b.apply_outline_state(get_visual_state_for_ball(b))
 						return true
-					else:
-						var hover_pos: Vector2 = _get_viewport_pos_from_screen_pos(event.position)
-						var hover_ball = get_intended_ball(hover_pos)
-						if hover_ball:
-							move_mode_settings_instance.set_pivot_ball(hover_ball.ball_no)
-							var all_balls: Array = (
-								get_tree().get_nodes_in_group("balls")
-								+ get_tree().get_nodes_in_group("addballs")
-							)
-							for b in all_balls:
-								if is_instance_valid(b) and b.has_method("apply_outline_state"):
-									b.apply_outline_state(get_visual_state_for_ball(b))
-							return true
 
 				var hover = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
 
 				if hover:
 					# Locked balls cannot be selected or moved
-					if _is_ball_locked(hover) and not LnzLiveUtils.shortcut_modifier_pressed():
+					if _is_ball_locked(hover) and not is_multi_select:
 						return true
 
-					if LnzLiveUtils.shortcut_modifier_pressed():
+					if is_multi_select:
 						# Toggle selection
 						if hover in selected_balls:
 							selected_balls.erase(hover)
@@ -1163,13 +1276,38 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 									):
 										pending_moves[b.ball_no]["orig_size"] = _scale_group_initial_data[b.ball_no]["size"]
 
+					if was_resizing and is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
+						for partner_id in _scale_mirror_initial_data:
+							var mb: Spatial = find_visual_ball_by_no(partner_id)
+							if is_instance_valid(mb) and not pending_moves.has(partner_id):
+								pending_moves[partner_id] = {
+									"orig_pos": _scale_mirror_initial_data[partner_id].pos,
+									"new_pos": mb.global_transform.origin,
+									"orig_size": _scale_mirror_initial_data[partner_id].size,
+									"new_size": mb.ball_size,
+									"orig_basis": mb.global_transform.basis,
+									"new_basis": mb.global_transform.basis
+								}
+							elif is_instance_valid(mb):
+								pending_moves[partner_id]["new_pos"] = mb.global_transform.origin
+								pending_moves[partner_id]["new_size"] = mb.ball_size
+
 					move_mode_settings_instance.set_queued_count(pending_moves.size())
+					_update_unapplied_changes_label()
 					_record_move_end_state("Drag Move")
 					return true
 
 				mark_ui_dirty()
 
 	elif event is InputEventMouseMotion and is_dragging and drag_ball:
+		if not Input.is_mouse_button_pressed(BUTTON_LEFT):
+			is_dragging = false
+			is_resizing = false
+			drag_ball = null
+			Input.set_custom_mouse_cursor(hand_neutral, 0, Vector2(30, 31))
+			mark_ui_dirty()
+			return true
+
 		if is_resizing:
 			var mouse_delta: Vector2 = event.position - drag_start_pos
 			var change_amount: float = mouse_delta.dot(Vector2(1, -1).normalized()) * 0.05
@@ -1181,6 +1319,8 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 
 			var engine_scale: float = pet_node.lnz.scales[1]
 			for b_no in _scale_group_initial_data:
+				if b_no >= KeyBallsData.max_base_ball_num:
+					continue
 				var b: Spatial = find_visual_ball_by_no(b_no)
 				if not is_instance_valid(b):
 					continue
@@ -1196,11 +1336,33 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 				var bhd_s: int = sizing_info.bhd_size
 
 				var snapped_visual: float = LnzLiveUtils.snap_visual_size(
-					target_visual, is_addball, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y
+					target_visual, is_addball, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
 				)
 				b.set_ball_size(snapped_visual)
 
-			if move_mode_settings_instance.is_mirror_x_active():
+			for b_no in _scale_group_initial_data:
+				if b_no < KeyBallsData.max_base_ball_num:
+					continue
+				var b: Spatial = find_visual_ball_by_no(b_no)
+				if not is_instance_valid(b):
+					continue
+
+				var initial: Dictionary = _scale_group_initial_data[b_no]
+
+				var offset_from_pivot: Vector3 = initial.pos - _scale_group_pivot
+				b.global_transform.origin = _scale_group_pivot + (offset_from_pivot * scale_factor)
+
+				var target_visual: float = clamp(initial["size"] * scale_factor, 1.0, 500.0)
+				var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, b_no)
+				var is_addball: bool = sizing_info.is_addball
+				var bhd_s: int = sizing_info.bhd_size
+
+				var snapped_visual: float = LnzLiveUtils.snap_visual_size(
+					target_visual, is_addball, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
+				)
+				b.set_ball_size(snapped_visual)
+
+			if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
 				_apply_mirror_scale(
 					selected_balls, scale_factor, true, true, _scale_group_pivot, true
 				)
@@ -1226,147 +1388,140 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 
 			if prev_intersect:
 				var delta: Vector3 = drag_current_pos - prev_intersect
-
-				var constraints: Dictionary = move_mode_settings_instance.get_constraints()
-
-				var constrain_x: bool = Input.is_key_pressed(KEY_X)
-				var constrain_y: bool = Input.is_key_pressed(KEY_Y)
-				var constrain_z: bool = Input.is_key_pressed(KEY_Z)
-
-				var final_lock_x: bool = constraints.x
-				var final_lock_y: bool = constraints.y
-				var final_lock_z: bool = constraints.z
-
-				if constrain_x or constrain_y or constrain_z:
-					final_lock_x = not constrain_x
-					final_lock_y = not constrain_y
-					final_lock_z = not constrain_z
-
-				if final_lock_x:
-					delta.x = 0
-				if final_lock_y:
-					delta.y = 0
-				if final_lock_z:
-					delta.z = 0
-
-				for b in selected_balls:
-					if is_instance_valid(b):
-						if _is_ball_locked(b):
-							continue
-
-						var addballz_base_selected: bool = false
-						var p: Node = b.get_parent()
-						while is_instance_valid(p) and p != get_tree().root:
-							if p in selected_balls:
-								addballz_base_selected = true
-								break
-							p = p.get_parent()
-
-						if not addballz_base_selected:
-							b.global_transform.origin += delta
-
-						_track_pending_move(b)
-
-				if move_mode_settings_instance.is_mirror_x_active():
-					_apply_mirror_move(selected_balls, delta)
+				delta = _apply_axis_constraints(delta)
+				_apply_translation_to_selection(delta)
 
 		return true
 
 	return false
+
 
 func _handle_preset_mode_gui_input(event: InputEvent) -> bool:
 	if not preset_mode:
 		return false
 
+	# Handle eyedropper and preset apply (fallback/default: ALT+LMB for eyedropper, LMB for apply)
+	
+	# 	InputMap actions:
+	# 		preset_eyedropper
+	# 		preset_apply
+
 	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed:
 		var target_ball: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
-		if target_ball:
-			var ball_no: int = target_ball.ball_no
-			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, ball_no)
+		if not target_ball:
+			return false
+
+		var ball_no: int = target_ball.ball_no
+		var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, ball_no)
+		
+		var is_eyedropper_active: bool = preset_settings_instance.find_node("EyedropperToggle").pressed
+		if HotkeyManager and InputMap.has_action("preset_eyedropper"):
+			if HotkeyManager.is_exact_action(event, "preset_eyedropper"):
+				is_eyedropper_active = true
+		elif event.alt:
+			is_eyedropper_active = true
+
+		if is_eyedropper_active:
+			var ball_data = null
+			if pet_node.lnz.balls.has(ball_no):
+				ball_data = pet_node.lnz.balls[ball_no]
+			elif pet_node.lnz.addballs.has(ball_no):
+				ball_data = pet_node.lnz.addballs[ball_no]
+
+			if ball_data:
+				var properties: Dictionary = {
+					"fuzz": ball_data.fuzz,
+					"outline": ball_data.outline,
+					"color_index": ball_data.color_index,
+					"outline_color_index": ball_data.outline_color_index,
+					"texture_id": ball_data.texture_id,
+					"group": ball_data.group,
+					"size": int(round(target_ball.ball_size))
+				}
+
+				if pet_node.lnz.paintballs.has(ball_no):
+					properties["paintballz"] = pet_node.lnz.paintballs[ball_no]
+				preset_settings_instance.set_properties(properties)
+				
+				if is_instance_valid(pet_node.lnz):
+					var current_ntrot = pet_node.lnz.no_texture_rotate.has(ball_no)
+					if is_instance_valid(preset_settings_instance.no_texture_rotate_chk):
+						preset_settings_instance.no_texture_rotate_chk.pressed = current_ntrot
+			return true
+
+		var is_apply: bool = false
+		if HotkeyManager and InputMap.has_action("preset_apply"):
+			if HotkeyManager.is_exact_action(event, "preset_apply"):
+				is_apply = true
+		elif not event.shift and not LnzLiveUtils.shortcut_modifier(event) and not event.alt:
+			is_apply = true
+
+		if is_apply:
+			var properties: Dictionary = preset_settings_instance.get_properties()
+			var ref_size: int = int(round(preset_settings_instance.size_spinbox.value))
+			var size_mode: int = preset_settings_instance.size_mode_option.selected
+
+			match size_mode:
+				preset_settings_instance.SizeMode.SET:
+					pass
+
+				preset_settings_instance.SizeMode.SUM:
+					if properties.has("size"):
+						var original_size: int = 0
+						if pet_node.lnz.balls.has(ball_no):
+							original_size = pet_node.lnz.balls[ball_no]["size"] 
+						elif pet_node.lnz.addballs.has(ball_no):
+							original_size = pet_node.lnz.addballs[ball_no]["size"]
+						properties["size"] = original_size + properties["size"]
+
+				preset_settings_instance.SizeMode.TRUE:
+					if properties.has("size"):
+						var scale: float = pet_node.lnz.scales[1]
+						properties["size"] = LnzLiveUtils.visual_size_to_lnz_size(
+							properties["size"], sizing_info.is_addball, scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
+						)
+
+			var scale_ratio: float = 1.0
+			if properties.get("scale_paintballz", false) and properties.has("paintballz"):
+				var source_ref: float = preset_settings_instance.source_ball_reference_size
+				
+				var final_lnz: float = properties.get("size", sizing_info.bhd_size)
+				var current_base_size: float = sizing_info.bhd_size + final_lnz
+				if not sizing_info.is_addball:
+					current_base_size = floor(current_base_size * (sizing_info.enl_x / 100.0)) + sizing_info.enl_y
+				
+				var scale: float = pet_node.lnz.scales[1]
+				var target_visual_size: int = round((current_base_size - 2.0) * (scale / 255.0))
+				target_visual_size -= 1.0 - fmod(target_visual_size, 2.0)
+				
+				scale_ratio = float(target_visual_size) / float(source_ref) if source_ref > 0 else 1.0
+
+				var p_size_mod: float = properties.get("paintball_size_scale", 1.0)
+				var p_pos_mod: float = properties.get("paintball_pos_scale", 1.0)
+
+				if scale_ratio != 1.0 or p_size_mod != 1.0 or p_pos_mod != 1.0:
+					var scaled_paintballz: Array = []
+					for pb in properties.paintballz:
+						var new_pb: Dictionary = pb.duplicate()
+						new_pb.position *= p_pos_mod
+						new_pb.size = int(round(new_pb.size * p_size_mod))
+						scaled_paintballz.append(new_pb)
+					properties["paintballz"] = scaled_paintballz
+					
+			lnz_text_edit.write_preset_to_ball(target_ball.ball_no, properties, null, false)
 			
-			var is_eyedropper_active: bool = (
-				preset_settings_instance.find_node("EyedropperToggle").pressed
-				or Input.is_key_pressed(KEY_ALT)
-			)
-			if is_eyedropper_active:
-				var ball_data = null
-				if pet_node.lnz.balls.has(ball_no):
-					ball_data = pet_node.lnz.balls[ball_no]
-				elif pet_node.lnz.addballs.has(ball_no):
-					ball_data = pet_node.lnz.addballs[ball_no]
-
-				if ball_data:
-					var properties: Dictionary = {
-						"fuzz": ball_data.fuzz,
-						"outline": ball_data.outline,
-						"color_index": ball_data.color_index,
-						"outline_color_index": ball_data.outline_color_index,
-						"texture_id": ball_data.texture_id,
-						"group": ball_data.group,
-						"size": int(round(target_ball.ball_size))
-					}
-
-					if pet_node.lnz.paintballs.has(ball_no):
-						properties["paintballz"] = pet_node.lnz.paintballs[ball_no]
-					preset_settings_instance.set_properties(properties)
-			else:  # Brush mode
-				var properties: Dictionary = preset_settings_instance.get_properties()
-				var ref_size: int = int(round(preset_settings_instance.size_spinbox.value))
-				var size_mode: int = preset_settings_instance.size_mode_option.selected
-
-				match size_mode:
-					preset_settings_instance.SizeMode.SET:
-						pass
-
-					preset_settings_instance.SizeMode.SUM:
-						if properties.has("size"):
-							var original_size: int = 0
-							if pet_node.lnz.balls.has(ball_no):
-								original_size = pet_node.lnz.balls[ball_no]["size"] 
-							elif pet_node.lnz.addballs.has(ball_no):
-								original_size = pet_node.lnz.addballs[ball_no]["size"]
-							properties["size"] = original_size + properties["size"]
-
-					preset_settings_instance.SizeMode.TRUE:
-						if properties.has("size"):
-							var scale: float = pet_node.lnz.scales[1]
-							properties["size"] = LnzLiveUtils.visual_size_to_lnz_size(
-								properties["size"], sizing_info.is_addball, scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y
-							)
-
-				var scale_ratio: float = 1.0
-				if properties.get("scale_paintballz", false) and properties.has("paintballz"):
-					var source_ref: float = preset_settings_instance.source_ball_reference_size
-					
-					var final_lnz: float = properties.get("size", sizing_info.bhd_size)
-					var current_base_size: float = sizing_info.bhd_size + final_lnz
-					if not sizing_info.is_addball:
-						current_base_size = floor(current_base_size * (sizing_info.enl_x / 100.0)) + sizing_info.enl_y
-					
-					var scale: float = pet_node.lnz.scales[1]
-					var target_visual_size: int = round((current_base_size - 2.0) * (scale / 255.0))
-					target_visual_size -= 1.0 - fmod(target_visual_size, 2.0)
-					
-					scale_ratio = float(target_visual_size) / float(source_ref) if source_ref > 0 else 1.0
-
-					var p_size_mod: float = properties.get("paintball_size_scale", 1.0)
-					var p_pos_mod: float = properties.get("paintball_pos_scale", 1.0)
-
-					if scale_ratio != 1.0 or p_size_mod != 1.0 or p_pos_mod != 1.0:
-						var scaled_paintballz: Array = []
-						for pb in properties.paintballz:
-							var new_pb: Dictionary = pb.duplicate()
-							#new_pb.position *= (scale_ratio * p_pos_mod)
-							#new_pb["size"] = int(round(new_pb["size"] * scale_ratio * p_size_mod))
-							new_pb.position *= p_pos_mod
-							new_pb.size = int(round(new_pb.size * p_size_mod))
-							scaled_paintballz.append(new_pb)
-						properties["paintballz"] = scaled_paintballz
-						
-				lnz_text_edit.write_preset_to_ball(target_ball.ball_no, properties, null, false)
-		return true
+			if properties.has("no_texture_rotate"):
+				var no_texture_rotate: bool = properties.no_texture_rotate
+				if no_texture_rotate:
+					lnz_text_edit.write_no_texture_rotate_entry(ball_no)
+					target_ball.tile_texture = false
+				else:
+					lnz_text_edit.remove_no_texture_rotate_entry(ball_no)
+					target_ball.tile_texture = true
+			return true
 
 	return false
+
 
 func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 	if not paintball_mode:
@@ -1381,40 +1536,101 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 		print("[ERROR] PetViewContainer: get_properties() returned null. Aborting input handling.")
 		return false
 		
-	if (
-		event is InputEventMouseButton
-		and event.shift
-		and (event.button_index == BUTTON_WHEEL_UP or event.button_index == BUTTON_WHEEL_DOWN)
-	):
-		#var diameter_min_spinbox = paintball_settings_instance.find_node("DiameterMin")
-		#var diameter_max_spinbox = paintball_settings_instance.find_node("DiameterMax")
-		print("[STATUS] PetViewContainer: adjusting brush size constraints via scroll")
-		if event.button_index == BUTTON_WHEEL_UP:
-			diameter_min_spinbox.value += 1
-			diameter_max_spinbox.value += 1
-		else:
-			diameter_min_spinbox.value -= 1
-			diameter_max_spinbox.value -= 1
+	
+	# Check for paintball size adjustment (fallback/default: SHIFT + scroll or arrow keys)
+
+	# 	InputMap actions:
+	# 		paint_scale_brush
+	# 		paint_scale_brush_alt
+	# 		paint_scale_brush_down
+	# 		paint_scale_brush_alt_down
+
+	var is_wheel_up: bool = (event is InputEventMouseButton and event.pressed and event.button_index == BUTTON_WHEEL_UP)
+	var is_wheel_down: bool = (event is InputEventMouseButton and event.pressed and event.button_index == BUTTON_WHEEL_DOWN)
+
+	var scale_up: bool = false
+	var scale_down: bool = false
+	if HotkeyManager:
+		scale_up = HotkeyManager.is_exact_action(event, "paint_scale_brush") or HotkeyManager.is_exact_action(event, "paint_scale_brush_alt")
+		scale_down = HotkeyManager.is_exact_action(event, "paint_scale_brush_down") or HotkeyManager.is_exact_action(event, "paint_scale_brush_alt_down")
+
+	if not scale_up and not scale_down and event.shift:
+		if is_wheel_up:
+			scale_up = true
+		elif is_wheel_down:
+			scale_down = true
+
+	if scale_up:
+		print("[STATUS] PetViewContainer: adjusting brush size constraints (UP)")
+		diameter_min_spinbox.value += 1
+		diameter_max_spinbox.value += 1
+		get_tree().set_input_as_handled()
+		return true
+	elif scale_down:
+		print("[STATUS] PetViewContainer: adjusting brush size constraints (DOWN)")
+		diameter_min_spinbox.value -= 1
+		diameter_max_spinbox.value -= 1
+		get_tree().set_input_as_handled()
 		return true
 
 	if paintball_settings_instance.is_design_mode_active():
-		if event is InputEventMouseButton and event.pressed:
-			if event.button_index == BUTTON_WHEEL_UP:
-				print("[STATUS] PetViewContainer: adjusted design stamp scale/rotation (UP)")
+		var d_scale_up: bool = false
+		var d_scale_down: bool = false
+		var d_rotate_up: bool = false
+		var d_rotate_down: bool = false
+
+		# 1. Check HotkeyManager actions with exact modifier matching
+		if HotkeyManager and InputMap.has_action("design_stamp_scale"):
+			d_scale_up = HotkeyManager.is_exact_action(event, "design_stamp_scale")
+			d_scale_down = HotkeyManager.is_exact_action(event, "design_stamp_scale_down")
+			d_rotate_up = HotkeyManager.is_exact_action(event, "design_stamp_rotate")
+			d_rotate_down = HotkeyManager.is_exact_action(event, "design_stamp_rotate_down")
+
+		# 2. Fallback to raw inputs (CTRL + Wheel for Scale, ALT + Wheel for Rotate)
+		if not (d_scale_up or d_scale_down or d_rotate_up or d_rotate_down):
+			if is_wheel_up:
 				if LnzLiveUtils.shortcut_modifier(event):
-					design_scale_multiplier += 0.1
-				else:
-					design_rotation_angle += 0.1
-				get_tree().set_input_as_handled()
-				return true
-			elif event.button_index == BUTTON_WHEEL_DOWN:
-				print("[STATUS] PetViewContainer: adjusted design stamp scale/rotation (DOWN)")
+					d_scale_up = true
+				elif event.alt:
+					d_rotate_up = true
+			elif is_wheel_down:
 				if LnzLiveUtils.shortcut_modifier(event):
-					design_scale_multiplier = max(0.1, design_scale_multiplier - 0.1)
-				else:
-					design_rotation_angle -= 0.1
-				get_tree().set_input_as_handled()
-				return true
+					d_scale_down = true
+				elif event.alt:
+					d_rotate_down = true
+
+		# 3. Apply changes and sync back to the settings panel UI
+		if d_scale_up:
+			design_scale_multiplier += 0.1
+			if paintball_settings_instance.has_method("update_design_scale"):
+				paintball_settings_instance.update_design_scale(1)
+			get_tree().set_input_as_handled()
+			return true
+		elif d_scale_down:
+			design_scale_multiplier = max(0.1, design_scale_multiplier - 0.1)
+			if paintball_settings_instance.has_method("update_design_scale"):
+				paintball_settings_instance.update_design_scale(-1)
+			get_tree().set_input_as_handled()
+			return true
+		elif d_rotate_up:
+			design_rotation_angle += 1
+			if paintball_settings_instance.has_method("update_design_rotation"):
+				paintball_settings_instance.update_design_rotation(1)
+			get_tree().set_input_as_handled()
+			return true
+		elif d_rotate_down:
+			design_rotation_angle -= 1
+			if paintball_settings_instance.has_method("update_design_rotation"):
+				paintball_settings_instance.update_design_rotation(-1)
+			get_tree().set_input_as_handled()
+			return true
+
+
+	# Handle freeline paintballing (fallback/default: SHIFT + LMB click-drag)
+
+	# 	InputMap actions:
+	# 		paint_straight_line
+	# 		paint_freeline
 
 	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT:
 		var freeline_mode: bool = (
@@ -1445,39 +1661,89 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 				freeline_active = true
 				freeline_path.clear()
 				last_freeline_point = event.position
+				freeline_start_pos = event.position
 			else:
-				print("[STATUS] PetViewContainer: finished freeline path")
+				if freeline_active and freeline_path.size() <= 1:
+					var click_pos: Vector2 = _get_viewport_pos_from_screen_pos(freeline_start_pos)
+					var point_target_ball: Spatial = null
+					if paintball_target_ball and is_instance_valid(paintball_target_ball):
+						point_target_ball = paintball_target_ball
+					elif props.target_mode == 1 and active_selected_ball and is_instance_valid(active_selected_ball):
+						point_target_ball = active_selected_ball
+					else:
+						point_target_ball = get_intended_ball(click_pos)
+					if point_target_ball:
+						var result = _create_paintball_at_position(click_pos, point_target_ball)
+						if result:
+							_record_paint_action([result])
+					print("[STATUS] PetViewContainer: SHIFT single-click placed paintball")
 				freeline_active = false
-
-				if is_straight_line:
-					var start_pos: Vector2 = freeline_path.front()
-					var end_pos: Vector2 = event.position
-
-					if Input.is_key_pressed(KEY_X):
-						end_pos.y = start_pos.y
-					elif Input.is_key_pressed(KEY_Y):
-						end_pos.x = start_pos.x
-
+				if freeline_path.size() > 1:
+					print("[STATUS] PetViewContainer: finished freeline path")
+					if is_straight_line:
+						var start_pos: Vector2 = freeline_path.front() if not freeline_path.empty() else last_freeline_point
+						var end_pos: Vector2 = event.position
+						if Input.is_key_pressed(KEY_X):
+							end_pos.y = start_pos.y
+						elif Input.is_key_pressed(KEY_Y):
+							end_pos.x = start_pos.x
+						freeline_path.clear()
+						var dist: float = start_pos.distance_to(end_pos)
+						var steps: int = max(1, round(dist / max(1.0, props.spacing)))
+						for i in range(steps + 1):
+							var t: float = float(i) / float(steps)
+							freeline_path.append(start_pos.linear_interpolate(end_pos, t))
+					_finalize_freeline(event.position)
+				else:
 					freeline_path.clear()
-					var dist: float = start_pos.distance_to(end_pos)
-					var steps: int = max(1, round(dist / max(1.0, props.spacing)))
-					for i in range(steps + 1):
-						var t: float = float(i) / float(steps)
-						freeline_path.append(start_pos.linear_interpolate(end_pos, t))
+			return true
+		elif freeline_active and not event.pressed:
+			freeline_active = false
 
-				_finalize_freeline(event.position)
+			if is_straight_line:
+				var start_pos: Vector2 = freeline_path.front() if not freeline_path.empty() else last_freeline_point
+				var end_pos: Vector2 = event.position
+
+				if Input.is_key_pressed(KEY_X):
+					end_pos.y = start_pos.y
+				elif Input.is_key_pressed(KEY_Y):
+					end_pos.x = start_pos.x
+
+				freeline_path.clear()
+				var dist: float = start_pos.distance_to(end_pos)
+				var steps: int = max(1, round(dist / max(1.0, props.spacing)))
+				for i in range(steps + 1):
+					var t: float = float(i) / float(steps)
+					freeline_path.append(start_pos.linear_interpolate(end_pos, t))
+
+			_finalize_freeline(event.position)
 			return true
 
 	if event is InputEventMouseMotion and freeline_active:
+		if not Input.is_mouse_button_pressed(BUTTON_LEFT):
+			freeline_active = false
+			_finalize_freeline(event.position)
+			return false
+
 		var current_pos: Vector2 = event.position
 		if current_pos.distance_to(last_freeline_point) > props.spacing:
 			freeline_path.append(current_pos)
 			last_freeline_point = current_pos
 		return true
 
+
+	# Handle paintball draw or eraser (fallback/default: LMB click with or without CTRL)
+
+	# 	InputMap actions:
+	# 		paint_eraser
+
 	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed:
-		#var delete_mode = paintball_settings_instance.find_node("EraserCheckBox").pressed or LnzLiveUtils.shortcut_modifier_pressed()
-		var delete_mode: bool = eraser_check_box.pressed or LnzLiveUtils.shortcut_modifier_pressed()
+		var delete_mode: bool = eraser_check_box.pressed
+		if HotkeyManager and InputMap.has_action("paint_eraser"):
+			if HotkeyManager.is_exact_action(event, "paint_eraser"):
+				delete_mode = true
+		elif LnzLiveUtils.shortcut_modifier(event):
+			delete_mode = true
 
 		if delete_mode:
 			print("[STATUS] PetViewContainer: attempted eraser click")
@@ -1487,7 +1753,7 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 				return true
 
 			var closest_paintball = null
-			var min_dist_sq: float = INF
+			var min_depth: float = INF
 			var click_pos_local: Vector2 = event.position  # Use local mouse position
 
 			for pb_node in pending_paintballs:
@@ -1499,12 +1765,28 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 				
 				var dist_sq: float = click_pos_local.distance_squared_to(paintball_screen_pos)
 
-				if dist_sq < min_dist_sq:
-					min_dist_sq = dist_sq
-					closest_paintball = pb_node
+				if dist_sq < 25 * 25:
+					# var depth: float = camera.global_transform.origin.distance_squared_to(pb_node.global_transform.origin)
+					var local_pos = camera.global_transform.affine_inverse().xform(pb_node.global_transform.origin)
+					var depth: float = -local_pos.z
+					
+					var z_add_val = 0.0
+					var mi = pb_node.get_node_or_null("MeshInstance")
+					if mi and mi.material_override and mi.material_override is ShaderMaterial:
+						var param = mi.material_override.get_shader_param("z_add")
+						if param != null: z_add_val = float(param)
+					elif "z_add" in pb_node: 
+						z_add_val = float(pb_node.z_add)
+					
+					depth -= z_add_val * 0.001
+					
+					if depth < min_depth:
+						min_depth = depth
+						closest_paintball = pb_node
 
-			if closest_paintball and min_dist_sq < 25 * 25:  # 25px threshold
+			if closest_paintball:
 				pet_node.remove_specific_pending_paintball(closest_paintball)
+				_update_unapplied_changes_label()
 				print("[STATUS] PetViewContainer: erased closest paintball node: %s" % closest_paintball.name)
 			else:
 				print("[WARNING] PetViewContainer: no paintball close enough to erase (threshold distance: 25px)")
@@ -1515,7 +1797,7 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 		if paintball_target_ball and is_instance_valid(paintball_target_ball):
 			target_ball = paintball_target_ball
 		else:
-			var target_mode: int = paintball_settings_instance.find_node("Target").selected
+			var target_mode: int = target_option_button.selected
 			if target_mode == 0:  # Hovered Ball
 				target_ball = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
 			else:  # Selected Ball
@@ -1545,6 +1827,7 @@ func _zoom_view(factor: float) -> void:
 		return
 	var target_zoom: float = clamp(current_zoom * factor, 0.01, 100.0)
 	tex.rect_scale *= target_zoom / current_zoom
+
 
 func _gui_input(event: InputEvent) -> void:
 	if input_is_paused:
@@ -1593,15 +1876,35 @@ func _gui_input(event: InputEvent) -> void:
 		tools_menu.popup()
 		return
 
+	# IF NEEDED: resolve...
+	# # Zoom view using mouse wheel or remapped hotkeys:
+	# if HotkeyManager and Input.is_action_just_pressed("viewport_zoom_in"):
+	# 	tex.rect_pivot_offset = tex.rect_size / 2.0
+	# 	tex.rect_scale *= ZOOM_STEP
+	# 	get_tree().set_input_as_handled()
+	# 	return
+	# if HotkeyManager and Input.is_action_just_pressed("viewport_zoom_out"):
+	# 	tex.rect_pivot_offset = tex.rect_size / 2.0
+	# 	tex.rect_scale /= ZOOM_STEP
+	# 	get_tree().set_input_as_handled()
+	# 	return
+
 	# macOS precise scrolling arrives as a pan gesture rather than wheel buttons.
 	if event is InputEventPanGesture:
 		_zoom_view(pow(ZOOM_STEP, -event.delta.y))
 		accept_event()
+
+	# Zoom view using mouse wheel or remapped hotkeys:
+	if HotkeyManager and Input.is_action_just_pressed("viewport_zoom_in"):
+		tex.rect_pivot_offset = tex.rect_size / 2.0
+		tex.rect_scale *= ZOOM_STEP
+		get_tree().set_input_as_handled()
 		return
 	if event is InputEventMagnifyGesture:
 		_zoom_view(event.factor)
 		accept_event()
 		return
+
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == BUTTON_WHEEL_DOWN or event.button_index == BUTTON_WHEEL_UP:
 			var direction: float = 1.0 if event.button_index == BUTTON_WHEEL_UP else -1.0
@@ -1616,21 +1919,19 @@ func _gui_input(event: InputEvent) -> void:
 		and event.pressed
 		and Input.is_key_pressed(KEY_SHIFT)
 	):
-		var alt_key: bool = Input.is_key_pressed(KEY_ALT)
-
-		#var hover = get_intended_ball((event.position - (rect_position + rect_size / 2.0)) / tex.rect_scale + Vector2(500, 500))
+		var is_resize: bool = Input.is_key_pressed(KEY_ALT)
 
 		var hover = null
 		if is_instance_valid(_last_selected_by_tab):
 			hover = _last_selected_by_tab
 		else:
 			hover = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
-			
+
 		if hover:
 			drag_ball = hover
 			is_dragging = true
 
-			if alt_key:
+			if is_resize:
 				is_resizing = true
 				Input.set_custom_mouse_cursor(hand_pinch, 0, Vector2(30, 31))
 				original_scale = drag_ball.ball_size
@@ -1638,13 +1939,31 @@ func _gui_input(event: InputEvent) -> void:
 				print("[STATUS] PetViewContainer: started scale drag on ball:", drag_ball.name)
 			else:
 				print("[STATUS] PetViewContainer: started drag on ball:", drag_ball.name)
-				# is_dragging = true
 				Input.set_custom_mouse_cursor(hand_move, 0, Vector2(30, 31))
 				pet_node._orig_world_pos[drag_ball.ball_no] = drag_ball.global_transform.origin
 		return
 
 	# Update ball position or scale during moving or resizing:
 	if event is InputEventMouseMotion and is_dragging and drag_ball:
+		if not Input.is_mouse_button_pressed(BUTTON_LEFT) and not drag_started_via_code:
+			if is_resizing:
+				var delta: Vector2 = event.position - drag_start_pos
+				var change: float = delta.dot(Vector2(1, -1).normalized()) * 0.5
+				var raw_target_visual: float = clamp(original_scale + change, 1.0, 500.0)
+				var final_size: float = get_absolute_lnz_size(raw_target_visual, drag_ball, pet_node)
+				pet_node.emit_ball_resize(drag_ball.ball_no, final_size)
+			else:
+				print("[STATUS] PetViewContainer: final world position:", drag_ball.global_transform.origin)
+				var lnz_pos: Vector3 = get_lnz_position_from_visual(drag_ball, pet_node)
+				print("[STATUS] PetViewContainer: dragged ball %d to %s (LNZ-space)" % [drag_ball.ball_no, lnz_pos])
+				pet_node.emit_ball_move(drag_ball.ball_no, lnz_pos)
+
+			is_dragging = false
+			is_resizing = false
+			drag_started_via_code = false
+			Input.set_custom_mouse_cursor(hand_neutral, 0, Vector2(30, 31))
+			drag_ball = null
+			return
 		if is_resizing:
 			var delta: Vector2 = event.position - drag_start_pos
 			var change: float = delta.dot(Vector2(1, -1).normalized()) * 0.5
@@ -1662,7 +1981,7 @@ func _gui_input(event: InputEvent) -> void:
 			var engine_scale: float = pet_node.lnz.scales[1]
 
 			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
-				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y
+				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
 			)
 			drag_ball.set_ball_size(snapped_visual)
 		else:
@@ -1762,10 +2081,9 @@ func _gui_input(event: InputEvent) -> void:
 		# 	else:
 		# 		pass
 
-		var space_and_left: bool = (
-			Input.is_key_pressed(KEY_SPACE)
-			and Input.is_mouse_button_pressed(BUTTON_LEFT)
-		)
+		var space_and_left: bool = false
+		if _space_pan_active and Input.is_mouse_button_pressed(BUTTON_LEFT):
+			space_and_left = true
 		var middle_drag: bool = Input.is_mouse_button_pressed(BUTTON_MIDDLE)
 
 		if space_and_left or middle_drag:
@@ -1782,12 +2100,13 @@ func _gui_input(event: InputEvent) -> void:
 		# Highlight hovered ball in line creation mode:
 		if linez_mode and not selecting_on:
 			Input.set_custom_mouse_cursor(rope, 0, Vector2(30, 31))
-			var hover = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
-			for b in _get_all_visual_balls():
-				if b != linez_start_ball and b.has_method("apply_outline_state"):
-					b.apply_outline_state(b.OutlineState.NONE)
-			if hover and hover != linez_start_ball and hover.has_method("apply_outline_state"):
-				hover.apply_outline_state(hover.OutlineState.HOVER)
+			var new_hover = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
+			if new_hover != _linez_hovered_ball:
+				if is_instance_valid(_linez_hovered_ball) and _linez_hovered_ball != linez_start_ball and _linez_hovered_ball.has_method("apply_outline_state"):
+					_linez_hovered_ball.apply_outline_state(_linez_hovered_ball.OutlineState.NONE)
+				if new_hover and new_hover != linez_start_ball and new_hover.has_method("apply_outline_state"):
+					new_hover.apply_outline_state(new_hover.OutlineState.HOVER)
+				_linez_hovered_ball = new_hover
 		elif not preset_mode and not paintball_mode and not project_mode and not move_mode and not recolor_mode:
 			Input.set_custom_mouse_cursor(hand_neutral, 0, Vector2(30, 31))
 
@@ -1799,24 +2118,15 @@ func _gui_input(event: InputEvent) -> void:
 		and not is_instance_valid(_last_selected_by_tab)
 	):
 		var screen_pos: Vector2 = _get_viewport_pos_from_screen_pos(event.position)
+		var hit_ball = get_intended_ball(screen_pos)
 
-		var from: Vector3 = camera.project_ray_origin(screen_pos)
-		var to: Vector3 = from + camera.project_ray_normal(screen_pos) * 950
-		# Skip paintball colliders so hover reaches the underlying ball
-		var paintball_nodes: Array = get_tree().get_nodes_in_group("paintballs")
-		var result: Dictionary = camera.get_world().direct_space_state.intersect_ray(
-			from, to, paintball_nodes, 0x7FFFFFFF, false, true
-		)
-
-		if result:
+		if hit_ball:
 			ball_label.show()
 			deal_with_last_selected()
-			
-			var hit_ball = result.collider.get_parent()
-			
+
 			if hit_ball.has_method("set_select_mode_active"):
 				hit_ball.select_mode_active = true
-				
+
 			hit_ball._on_Area_mouse_entered()
 			last_selected = hit_ball
 		else:
@@ -1878,14 +2188,63 @@ func _gui_input(event: InputEvent) -> void:
 		var target_ball: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
 		if target_ball:
 			recolor_settings_instance.queue_bucket_change(target_ball)
+			_update_unapplied_changes_label()
 			_reset_tab_state()
 			get_tree().set_input_as_handled()
 			return
+
+	if (
+		texture_editor_mode
+		and texture_editor_settings_instance.bucket_check.pressed
+		and event is InputEventMouseButton
+		and event.button_index == BUTTON_LEFT
+		and event.pressed
+	):
+		var target_ball: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(event.position))
+		if target_ball:
+			texture_editor_settings_instance.apply_texture_bucket(target_ball)
+			_reset_tab_state()
+			get_tree().set_input_as_handled()
+			return
+
 
 func _handle_camera_view_key_input(event: InputEventKey) -> bool:
 	if not event.pressed:
 		return false
 
+	if HotkeyManager:
+		if HotkeyManager.is_action_pressed("viewport_view_front"):
+			_set_camera_view("front")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_bottom"):
+			_set_camera_view("bottom")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_top"):
+			_set_camera_view("top")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_right"):
+			_set_camera_view("right")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_left"):
+			_set_camera_view("left")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_back"):
+			_set_camera_view("back")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_iso_rb"):
+			_set_camera_view("isorightbottom")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_iso_rt"):
+			_set_camera_view("isorighttop")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_iso_lb"):
+			_set_camera_view("isoleftbottom")
+			return true
+		if HotkeyManager.is_action_pressed("viewport_view_iso_lt"):
+			_set_camera_view("isolefttop")
+			return true
+
+	# Fallback: raw scancode
 	match event.scancode:
 		KEY_1:
 			_set_camera_view("front")
@@ -1953,50 +2312,124 @@ func _handle_mode_shortcut_key_input(event: InputEventKey) -> bool:
 	if not LnzLiveUtils.shortcut_modifier(event) and not event.alt and not event.shift:
 		if _is_text_input_focused(event):
 			return false
+
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_select"):
+			select_check_box.pressed = not select_check_box.pressed
+			_on_SelectCheckBox_pressed()
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_paintball"):
+			paintball_check_box.pressed = not paintball_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_paintball_alt"):
+			paintball_check_box.pressed = not paintball_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_line"):
+			line_mode_check_box.pressed = not line_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_line_alt"):
+			line_mode_check_box.pressed = not line_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_preset"):
+			preset_mode_check_box.pressed = not preset_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_preset_alt"):
+			preset_mode_check_box.pressed = not preset_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_move"):
+			move_mode_check_box.pressed = not move_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_move_alt"):
+			move_mode_check_box.pressed = not move_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_recolor"):
+			recolor_mode_check_box.pressed = not recolor_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_recolor_alt"):
+			recolor_mode_check_box.pressed = not recolor_mode_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_auto_paintballer"):
+			auto_paintballer_check_box.pressed = not auto_paintballer_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_palette_viewer"):
+			view_palette_check_box.pressed = not view_palette_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_variation_viewer"):
+			view_variations_check_box.pressed = not view_variations_check_box.pressed
+			get_tree().set_input_as_handled()
+			return true
+		if HotkeyManager and HotkeyManager.is_action_pressed("mode_toggle_capture_headshot"):
+			lnz_text_edit.capture_headshot()
+			get_tree().set_input_as_handled()
+			return true
+
 		match event.scancode:
 			KEY_S:
-				select_check_box.pressed = not select_check_box.pressed
-				_on_SelectCheckBox_pressed()
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_select").size() == 0:
+					select_check_box.pressed = not select_check_box.pressed
+					_on_SelectCheckBox_pressed()
+					get_tree().set_input_as_handled()
+					return true
 			KEY_W:
-				paintball_check_box.pressed = not paintball_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_paintball").size() == 0:
+					paintball_check_box.pressed = not paintball_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_E:
-				line_mode_check_box.pressed = not line_mode_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_line").size() == 0:
+					line_mode_check_box.pressed = not line_mode_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_R:
-				preset_mode_check_box.pressed = not preset_mode_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_preset").size() == 0:
+					preset_mode_check_box.pressed = not preset_mode_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_U:
-				move_mode_check_box.pressed = not move_mode_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_move").size() == 0:
+					move_mode_check_box.pressed = not move_mode_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_D:
-				project_mode_check_box.pressed = not project_mode_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_shape").size() == 0:
+					project_mode_check_box.pressed = not project_mode_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_A:
-				auto_paintballer_check_box.pressed = not auto_paintballer_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_auto_paintballer").size() == 0:
+					auto_paintballer_check_box.pressed = not auto_paintballer_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_T:
-				view_palette_check_box.pressed = not view_palette_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_palette_viewer").size() == 0:
+					view_palette_check_box.pressed = not view_palette_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_G:
-				recolor_mode_check_box.pressed = not recolor_mode_check_box.pressed
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_recolor").size() == 0:
+					recolor_mode_check_box.pressed = not recolor_mode_check_box.pressed
+					get_tree().set_input_as_handled()
+					return true
 			KEY_K:
-				lnz_text_edit.capture_headshot()
-				get_tree().set_input_as_handled()
-				return true
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_capture_headshot").size() == 0:
+					lnz_text_edit.capture_headshot()
+					get_tree().set_input_as_handled()
+					return true
 			KEY_V:
-				view_variations_check_box.pressed = not view_variations_check_box.pressed
+				if not HotkeyManager or InputMap.get_action_list("mode_toggle_variation_viewer").size() == 0:
+					view_variations_check_box.pressed = not view_variations_check_box.pressed
 				get_tree().set_input_as_handled()
 				return true
 	return false
@@ -2004,10 +2437,16 @@ func _handle_mode_shortcut_key_input(event: InputEventKey) -> bool:
 func _handle_move_nudge_key_input(event: InputEventKey) -> bool:
 	if move_mode and event.pressed:
 		var nudge_axis: String = ""
-		if Input.is_key_pressed(KEY_X):
+		if HotkeyManager and HotkeyManager.is_action_pressed("axis_lock_x"):
 			nudge_axis = "x"
+		elif Input.is_key_pressed(KEY_X):
+			nudge_axis = "x"
+		elif HotkeyManager and HotkeyManager.is_action_pressed("axis_lock_y"):
+			nudge_axis = "y"
 		elif Input.is_key_pressed(KEY_Y):
 			nudge_axis = "y"
+		elif HotkeyManager and HotkeyManager.is_action_pressed("axis_lock_z"):
+			nudge_axis = "z"
 		elif Input.is_key_pressed(KEY_Z):
 			nudge_axis = "z"
 
@@ -2019,13 +2458,26 @@ func _handle_move_nudge_key_input(event: InputEventKey) -> bool:
 				_record_move_end_state("Nudge +")
 				get_tree().set_input_as_handled()
 				return true
-			elif event.scancode == KEY_MINUS or event.scancode == KEY_KP_SUBTRACT:  # - key
+			if event.scancode == KEY_MINUS or event.scancode == KEY_KP_SUBTRACT:  # - key
 				_record_move_start_state()
 				var dirsign: float = -1.0
 				move_mode_settings_instance.apply_nudge_axis(nudge_axis, dirsign)
 				_record_move_end_state("Nudge -")
 				get_tree().set_input_as_handled()
-				mark_ui_dirty()
+				return true
+			if event.scancode == KEY_UP:
+				_record_move_start_state()
+				var delta: float = 1.0
+				move_mode_settings_instance.change_nudge_value(nudge_axis, delta)
+				_record_move_end_state("Nudge up")
+				get_tree().set_input_as_handled()
+				return true
+			if event.scancode == KEY_DOWN:
+				_record_move_start_state()
+				var delta: float = -1.0
+				move_mode_settings_instance.change_nudge_value(nudge_axis, delta)
+				_record_move_end_state("Nudge down")
+				get_tree().set_input_as_handled()
 				return true
 	return false
 
@@ -2036,6 +2488,30 @@ func _is_text_input_focused(event: InputEventKey) -> bool:
 			return false
 		return true
 	return false
+
+func _get_hotkey_display(action: String) -> String:
+	if not HotkeyManager:
+		return action
+	var binding: Dictionary = HotkeyManager.get_binding(action)
+	return HotkeyManager.get_key_string(binding)
+
+
+func _get_hotkey_hint_for_ball(hovered_ball: Spatial) -> String:
+	if not HotkeyManager or not is_instance_valid(hovered_ball):
+		return ""
+	var parts: Array = []
+	parts.append(_get_hotkey_display("select_jump_info") + " or " + _get_hotkey_display("select_jump_info_alt") + ": [Ball Info] or [Add Ball]")
+	parts.append(_get_hotkey_display("select_jump_move") + " or " + _get_hotkey_display("select_jump_move_alt") + ": [Move]")
+	parts.append(_get_hotkey_display("select_jump_project") + " or " + _get_hotkey_display("select_jump_project_alt") + ": [Project Ball]")
+	parts.append(_get_hotkey_display("select_jump_line") + " or " + _get_hotkey_display("select_jump_line_alt") + ": [Line]")
+	parts.append(_get_hotkey_display("select_jump_paintball") + ": [Paint Ballz]")
+	var result: String = ""
+	for i in range(parts.size()):
+		result += parts[i]
+		if i < parts.size() - 1:
+			result += " | "
+	return "\n" + result
+
 
 func _exit_all_modes() -> void:
 	paintball_check_box.pressed = false
@@ -2048,6 +2524,12 @@ func _exit_all_modes() -> void:
 	auto_paintballer_check_box.pressed = false
 	view_palette_check_box.pressed = false
 	view_variations_check_box.pressed = false
+
+	freeline_active = false
+	freeline_path.clear()
+	is_dragging = false
+	is_resizing = false
+	drag_started_via_code = false
 
 	# Return to FileTree tab when explicitly exiting all modes (ESC)
 	if sidebar_controller:
@@ -2081,11 +2563,17 @@ func set_mode(new_mode: int) -> void:
 		_enter_mode(new_mode)
 		_update_mode_panel_visibility(_get_mode_settings_instance(new_mode), true)
 		_update_paintball_mode_ui()
+	else:
+		if sidebar_controller:
+			var tree_tab: Node = sidebar_controller.tab_container.get_node_or_null("FileTree")
+			if tree_tab:
+				sidebar_controller.switch_to_tab(tree_tab)
 
 	_sync_mode_checkboxes()
 
 	_sync_mode_cursor()
 	mark_ui_dirty()
+	_update_unapplied_changes_label()
 
 func _get_mode_settings_instance(mode: int) -> Control:
 	match mode:
@@ -2119,6 +2607,10 @@ func _exit_mode(mode: int) -> void:
 			var should_switch_tab = close_paintball_on_apply
 			paintball_target_ball = null
 			close_paintball_on_apply = false
+
+			freeline_active = false
+			freeline_path.clear()
+
 			_restore_all_balls()
 			_set_pending_paintballs_visible(false)
 			if should_switch_tab and sidebar_controller:
@@ -2131,6 +2623,9 @@ func _exit_mode(mode: int) -> void:
 			if is_instance_valid(linez_start_ball):
 				linez_start_ball.apply_outline_state(linez_start_ball.OutlineState.NONE)
 			linez_start_ball = null
+			if is_instance_valid(_linez_hovered_ball):
+				_linez_hovered_ball.apply_outline_state(_linez_hovered_ball.OutlineState.NONE)
+				_linez_hovered_ball = null
 			if polygon_mode:
 				_clear_polygon_selection()
 				polygon_balls.clear()
@@ -2139,7 +2634,10 @@ func _exit_mode(mode: int) -> void:
 				if tree_tab:
 					sidebar_controller.switch_to_tab(tree_tab)
 		Mode.PRESET:
-			pass
+			for b in selected_balls:
+				if is_instance_valid(b) and b.has_method("apply_outline_state"):
+					b.apply_outline_state(b.OutlineState.NONE)
+			selected_balls.clear()
 		Mode.RECOLOR:
 			recolor_settings_instance.clear_buckets()
 		Mode.PROJECT:
@@ -2149,6 +2647,7 @@ func _exit_mode(mode: int) -> void:
 				pet_node.clear_auto_paintballz()
 			_on_unselect_all()
 			_auto_paint_affected_cache.clear()
+			_update_unapplied_changes_label()
 			var all_balls: Array = _get_all_visual_balls()
 			for b in all_balls:
 				if is_instance_valid(b) and b.has_method("apply_outline_state"):
@@ -2169,7 +2668,7 @@ func _enter_mode(mode: int) -> void:
 			_ordered_color_index = 0
 			_ordered_outline_color_index = 0
 			_ordered_texture_index = 0
-			paintball_settings_instance.find_node("Target").selected = 0
+			target_option_button.selected = 0
 		Mode.LINE:
 			pass
 		Mode.PRESET:
@@ -2178,8 +2677,12 @@ func _enter_mode(mode: int) -> void:
 					preset_settings_instance.set_texture_list(pet_node.lnz.texture_list)
 				if pet_node.lnz.palette:
 					preset_settings_instance.set_palette(pet_node.lnz.palette)
-		Mode.RECOLOR, Mode.PROJECT, Mode.AUTO_PAINTBALLER, Mode.TEXTURE_EDITOR:
+			_update_selected_ballz_from_affected_text(preset_settings_instance)
+		Mode.RECOLOR, Mode.PROJECT, Mode.TEXTURE_EDITOR:
 			pass
+		Mode.AUTO_PAINTBALLER:
+			if is_instance_valid(pet_node):
+				_on_affected_list_changed(auto_paintballer_settings_instance.get_affected_ball_ids())
 
 func _sync_mode_checkboxes() -> void:
 	if select_check_box.pressed != selecting_on:
@@ -2226,30 +2729,97 @@ func _sync_mode_cursor() -> void:
 			mouse_default_cursor_shape = CURSOR_ARROW
 
 func _unhandled_key_input(event: InputEventKey) -> void:
+	if HotkeyManager and HotkeyManager.is_action_pressed("global_exit_mode"):
+		_exit_all_modes()
+		var focus_owner = get_focus_owner()
+		if focus_owner and (focus_owner is TextEdit or focus_owner is LineEdit):
+			focus_owner.release_focus()
+		if is_instance_valid(sidebar_controller) and is_instance_valid(sidebar_controller.floating_layer):
+			var floating_panels = sidebar_controller.floating_layer.get_children()
+			for panel in floating_panels:
+				sidebar_controller.dock_panel(panel)
+		get_tree().set_input_as_handled()
+		return
 	if event.is_pressed() and event.scancode == KEY_ESCAPE:
 		_exit_all_modes()
 		var focus_owner = get_focus_owner()
 		if focus_owner and (focus_owner is TextEdit or focus_owner is LineEdit):
 			focus_owner.release_focus()
-
 		if is_instance_valid(sidebar_controller) and is_instance_valid(sidebar_controller.floating_layer):
 			var floating_panels = sidebar_controller.floating_layer.get_children()
 			for panel in floating_panels:
 				sidebar_controller.dock_panel(panel)
-
 		get_tree().set_input_as_handled()
 		return
 
 	if input_is_paused:
 		return
 
+	# Move Mode: Duplicate Selection (CTRL+D)
+	if HotkeyManager and HotkeyManager.is_action_pressed("move_duplicate_selection"):
+		if move_mode and not selected_balls.empty():
+			_duplicate_selected_addballz()
+			get_tree().set_input_as_handled()
+			return
+
+	if event.scancode == KEY_SPACE:
+		if event.pressed:
+			_space_pan_active = true
+		elif _space_pan_active:
+			_space_pan_active = false
+
+	# Zoom view using SHIFT + + / -
+	if event.pressed and Input.is_key_pressed(KEY_SHIFT):
+		if HotkeyManager and (HotkeyManager.is_action_pressed("viewport_zoom_in_incremental") or HotkeyManager.is_action_pressed("viewport_zoom_in_alt2")):
+			tex.rect_pivot_offset = tex.rect_size / 2.0
+			tex.rect_scale *= ZOOM_STEP
+			get_tree().set_input_as_handled()
+			return
+		if HotkeyManager and (HotkeyManager.is_action_pressed("viewport_zoom_out_incremental") or HotkeyManager.is_action_pressed("viewport_zoom_out_alt2")):
+			tex.rect_pivot_offset = tex.rect_size / 2.0
+			tex.rect_scale /= ZOOM_STEP
+			get_tree().set_input_as_handled()
+			return
+		if event.scancode == KEY_EQUAL or event.scancode == KEY_PLUS or event.scancode == KEY_KP_ADD:
+			tex.rect_pivot_offset = tex.rect_size / 2.0
+			tex.rect_scale *= ZOOM_STEP
+			get_tree().set_input_as_handled()
+			return
+		elif event.scancode == KEY_MINUS or event.scancode == KEY_KP_SUBTRACT:
+			tex.rect_pivot_offset = tex.rect_size / 2.0
+			tex.rect_scale /= ZOOM_STEP
+			get_tree().set_input_as_handled()
+			return
+
+	if event.pressed:
+		if event.scancode == KEY_EQUAL or event.scancode == KEY_PLUS or event.scancode == KEY_KP_ADD:
+			tex.rect_pivot_offset = tex.rect_size / 2.0
+			tex.rect_scale *= ZOOM_STEP
+			get_tree().set_input_as_handled()
+			return
+		elif event.scancode == KEY_MINUS or event.scancode == KEY_KP_SUBTRACT:
+			tex.rect_pivot_offset = tex.rect_size / 2.0
+			tex.rect_scale /= ZOOM_STEP
+			get_tree().set_input_as_handled()
+			return
+
 	if _is_text_input_focused(event):
 		return
 
 	if event is InputEventKey:
-		if event.scancode in [KEY_X, KEY_Y, KEY_Z, KEY_SHIFT, KEY_CONTROL, KEY_META, KEY_ALT]:
+		if event.scancode in [KEY_X, KEY_Y, KEY_Z, KEY_SHIFT, KEY_CONTROL, KEY_META, KEY_ALT, KEY_ESCAPE, KEY_ENTER, KEY_SPACE, KEY_TAB]:
 			mark_ui_dirty()
 
+	if HotkeyManager and HotkeyManager.is_action_pressed("select_cycle_nearby"):
+		if selecting_on or recolor_mode:
+			get_tree().set_input_as_handled()
+			_cycle_nearby_ballz()
+			return
+	if HotkeyManager and HotkeyManager.is_action_pressed("select_cycle_nearby_alt"):
+		if selecting_on or recolor_mode:
+			get_tree().set_input_as_handled()
+			_cycle_nearby_ballz()
+			return
 	if event is InputEventKey and event.pressed and event.scancode == KEY_N:
 		if selecting_on or recolor_mode:
 			get_tree().set_input_as_handled()
@@ -2257,8 +2827,30 @@ func _unhandled_key_input(event: InputEventKey) -> void:
 			return
 
 	# Mini-history for Paintball and Move modes
+	if HotkeyManager:
+		if HotkeyManager.is_action_pressed("paint_mini_undo"):
+			if paintball_mode:
+				_undo_queued_paintball()
+				get_tree().set_input_as_handled()
+				return
+		if HotkeyManager.is_action_pressed("move_mini_undo"):
+			if move_mode:
+				_undo_queued_move()
+				get_tree().set_input_as_handled()
+				return
+		if HotkeyManager.is_action_pressed("paint_mini_redo"):
+			if paintball_mode:
+				_redo_queued_paintball()
+				get_tree().set_input_as_handled()
+				return
+		if HotkeyManager.is_action_pressed("move_mini_redo"):
+			if move_mode:
+				_redo_queued_move()
+				get_tree().set_input_as_handled()
+				return
+
 	if event is InputEventKey and event.pressed and LnzLiveUtils.shortcut_modifier(event) and event.shift:
-		if event.scancode == KEY_Z and not (OS.get_name() == "OSX" and event.command):  # Undo
+		if event.scancode == KEY_Z:  # Undo
 			if paintball_mode:
 				_undo_queued_paintball()
 				get_tree().set_input_as_handled()
@@ -2280,6 +2872,11 @@ func _unhandled_key_input(event: InputEventKey) -> void:
 	if _handle_move_nudge_key_input(event):
 		return
 
+	if HotkeyManager and HotkeyManager.is_action_pressed("global_unhide_all"):
+		get_tree().set_input_as_handled()
+		if is_instance_valid(pet_node) and pet_node.has_method("unhide_all_balls"):
+			pet_node.unhide_all_balls()
+		return
 	if event is InputEventKey and event.pressed and LnzLiveUtils.shortcut_modifier(event) and event.scancode == KEY_H:
 		get_tree().set_input_as_handled()
 		if is_instance_valid(pet_node) and pet_node.has_method("unhide_all_balls"):
@@ -2287,6 +2884,15 @@ func _unhandled_key_input(event: InputEventKey) -> void:
 		return
 
 	# Open Tools Menu via CTRL+SPACE for last selected ball:
+	if HotkeyManager and HotkeyManager.is_action_pressed("select_tools_menu"):
+		get_tree().set_input_as_handled()
+		if last_selected_is_valid():
+			tools_menu.selected_visual_ball = last_selected
+		else:
+			tools_menu.selected_visual_ball = null
+		tools_menu.rect_global_position = get_viewport().get_mouse_position()
+		tools_menu.popup()
+		return
 	if event is InputEventKey and event.pressed and LnzLiveUtils.shortcut_modifier(event) and event.scancode == KEY_SPACE:
 		get_tree().set_input_as_handled()
 		if last_selected_is_valid():
@@ -2302,21 +2908,53 @@ func _unhandled_key_input(event: InputEventKey) -> void:
 
 	# Move Mode ball lock: Q to toggle lock on hovered ball, CTRL+Q to unlock all
 	if move_mode and event.pressed and not event.alt:
-		if LnzLiveUtils.shortcut_modifier(event):
-			if event.scancode == KEY_Q:
-				_unlock_all_balls()
+		if HotkeyManager and HotkeyManager.is_action_pressed("move_unlock_all"):
+			_unlock_all_balls()
+			get_tree().set_input_as_handled()
+			return
+		if LnzLiveUtils.shortcut_modifier(event) and event.scancode == KEY_Q:
+			_unlock_all_balls()
+			get_tree().set_input_as_handled()
+			return
+		if HotkeyManager and HotkeyManager.is_action_pressed("move_lock_ball"):
+			var hover: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(get_local_mouse_position()))
+			if hover and is_instance_valid(hover) and "ball_no" in hover:
+				_toggle_lock_ball(hover)
 				get_tree().set_input_as_handled()
 				return
-		else:
-			if event.scancode == KEY_Q:
-				var hover: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(get_local_mouse_position()))
-				if hover and is_instance_valid(hover) and "ball_no" in hover:
-					_toggle_lock_ball(hover)
-					get_tree().set_input_as_handled()
-					return
+		if event.scancode == KEY_Q:
+			var hover: Spatial = get_intended_ball(_get_viewport_pos_from_screen_pos(get_local_mouse_position()))
+			if hover and is_instance_valid(hover) and "ball_no" in hover:
+				_toggle_lock_ball(hover)
+				get_tree().set_input_as_handled()
+				return
 
 	if _handle_camera_view_key_input(event):
 		return
+
+	# Paintball Mode: SHIFT + arrow up/down to adjust brush size
+	if paintball_mode and event.pressed and Input.is_key_pressed(KEY_SHIFT):
+		if HotkeyManager and (HotkeyManager.is_action_pressed("paint_scale_brush_alt") or HotkeyManager.is_action_pressed("paint_scale_brush_alt_down")):
+			if event.scancode == KEY_UP:
+				diameter_min_spinbox.value += 1
+				diameter_max_spinbox.value += 1
+				get_tree().set_input_as_handled()
+				return
+			elif event.scancode == KEY_DOWN:
+				diameter_min_spinbox.value -= 1
+				diameter_max_spinbox.value -= 1
+				get_tree().set_input_as_handled()
+				return
+		if event.scancode == KEY_UP:
+			diameter_min_spinbox.value += 1
+			diameter_max_spinbox.value += 1
+			get_tree().set_input_as_handled()
+			return
+		elif event.scancode == KEY_DOWN:
+			diameter_min_spinbox.value -= 1
+			diameter_max_spinbox.value -= 1
+			get_tree().set_input_as_handled()
+			return
 
 	if event.pressed and selecting_on and last_selected_is_valid():
 		last_selected._input(event)
@@ -2356,6 +2994,31 @@ func _on_hidden_balls_changed(count: int) -> void:
 		hidden_balls_label.visible = true
 	else:
 		hidden_balls_label.visible = false
+
+func _on_recolor_settings_apply_batch_bucket(changes, write_to_overrides) -> void:
+	if is_instance_valid(lnz_text_edit):
+		lnz_text_edit.apply_batch_presets(changes, write_to_overrides)
+
+func _update_unapplied_changes_label(_unused1 = null, _unused2 = null) -> void:
+	var total = 0
+	if is_instance_valid(lnz_text_edit):
+		if lnz_text_edit.has_unsaved_text_changes():
+			total += 1
+		if paintball_mode:
+			var pending_pb = pet_node.get_pending_paintballs_data()
+			total += pending_pb.size()
+		if move_mode:
+			total += pending_moves.size()
+		if auto_paintballer_mode:
+			total += _auto_paint_affected_cache.size()
+		if recolor_mode and is_instance_valid(recolor_settings_instance):
+			total += recolor_settings_instance.queued_bucket_changes.size()
+	print("[DEBUG] PetViewContainer: _update_unapplied_changes_label total=%d" % total)
+	if total > 0:
+		unapplied_changes_label.text = "%d unapplied changes" % total
+		unapplied_changes_label.visible = true
+	else:
+		unapplied_changes_label.visible = false
 
 func _on_texture_rotation_mode_changed(mode: int) -> void:
 	pet_node._shader_rotation_mode = mode
@@ -2603,7 +3266,33 @@ func _on_affected_list_changed(ids: Array) -> void:
 		var ball: Spatial = find_visual_ball_by_no(id)
 		if ball and is_instance_valid(ball):
 			selected_balls.append(ball)
+	_update_unapplied_changes_label()
 
+	var all_balls: Array = _get_all_visual_balls()
+	for b in all_balls:
+		if is_instance_valid(b) and b.has_method("apply_outline_state"):
+			b.apply_outline_state(get_visual_state_for_ball(b))
+
+func _update_selected_ballz_from_affected_text(settings_instance) -> void:
+	if not is_instance_valid(settings_instance):
+		return
+	var affected_text: String = ""
+	if settings_instance.has_node("VBoxContainer/ScrollContainer/VBoxContainer/AffectedBallz"):
+		affected_text = settings_instance.get_node("VBoxContainer/ScrollContainer/VBoxContainer/AffectedBallz").text
+	elif settings_instance.has("scroll_vbox"):
+		var affected_node = settings_instance.scroll_vbox.get_node_or_null("AffectedBallz")
+		if affected_node:
+			affected_text = affected_node.text
+	if affected_text.strip_edges() == "":
+		return
+	var ids: Array = LnzLiveUtils.parse_number_list(affected_text)
+	if ids.empty():
+		return
+	selected_balls.clear()
+	for id in ids:
+		var ball: Spatial = find_visual_ball_by_no(id)
+		if ball and is_instance_valid(ball):
+			selected_balls.append(ball)
 	var all_balls: Array = _get_all_visual_balls()
 	for b in all_balls:
 		if is_instance_valid(b) and b.has_method("apply_outline_state"):
@@ -2612,17 +3301,61 @@ func _on_affected_list_changed(ids: Array) -> void:
 func get_ball_under_mouse(screen_pos: Vector2):
 	var from: Vector3 = camera.project_ray_origin(screen_pos)
 	var to: Vector3 = from + camera.project_ray_normal(screen_pos) * 10000
-
 	var space_state = camera.get_world().direct_space_state
-	var result: Dictionary = space_state.intersect_ray(from, to, [], 1, false, true)
+	var paintball_nodes: Array = get_tree().get_nodes_in_group("paintballs")
 
-	if result and result.collider:
-		var parent: Node = result.collider.get_parent()
-		if parent.is_in_group("balls") or parent.is_in_group("addballs"):
-			if parent.get("omitted") == true and not pet_node.draw_omitted_balls:
-				return null
-			return parent
-	return null
+	if ball_picking_mode == BallPickingMode.GEOMETRIC_DEPTH:
+		var result: Dictionary = space_state.intersect_ray(from, to, paintball_nodes, 1, false, true)
+		if result and result.collider:
+			var parent: Node = result.collider.get_parent()
+			if parent.is_in_group("balls") or parent.is_in_group("addballs"):
+				if parent.get("omitted") == true and not pet_node.draw_omitted_balls:
+					return null
+				return parent
+		return null
+
+	var exclude_list = paintball_nodes.duplicate()
+	var hit_balls = []
+
+	for i in range(30):
+		var result: Dictionary = space_state.intersect_ray(from, to, exclude_list, 1, false, true)
+		if result and result.collider:
+			var parent: Node = result.collider.get_parent()
+			exclude_list.append(result.collider)
+
+			if parent.is_in_group("balls") or parent.is_in_group("addballs"):
+				if parent.get("omitted") == true and not pet_node.draw_omitted_balls:
+					continue
+				hit_balls.append(parent)
+		else:
+			break
+
+	if hit_balls.empty():
+		return null
+
+	var closest_ball = null
+	var min_depth: float = INF
+
+	for ball in hit_balls:
+		var local_pos = camera.global_transform.affine_inverse().xform(ball.global_transform.origin)
+		var depth: float = -local_pos.z
+
+		var z_add_val = 0.0
+		var mi = ball.get_node_or_null("MeshInstance")
+		if mi and mi.material_override and mi.material_override is ShaderMaterial:
+			var param = mi.material_override.get_shader_param("z_add")
+			if param != null: 
+				z_add_val = float(param)
+		elif "z_add" in ball: 
+			z_add_val = float(ball.z_add)
+
+		depth -= z_add_val * 0.001
+
+		if depth < min_depth:
+			min_depth = depth
+			closest_ball = ball
+
+	return closest_ball
 
 func get_intended_ball(mouse_pos: Vector2) -> Spatial:
 	if is_instance_valid(_last_selected_by_tab):
@@ -2746,7 +3479,7 @@ func get_absolute_lnz_size(raw_target_visual: float, drag_ball: Spatial, pet_nod
 	var engine_scale: float = pet_node.lnz.scales[1]
 
 	return LnzLiveUtils.visual_size_to_lnz_size(
-		drag_ball.ball_size, sizing_info.is_addball, engine_scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y
+		raw_target_visual, sizing_info.is_addball, engine_scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
 	)
 
 func _isolate_target_ball(target_ball: Spatial) -> void:
@@ -2863,10 +3596,86 @@ func _on_unselect_all() -> void:
 
 	if auto_paintballer_mode:
 		_auto_paint_affected_cache.clear()
+	_update_unapplied_changes_label()
 
 	for b in to_update:
 		if is_instance_valid(b) and "ball_no" in b:
 			b.apply_outline_state(get_visual_state_for_ball(b))
+
+	_update_selected_ballz_in_settings()
+	mark_ui_dirty()
+
+func _duplicate_selected_addballz() -> void:
+	if selected_balls.empty():
+		return
+
+	var max_base: int = KeyBallsData.max_base_ball_num if KeyBallsData else 67
+
+	var balls_to_clone: Array = []
+	for b in selected_balls:
+		if is_instance_valid(b) and "ball_no" in b:
+			if b.ball_no >= max_base:
+				balls_to_clone.append(b)
+
+	if balls_to_clone.empty():
+		print("[WARNING] PetViewContainer: No addballs to duplicate in selection (base balls excluded).")
+		return
+
+	var addballs_data: Array = []
+	var nudge: Vector3 = Vector3(20, -20, 20)
+
+	for i in range(balls_to_clone.size()):
+		var old_id: int = balls_to_clone[i].ball_no
+		var ref_ball: Spatial = find_visual_ball_by_no(old_id)
+		if not is_instance_valid(ref_ball):
+			continue
+
+		var props: Dictionary = {}
+
+		if is_instance_valid(pet_node) and pet_node.lnz and pet_node.lnz.addballs.has(old_id):
+			var ab = pet_node.lnz.addballs[old_id]
+			props["target_base_ball"] = ab.base
+			props["position"] = ab.position
+			props["size"] = ab.size
+			props["fuzz"] = ab.fuzz
+			props["color"] = ab.color_index
+			props["outline_color"] = ab.outline_color_index
+			props["outline"] = ab.outline
+			props["bodyarea"] = ab.body_area
+			props["texture_id"] = ab.texture_id
+			props["anchor_ball"] = ab.anchor_ball
+		else:
+			props["target_base_ball"] = ref_ball.base_ball_no if ref_ball.has("base_ball_no") and ref_ball.base_ball_no != -1 else 0
+			props["position"] = nudge
+			props["size"] = int(round(ref_ball.ball_size))
+			props["fuzz"] = 0
+			props["color"] = ref_ball.color_index if ref_ball.has("color_index") else 0
+			props["outline_color"] = ref_ball.outline_color_index if ref_ball.has("outline_color_index") else 0
+			props["outline"] = ref_ball.old_outline if ref_ball.has("old_outline") else 0
+			props["bodyarea"] = 1
+			props["texture_id"] = -1
+
+		props["position"] = props["position"] + nudge
+		props["old_ball_no"] = old_id
+		addballs_data.append(props)
+
+	if is_instance_valid(lnz_text_edit):
+		lnz_text_edit.batch_duplicate_addballz_and_linez(addballs_data)
+
+	if is_instance_valid(pet_node):
+		pet_node.set_skip_next_rebuild(false)
+		pet_node.generate_pet(pet_node.last_loaded_filepath)
+
+	_on_unselect_all()
+
+	var new_visual_balls: Array = []
+	for ci in range(addballs_data.size()):
+		var new_id: int = max_base + pet_node.lnz.addballs.size() - addballs_data.size() + ci
+		var visual_ball: Spatial = find_visual_ball_by_no(new_id)
+		if is_instance_valid(visual_ball):
+			selected_balls.append(visual_ball)
+			visual_ball.apply_outline_state(visual_ball.OutlineState.ACTIVE_SELECTED)
+			new_visual_balls.append(visual_ball)
 
 	_update_selected_ballz_in_settings()
 	mark_ui_dirty()
@@ -3006,7 +3815,7 @@ func _commit_box_selection() -> void:
 	# ])
 
 
-# HISTORY
+# HISTORY & STATE
 # _capture_pending_state_snapshot
 # _record_move_history_entry
 # _restore_move_snapshot
@@ -3068,6 +3877,8 @@ func _restore_move_snapshot(snapshot: Dictionary) -> void:
 		if pending_moves.has(b.ball_no):
 			var data: Dictionary = pending_moves[b.ball_no]
 			b.global_transform.origin = data.new_pos
+			if data.has("new_basis"):
+				_restore_ball_basis_and_mesh_scale(b, data.new_basis)
 			if data.has("new_size"):
 				b.set_ball_size(data.new_size)
 			b.apply_outline_state(get_visual_state_for_ball(b))
@@ -3077,7 +3888,9 @@ func _restore_move_snapshot(snapshot: Dictionary) -> void:
 
 			b.apply_outline_state(get_visual_state_for_ball(b))
 
-	move_mode_settings_instance.set_queued_count(pending_moves.size())
+	if is_instance_valid(move_mode_settings_instance):
+		move_mode_settings_instance.set_queued_count(pending_moves.size())
+	_update_unapplied_changes_label()
 
 func _cap_history_arrays() -> void:
 	if paint_history.size() > MAX_INTERACTION_HISTORY:
@@ -3102,7 +3915,7 @@ func _redo_queued_move() -> void:
 func _record_paint_action(paintballs_added: Array) -> void:
 	if paintballs_added.empty():
 		return
-	print("[STATUS] PetViewContainer: Recording paint action with %d paintballs" % paintballs_added.size())
+	# print("[STATUS] PetViewContainer: Recording paint action with %d paintballs" % paintballs_added.size())
 	paint_history.append(paintballs_added)
 	paint_redo_stack.clear()
 	_cap_history_arrays()
@@ -3113,13 +3926,20 @@ func _undo_queued_paintball() -> void:
 		var data = pet_node.remove_last_pending_paintball()
 		if data:
 			paint_redo_stack.append([data])
+		_update_unapplied_changes_label()
 		return
 
 	var last_action: Array = paint_history.pop_back()
 	paint_redo_stack.append(last_action)
 
 	for i in range(last_action.size()):
-		pet_node.remove_last_pending_paintball()
+		var pb_data = last_action[i]
+		var uid: int = pb_data.get("_pb_uid", -1)
+		if uid >= 0:
+			pet_node.remove_paintball_by_uid(uid)
+		else:
+			pet_node.remove_last_pending_paintball()
+	_update_unapplied_changes_label()
 
 func _redo_queued_paintball() -> void:
 	print("[STATUS] PetViewContainer: Redoing queued paintball action")
@@ -3131,6 +3951,7 @@ func _redo_queued_paintball() -> void:
 
 	for pb_data in action_to_redo:
 		pet_node.add_pending_paintball(pb_data)
+	_update_unapplied_changes_label()
 
 func _record_move_start_state() -> void:
 	var t_start: int = OS.get_ticks_msec()
@@ -3147,7 +3968,7 @@ func _record_move_end_state(action_name: String) -> void:
 
 	print("[TIME] PetViewContainer: _record_move_end_state took " + str(OS.get_ticks_msec() - t_start) + "ms")
 
-# HELPERS
+# MOVE HELPERS
 # _flatten_symmetry_dict
 # _begin_auto_move_for_ball
 # schedule_autodrag_for_addball
@@ -3221,7 +4042,6 @@ func _deactivate_other_modes(active_mode_name: String) -> void:
 	if active_mode_name != "Recolor Mode":
 		recolor_mode_check_box.pressed = false
 	if active_mode_name != "Texture Editor":
-		texture_editor_mode_check_box.pressed = false
 		texture_editor_mode_check_box.pressed = false
 
 func _update_mode_panel_visibility(panel: Control, is_active: bool, switch_to_filetree_on_hide: bool = false) -> void:
@@ -3362,7 +4182,10 @@ func _on_view_variations_toggled(is_on: bool) -> void:
 		if lnz_data:
 			variation_tree.dog_generator = pet_node
 			variation_tree.lnz_parser = lnz_data
-		variation_tree.populate_tree()
+			var text_edit = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
+			variation_tree.setup(pet_node, lnz_data, text_edit)
+		else:
+			variation_tree.populate_tree()
 
 func _on_variation_visibility_changed() -> void:
 	if view_variations_check_box.pressed != variation_tree.visible:
@@ -3383,7 +4206,6 @@ func _on_variation_visibility_changed() -> void:
 # _restore_auto_paintballer_selection
 
 func _update_paintball_mode_ui() -> void:
-	print("[STATUS] PetViewContainer: updating paintball mode UI (visible: %s)" % paintball_mode)
 	if paintball_mode:
 		_ensure_panel_visible(paintball_settings_instance)
 
@@ -3394,15 +4216,17 @@ func _update_paintball_mode_ui() -> void:
 		mouse_default_cursor_shape = CURSOR_ARROW
 
 		if paintball_target_ball and is_instance_valid(paintball_target_ball):
-			paintball_settings_instance.find_node("Target").disabled = true
+			target_option_button.disabled = true
 		else:
-			paintball_settings_instance.find_node("Target").disabled = false
+			target_option_button.disabled = false
+		_update_unapplied_changes_label()
 	else:
 		_set_pending_paintballs_visible(false)
 
 		paintball_settings_instance.hide()
 		Input.set_custom_mouse_cursor(hand_neutral, 0, Vector2(30, 31))
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		_update_unapplied_changes_label()
 
 func _on_delete_mode_toggled(is_on: bool) -> void:
 	if is_on:
@@ -3417,12 +4241,15 @@ func _set_pending_paintballs_visible(is_visible: bool) -> void:
 			if is_instance_valid(pb):
 				pb.visible = is_visible
 
+func _on_paintball_clear() -> void:
+	_update_unapplied_changes_label()
+
 func _on_paintball_mode_for_ball_toggled(ball: Spatial) -> void:
 	print("[STATUS] PetViewContainer: paintball mode specifically focused on ball #%d" % ball.ball_no)
 	close_paintball_on_apply = true
 	paintball_target_ball = ball
 	set_active_selected_ball(ball)
-	paintball_settings_instance.find_node("Target").selected = 1
+	target_option_button.selected = 1
 	if not paintball_check_box.pressed:
 		paintball_check_box.pressed = true
 	else:
@@ -3500,6 +4327,7 @@ func _finalize_freeline(end_position = null) -> void:
 
 	print("[STATUS] PetViewContainer: freeline generated %d valid paintballs" % added_paintballs.size())
 	_record_paint_action(added_paintballs)
+	_update_unapplied_changes_label()
 
 	# var _perf_dyn_end: int = OS.get_dynamic_memory_usage()
 	# var _perf_stat_end: int = OS.get_static_memory_usage()
@@ -3524,11 +4352,25 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 	var from: Vector3 = camera.project_ray_origin(screen_pos)
 	var to: Vector3 = from + camera.project_ray_normal(screen_pos) * 10000
 	var space_state = camera.get_world().direct_space_state
-	var result: Dictionary = space_state.intersect_ray(from, to, [self], 1, true, true)
+	
+	var intersection_point: Vector3 = Vector3.ZERO
+	var hit_success: bool = false
+	var exclude_list = [self]
+	
+	for i in range(10):
+		var result: Dictionary = space_state.intersect_ray(from, to, exclude_list, 1, true, true)
+		if result and result.collider:
+			if result.collider.get_parent() == target_ball:
+				intersection_point = result.position
+				hit_success = true
+				break
+			else:
+				exclude_list.append(result.collider)
+		else:
+			break
 
-	if result and result.collider and result.collider.get_parent() == target_ball:
-		print("[STATUS] PetViewContainer: paintball raycast hit target ball #%d" % target_ball.ball_no)
-		var intersection_point: Vector3 = result.position
+	if hit_success:
+		# print("[STATUS] PetViewContainer: paintball raycast hit target ball #%d" % target_ball.ball_no)
 
 		if paintball_settings_instance.is_design_mode_active():
 			var visual_radius: float = (intersection_point - target_ball.global_transform.origin).length()
@@ -3543,13 +4385,16 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 			var tangent_right: Vector3 = tangent_up.cross(normal).normalized()
 			var basis: Basis = Basis(tangent_right, normal, tangent_up)
 
+			var fixed_rotation: float = paintball_settings_instance.get_design_rotation() if paintball_settings_instance.has_method("get_design_rotation") else 0.0
+			var total_rotation: float = design_rotation_angle + fixed_rotation
+
 			var pattern_pbs: Dictionary = paintball_settings_instance.paste_paintball_design(
 				normal,
 				basis,
 				target_ball.ball_no,
 				lnz_diam,
 				design_scale_multiplier,
-				design_rotation_angle
+				total_rotation
 			)
 
 			if not pattern_pbs or not pattern_pbs.has("positions") or not pattern_pbs.has("diameters"):
@@ -3604,6 +4449,8 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 				pet_node.add_pending_paintball(pb_data)
 			
 			print("[STATUS] PetViewContainer: successfully created %d paintballs from design onto ball #%d" % [count, target_ball.ball_no])
+			
+			_update_unapplied_changes_label()
 			
 			pos_arr.resize(0)
 			diam_arr.resize(0)
@@ -3715,7 +4562,8 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 		}
 
 		pet_node.add_pending_paintball(paintball_info)
-		print("[STATUS] PetViewContainer: successfully created paintball on ball #%d" % target_ball.ball_no)
+		_update_unapplied_changes_label()
+		# print("[STATUS] PetViewContainer: successfully created paintball on ball #%d" % target_ball.ball_no)
 		
 		# var _perf_dyn_end: int = OS.get_dynamic_memory_usage()
 		# var _perf_stat_end: int = OS.get_static_memory_usage()
@@ -3741,6 +4589,10 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 
 	return null
 
+func _on_auto_paintballer_clear() -> void:
+	_auto_paint_affected_cache.clear()
+	_update_unapplied_changes_label()
+
 func _restore_auto_paintballer_selection() -> void:
 	# Double yield needed: dog_generator.generate_pet() calls init_visual_balls()
 	# which uses call_deferred("_finish_dependent_geometry"). 
@@ -3751,6 +4603,11 @@ func _restore_auto_paintballer_selection() -> void:
 	yield(get_tree(), "idle_frame")
 	yield(get_tree(), "idle_frame")
 	_on_affected_list_changed(_auto_paint_affected_cache)
+	var all_balls: Array = _get_all_visual_balls()
+	for b in all_balls:
+		if is_instance_valid(b) and b.has_method("apply_outline_state"):
+			b.apply_outline_state(get_visual_state_for_ball(b))
+	_update_unapplied_changes_label()
 
 
 ### SHAPE MODE ###
@@ -4022,7 +4879,7 @@ func _on_preset_apply_selection() -> void:
 		elif size_mode == preset_settings_instance.SizeMode.TRUE:
 			var scale: float = pet_node.lnz.scales[1]
 			per_ball_props["size"] = LnzLiveUtils.visual_size_to_lnz_size(
-				ref_val, sizing_info.is_addball, scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y
+				ref_val, sizing_info.is_addball, scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
 			)
 
 		if per_ball_props.get("scale_paintballz", false) and per_ball_props.has("paintballz"):
@@ -4073,29 +4930,65 @@ func _restore_preset_selection(ids: Array) -> void:
 
 
 ### MOVE MODE ###
-# _on_move_mode_clear
-# _update_pivot_limit
-# _track_pending_move
-# _on_move_mode_apply
+
+# INPUTS & HELPERS
+# _initialize_move_drag
+# _handle_move_mode_gui_input
+# _handle_group_pan_input
+# _handle_move_nudge_key_input
+# _begin_auto_move_for_ball
+# schedule_autodrag_for_addball
+# _wait_for_addball_then_autodrag
+
+# SELECT / LOCK / GROUP
+# _update_selected_ballz_in_settings
+# _on_select_balls_by_ids
+# _on_unselect_all
+# _on_unselect_side
+# _on_move_mode_select_group
+# _has_selected_ancestor
+# _on_lock_all
+# _on_unlock_all
+# _toggle_lock_ball
+# _unlock_all_balls
+# _on_select_locked_balls_by_ids
+# _sync_locked_balls_to_visuals
+# _is_ball_locked
+# update_locked_ballz_text
+
+# SPATIAL / MATH / MIRROR
 # _on_align_selection
 # _align_ball_list
-# _get_axis_val
 # _on_snap_selection
 # _snap_ball_list_to_target
 # _on_nudge_selection
-# _on_move_mode_select_group
-# _apply_eye_iris_binding
-# _apply_mirror_move
-# _apply_mirror_scale
-# _get_rotation_pivot_origin
+# _apply_translation_to_selection
 # _on_rotate_selection
 # _on_flip_selection
 # _on_apply_scale
-# _on_pivot_changed
-# _toggle_lock_ball
-# _unlock_all_balls
-# _is_ball_locked
-# _handle_group_pan_input
+# _get_axis_val
+# _apply_axis_constraints
+# _get_rotation_pivot_origin
+# _restore_ball_basis_and_mesh_scale
+# _apply_mirror_move
+# _apply_mirror_scale
+# _get_unselected_mirror_partners
+# _apply_eye_iris_binding
+
+# APPLY / CLEAR / TRACK
+# _on_move_mode_apply
+# _on_move_mode_clear
+# _track_pending_move
+# _track_pending_move_on_selection
+# _record_move_start_state
+# _record_move_end_state
+# _capture_pending_state_snapshot
+# _record_move_history_entry
+# _restore_move_snapshot
+# _undo_queued_move
+# _redo_queued_move
+# _duplicate_selected_addballz
+# _on_randomize_moves
 
 func _on_move_mode_clear() -> void:
 	var all_balls: Array = _get_all_visual_balls()
@@ -4108,11 +5001,15 @@ func _on_move_mode_clear() -> void:
 
 			b.global_transform.origin = move_data.orig_pos
 
+			if move_data.has("orig_basis"):
+				_restore_ball_basis_and_mesh_scale(b, move_data.orig_basis)
+
 			if move_data.has("orig_size"):
 				b.set_ball_size(move_data.orig_size)
 
 	pending_moves.clear()
-	move_mode_settings_instance.set_queued_count(0)
+	if is_instance_valid(move_mode_settings_instance):
+		move_mode_settings_instance.set_queued_count(0)
 
 	for b in all_balls:
 		if not "ball_no" in b:
@@ -4120,6 +5017,7 @@ func _on_move_mode_clear() -> void:
 		b.apply_outline_state(get_visual_state_for_ball(b))
 
 	mark_ui_dirty()
+	_update_unapplied_changes_label()
 
 func _update_pivot_limit() -> void:
 	if is_instance_valid(pet_node) and is_instance_valid(move_mode_settings_instance):
@@ -4192,6 +5090,7 @@ func _on_move_mode_apply() -> void:
 
 	pending_moves.clear()
 	move_mode_settings_instance.set_queued_count(0)
+	_update_unapplied_changes_label()
 
 	selected_balls.clear()
 	for id in selected_ids:
@@ -4217,21 +5116,8 @@ func _on_align_selection(axis: String, mode: int) -> void:
 
 	_align_ball_list(selected_balls, axis, mode)
 
-	if move_mode_settings_instance.is_mirror_x_active():
-		var mirrored_group: Array = []
-
-		for b in selected_balls:
-			var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
-
-			if partner_id != -1 and partner_id != b.ball_no:
-				var partner_visual: Spatial = find_visual_ball_by_no(partner_id)
-
-				if (
-					partner_visual
-					and not (partner_visual in selected_balls)
-					and not (partner_visual in mirrored_group)
-				):
-					mirrored_group.append(partner_visual)
+	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
+		var mirrored_group: Array = _get_unselected_mirror_partners(selected_balls)
 
 		if not mirrored_group.empty():
 			var target_mode: int = mode
@@ -4248,17 +5134,24 @@ func _on_align_selection(axis: String, mode: int) -> void:
 func _align_ball_list(ball_list: Array, axis: String, mode: int) -> void:
 	var reference_val: float = 0.0
 	var first: bool = true
+	var valid_count: int = 0
 
 	if mode == 1:
 		var sum: float = 0.0
 		for b in ball_list:
 			if not "ball_no" in b:
 				continue
+			if _is_ball_locked(b):
+				continue
 			sum += _get_axis_val(b, axis)
-		reference_val = sum / ball_list.size()
+			valid_count += 1
+		if valid_count > 0:
+			reference_val = sum / valid_count
 	else:
 		for b in ball_list:
 			if not "ball_no" in b:
+				continue
+			if _is_ball_locked(b):
 				continue
 			var val: float = _get_axis_val(b, axis)
 			if first:
@@ -4274,6 +5167,8 @@ func _align_ball_list(ball_list: Array, axis: String, mode: int) -> void:
 
 	for b in ball_list:
 		if not "ball_no" in b:
+			continue
+		if _is_ball_locked(b):
 			continue
 		if axis == "x":
 			b.global_transform.origin.x = reference_val
@@ -4295,6 +5190,8 @@ func _get_axis_val(ball: Spatial, axis: String) -> float:
 func _on_snap_selection(axis: String, direction: int) -> void:
 	if selected_balls.empty():
 		return
+
+	_record_move_start_state()
 
 	var all_balls: Array = _get_all_visual_balls()
 	var target_val: float = 0.0
@@ -4322,21 +5219,13 @@ func _on_snap_selection(axis: String, direction: int) -> void:
 
 	_snap_ball_list_to_target(selected_balls, axis, direction, target_val)
 
-	if move_mode_settings_instance.is_mirror_x_active():
-		var mirrored_group: Array = []
-		for b in selected_balls:
-			var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
-			if partner_id != -1 and partner_id != b.ball_no:
-				var partner_visual: Spatial = find_visual_ball_by_no(partner_id)
-				if (
-					partner_visual
-					and not (partner_visual in selected_balls)
-					and not (partner_visual in mirrored_group)
-				):
-					mirrored_group.append(partner_visual)
-
+	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
+		var mirrored_group: Array = _get_unselected_mirror_partners(selected_balls)
 		if not mirrored_group.empty():
 			_snap_ball_list_to_target(mirrored_group, axis, direction, target_val)
+
+	_record_move_end_state("Snap " + axis)
+	_update_unapplied_changes_label()
 
 func _snap_ball_list_to_target(ball_list: Array, axis: String, direction: int, target_val: float) -> void:
 	var selection_extreme: float = 0.0
@@ -4344,6 +5233,8 @@ func _snap_ball_list_to_target(ball_list: Array, axis: String, direction: int, t
 
 	for b in ball_list:
 		if not "ball_no" in b:
+			continue
+		if _is_ball_locked(b):
 			continue
 		var val: float = _get_axis_val(b, axis)
 
@@ -4366,11 +5257,27 @@ func _snap_ball_list_to_target(ball_list: Array, axis: String, direction: int, t
 	for b in ball_list:
 		if not "ball_no" in b:
 			continue
+		if _is_ball_locked(b):
+			continue
 		if axis == "y":
 			b.global_transform.origin.y += offset
 		elif axis == "z":
 			b.global_transform.origin.z += offset
 		_track_pending_move(b)
+
+func _apply_translation_to_selection(delta: Vector3) -> void:
+	for b in selected_balls:
+		if is_instance_valid(b):
+			if _is_ball_locked(b):
+				continue
+			if _has_selected_ancestor(b):
+				_track_pending_move(b)
+				continue
+			b.global_transform.origin += delta
+			_track_pending_move(b)
+
+	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
+		_apply_mirror_move(selected_balls, delta)
 
 func _on_nudge_selection(vector: Vector3) -> void:
 	if selected_balls.empty():
@@ -4388,19 +5295,7 @@ func _on_nudge_selection(vector: Vector3) -> void:
 		vector, pet_node.pixel_world_size, pet_node.lnz.scales.x
 	)
 
-	for b in selected_balls:
-		var addballz_base_selected: bool = false
-		var p: Node = b.get_parent()
-		while is_instance_valid(p) and p != get_tree().root:
-			if p in selected_balls:
-				addballz_base_selected = true
-				break
-			p = p.get_parent()
-
-		if not addballz_base_selected:
-			b.global_transform.origin += world_delta
-
-		_track_pending_move(b)
+	_apply_translation_to_selection(world_delta)
 
 	_record_move_end_state("Nudge")
 
@@ -4443,15 +5338,7 @@ func _apply_mirror_move(balls_moved: Array, delta: Vector3) -> void:
 		if not "ball_no" in b:
 			continue
 
-		var addballz_base_selected: bool = false
-		var p: Node = b.get_parent()
-		while is_instance_valid(p) and p != get_tree().root:
-			if p in balls_moved:
-				addballz_base_selected = true
-				break
-			p = p.get_parent()
-
-		if addballz_base_selected:
+		if _has_selected_ancestor(b, balls_moved):
 			var partner_id_check: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
 			if partner_id_check != -1 and partner_id_check != b.ball_no:
 				var partner_visual: Spatial = find_visual_ball_by_no(partner_id_check)
@@ -4461,11 +5348,9 @@ func _apply_mirror_move(balls_moved: Array, delta: Vector3) -> void:
 
 		var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
 		if partner_id != -1 and partner_id != b.ball_no:
-			# Find visual ball for partner
 			var partner_visual: Spatial = find_visual_ball_by_no(partner_id)
 			if partner_visual and not (partner_visual in selected_balls):
 				var mirrored_delta: Vector3 = delta * mirror_mult
-
 				partner_visual.global_transform.origin += mirrored_delta
 				_track_pending_move(partner_visual)
 
@@ -4473,6 +5358,16 @@ func _apply_mirror_scale(targets: Array, factor: float, scale_dist: bool, scale_
 	var selected_nos: Dictionary = {}
 	for b in targets:
 		selected_nos[b.ball_no] = true
+
+	var mirror_pivot: Vector3 = Vector3(-pivot_origin.x, pivot_origin.y, pivot_origin.z)
+	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_use_pivot_active():
+		var pivot_id: int = move_mode_settings_instance.get_pivot_ball_id()
+		if pivot_id != -1:
+			var pivot_ball: Spatial = find_visual_ball_by_no(pivot_id)
+			if is_instance_valid(pivot_ball):
+				var mirror_partner: Spatial = find_visual_ball_by_no(lnz_text_edit.find_mirrored_ball(pivot_id))
+				if is_instance_valid(mirror_partner):
+					mirror_pivot = mirror_partner.global_transform.origin
 
 	for b in targets:
 		if not is_instance_valid(b):
@@ -4485,21 +5380,32 @@ func _apply_mirror_scale(targets: Array, factor: float, scale_dist: bool, scale_
 		var mb: Spatial = find_visual_ball_by_no(partner_id)
 		if not is_instance_valid(mb):
 			continue
+		if _is_ball_locked(mb):
+			continue
+
+		var mirror_start_pos: Vector3 = mb.global_transform.origin
+		if is_interactive and _scale_mirror_initial_data.has(partner_id):
+			mirror_start_pos = _scale_mirror_initial_data[partner_id].pos
+		elif not is_interactive and not pet_node._orig_world_pos.has(partner_id):
+			pet_node._orig_world_pos[partner_id] = mirror_start_pos
 
 		if scale_dist:
-			var start_pos: Vector3 = mb.global_transform.origin
-
-			if is_interactive and _scale_group_initial_data.has(partner_id):
-				start_pos = _scale_group_initial_data[partner_id].pos
-			elif not is_interactive:
-				if not pet_node._orig_world_pos.has(partner_id):
-					pet_node._orig_world_pos[partner_id] = start_pos
-
-			var rel_pos: Vector3 = start_pos - pivot_origin
-			mb.global_transform.origin = pivot_origin + (rel_pos * factor)
+			var rel_pos: Vector3 = mirror_start_pos - mirror_pivot
+			mb.global_transform.origin = mirror_pivot + (rel_pos * factor)
 
 		if scale_size:
-			mb.set_ball_size(b.ball_size)
+			var initial_size: float = mb.ball_size
+			if is_interactive and _scale_mirror_initial_data.has(partner_id):
+				initial_size = _scale_mirror_initial_data[partner_id].size
+			var target_visual: float = clamp(initial_size * factor, 1.0, 500.0)
+			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, partner_id)
+			var is_ab: bool = sizing_info.is_addball
+			var bhd_s: int = sizing_info.bhd_size
+			var engine_scale: float = pet_node.lnz.scales[1]
+			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
+				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
+			)
+			mb.set_ball_size(snapped_visual)
 
 		_track_pending_move(mb)
 
@@ -4539,19 +5445,11 @@ func _on_rotate_selection(rotation_degrees: Vector3, pivot_id: int) -> void:
 
 	for b in selected_balls:
 		if is_instance_valid(b):
-			var addballz_base_selected: bool = false
-			var p: Node = b.get_parent()
-			while is_instance_valid(p) and p != get_tree().root:
-				if p in selected_balls:
-					addballz_base_selected = true
-					break
-				p = p.get_parent()
-
-			if addballz_base_selected:
+			if _has_selected_ancestor(b):
+				_track_pending_move(b)
 				continue
 
 			var current_pos: Vector3 = b.global_transform.origin
-			var current_basis: Basis = b.global_transform.basis
 			_track_pending_move(b)
 
 			var rel_pos: Vector3 = current_pos - pivot_origin
@@ -4580,19 +5478,10 @@ func _on_flip_selection(axis_vector: Vector3, pivot_id: int) -> void:
 
 	for b in selected_balls:
 		if is_instance_valid(b):
-			var addballz_base_selected: bool = false
-			var p: Node = b.get_parent()
-			while is_instance_valid(p) and p != get_tree().root:
-				if p in selected_balls:
-					addballz_base_selected = true
-					break
-				p = p.get_parent()
-
-			if addballz_base_selected:
+			if _has_selected_ancestor(b):
 				continue
 
 			var current_pos: Vector3 = b.global_transform.origin
-			var current_basis: Basis = b.global_transform.basis
 
 			if not pending_moves.has(b.ball_no):
 				_track_pending_move(b)
@@ -4610,15 +5499,7 @@ func _on_flip_selection(axis_vector: Vector3, pivot_id: int) -> void:
 			b.global_transform.basis = scale_basis * b.global_transform.basis
 
 			if scale_basis.determinant() < 0:
-				var mesh_instance: MeshInstance = b.get_node_or_null("MeshInstance")
-				if mesh_instance:
-					mesh_instance.scale.x *= -1.0
-
-				for child in b.get_children():
-					if child.is_in_group("paintballs"):
-						var pb_mesh: MeshInstance = child.get_node_or_null("MeshInstance")
-						if pb_mesh:
-							pb_mesh.scale.x *= -1.0
+				_restore_ball_basis_and_mesh_scale(b, b.global_transform.basis)
 
 	for b in selected_balls:
 		if is_instance_valid(b):
@@ -4637,53 +5518,72 @@ func _on_apply_scale(factor: float, scale_dist: bool, scale_size: bool, pivot_id
 	for b in selected_balls:
 		if not is_instance_valid(b):
 			continue
-
-		var addballz_base_selected: bool = false
-		var p: Node = b.get_parent()
-		while is_instance_valid(p) and p != get_tree().root:
-			if p in selected_balls:
-				addballz_base_selected = true
-				break
-			p = p.get_parent()
-
+		if b.ball_no >= KeyBallsData.max_base_ball_num:
+			continue
+		if _is_ball_locked(b):
+			continue
 		if scale_dist:
-			if not addballz_base_selected:
-				var current_pos: Vector3 = b.global_transform.origin
-				var rel_pos: Vector3 = current_pos - pivot_origin
-				var new_rel_pos: Vector3 = rel_pos * factor
-				var new_pos: Vector3 = pivot_origin + new_rel_pos
-
-				if not pet_node._orig_world_pos.has(b.ball_no):
-					pet_node._orig_world_pos[b.ball_no] = current_pos
-
-				var delta: Vector3 = new_pos - current_pos
-				b.global_transform.origin = new_pos
-
-				_apply_eye_iris_binding(b, delta)
-
+			var current_pos: Vector3 = b.global_transform.origin
+			var rel_pos: Vector3 = current_pos - pivot_origin
+			var new_rel_pos: Vector3 = rel_pos * factor
+			var new_pos: Vector3 = pivot_origin + new_rel_pos
+			if not pet_node._orig_world_pos.has(b.ball_no):
+				pet_node._orig_world_pos[b.ball_no] = current_pos
+			var delta: Vector3 = new_pos - current_pos
+			b.global_transform.origin = new_pos
+			_apply_eye_iris_binding(b, delta)
 		if scale_size:
 			var original_s: float = b.ball_size
-			var target_visual: float = original_s * factor
-			target_visual = clamp(target_visual, 1.0, 500.0)
+			var target_visual: float = clamp(original_s * factor, 1.0, 500.0)
 			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, b.ball_no)
 			var is_ab: bool = sizing_info.is_addball
 			var bhd_s: int = sizing_info.bhd_size
 			var engine_scale: float = pet_node.lnz.scales[1]
 			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
-				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y
+				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
 			)
 			b.set_ball_size(snapped_visual)
 
-			pass
+	_track_pending_move_on_selection()
 
 	for b in selected_balls:
-		if is_instance_valid(b):
-			_track_pending_move(b)
+		if not is_instance_valid(b):
+			continue
+		if b.ball_no < KeyBallsData.max_base_ball_num:
+			continue
+		if _is_ball_locked(b):
+			continue
+		if scale_dist:
+			var current_pos: Vector3 = b.global_transform.origin
+			var rel_pos: Vector3 = current_pos - pivot_origin
+			var new_rel_pos: Vector3 = rel_pos * factor
+			var new_pos: Vector3 = pivot_origin + new_rel_pos
+			if not pet_node._orig_world_pos.has(b.ball_no):
+				pet_node._orig_world_pos[b.ball_no] = current_pos
+			b.global_transform.origin = new_pos
+		if scale_size:
+			var original_s: float = b.ball_size
+			var target_visual: float = clamp(original_s * factor, 1.0, 500.0)
+			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, b.ball_no)
+			var is_ab: bool = sizing_info.is_addball
+			var bhd_s: int = sizing_info.bhd_size
+			var engine_scale: float = pet_node.lnz.scales[1]
+			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
+				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
+			)
+			b.set_ball_size(snapped_visual)
 
-	if move_mode_settings_instance.is_mirror_x_active():
+	_track_pending_move_on_selection()
+
+	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
 		_apply_mirror_scale(selected_balls, factor, scale_dist, scale_size, pivot_origin)
 
 	_record_move_end_state("Scale")
+
+func _track_pending_move_on_selection() -> void:
+	for b in selected_balls:
+		if is_instance_valid(b) and not _is_ball_locked(b):
+			_track_pending_move(b)
 
 func _on_pivot_changed() -> void:
 	var all_balls: Array = _get_all_visual_balls()
@@ -4699,8 +5599,11 @@ func _toggle_lock_ball(ball: Spatial) -> void:
 		locked_balls.erase(ball_no)
 	else:
 		locked_balls.append(ball_no)
+		if ball in selected_balls:
+			selected_balls.erase(ball)
 	_sync_locked_balls_to_visuals()
 	update_locked_ballz_text(locked_balls)
+	_update_selected_ballz_in_settings()
 
 func _unlock_all_balls() -> void:
 	locked_balls.clear()
@@ -4729,15 +5632,95 @@ func _is_ball_locked(ball: Spatial) -> bool:
 		return false
 	return ball.ball_no in locked_balls
 
+func _has_selected_ancestor(ball: Spatial, group: Array = selected_balls) -> bool:
+	var p: Node = ball.get_parent()
+	while is_instance_valid(p) and p != get_tree().root:
+		if p in group:
+			return true
+		p = p.get_parent()
+	return false
+
+func _get_unselected_mirror_partners(balls: Array) -> Array:
+	var mirrored_group: Array = []
+	for b in balls:
+		if not is_instance_valid(b) or not "ball_no" in b:
+			continue
+		var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
+		if partner_id != -1 and partner_id != b.ball_no:
+			var partner_visual: Spatial = find_visual_ball_by_no(partner_id)
+			if (
+				is_instance_valid(partner_visual)
+				and not _is_ball_locked(partner_visual)
+				and not (partner_visual in balls)
+				and not (partner_visual in mirrored_group)
+			):
+				mirrored_group.append(partner_visual)
+	return mirrored_group
+
+func _apply_axis_constraints(delta: Vector3) -> Vector3:
+	var constraints: Dictionary = {}
+	if is_instance_valid(move_mode_settings_instance):
+		constraints = move_mode_settings_instance.get_constraints()
+
+	var final_lock_x: bool = constraints.x
+	var final_lock_y: bool = constraints.y
+	var final_lock_z: bool = constraints.z
+
+	if HotkeyManager:
+		var constrain_x: bool = Input.is_action_pressed("axis_lock_x") if InputMap.has_action("axis_lock_x") else false
+		var constrain_y: bool = Input.is_action_pressed("axis_lock_y") if InputMap.has_action("axis_lock_y") else false
+		var constrain_z: bool = Input.is_action_pressed("axis_lock_z") if InputMap.has_action("axis_lock_z") else false
+		if constrain_x or constrain_y or constrain_z:
+			final_lock_x = not constrain_x
+			final_lock_y = not constrain_y
+			final_lock_z = not constrain_z
+	else:
+		if Input.is_key_pressed(KEY_X):
+			final_lock_x = false
+		if Input.is_key_pressed(KEY_Y):
+			final_lock_y = false
+		if Input.is_key_pressed(KEY_Z):
+			final_lock_z = false
+
+	if final_lock_x:
+		delta.x = 0
+	if final_lock_y:
+		delta.y = 0
+	if final_lock_z:
+		delta.z = 0
+
+	return delta
+
+func _restore_ball_basis_and_mesh_scale(b: Spatial, target_basis: Basis) -> void:
+	b.global_transform.basis = target_basis
+	var scale_sign: float = 1.0
+	if target_basis.determinant() >= 0:
+		scale_sign = 1.0
+	else:
+		scale_sign = -1.0
+
+	var mesh_instance: MeshInstance = b.get_node_or_null("MeshInstance")
+	if mesh_instance and is_instance_valid(mesh_instance):
+		var abs_scale: float = abs(mesh_instance.scale.x)
+		mesh_instance.scale.x = scale_sign * abs_scale
+
+	for child in b.get_children():
+		if child.is_in_group("paintballs"):
+			var pb_mesh: MeshInstance = child.get_node_or_null("MeshInstance")
+			if pb_mesh and is_instance_valid(pb_mesh):
+				var abs_scale: float = abs(pb_mesh.scale.x)
+				pb_mesh.scale.x = scale_sign * abs_scale
+
 func _handle_group_pan_input(event: InputEvent) -> bool:
 	if not move_mode:
 		return false
 
 	# Group pan: SHIFT + left-click drag on any area (background or selected area)
-	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed and Input.is_key_pressed(KEY_SHIFT):
+	# Exclude ALT to let SHIFT+ALT+drag go through to the resize handler
+	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed and Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_ALT):
 		_group_panning = true
 		_group_pan_start_pos = event.position
-		# Capture the current world position of the first selected ball as reference
+		_record_move_start_state()
 		if selected_balls.size() > 0 and is_instance_valid(selected_balls[0]):
 			_group_pan_start_origin = selected_balls[0].global_transform.origin
 		Input.set_custom_mouse_cursor(hand_move, 0, Vector2(30, 31))
@@ -4747,6 +5730,8 @@ func _handle_group_pan_input(event: InputEvent) -> bool:
 	if _group_panning and event is InputEventMouseButton and event.button_index == BUTTON_LEFT and not event.pressed:
 		_group_panning = false
 		Input.set_custom_mouse_cursor(hand_neutral, 0, Vector2(30, 31))
+		_update_unapplied_changes_label()
+		_record_move_end_state("Group Pan")
 		return true
 
 	# Handle group pan drag
@@ -4766,41 +5751,26 @@ func _handle_group_pan_input(event: InputEvent) -> bool:
 
 		if current_intersect and prev_intersect:
 			var delta: Vector3 = current_intersect - prev_intersect
-
-			# Apply axis/plane constraints
-			var constrain_x: bool = Input.is_key_pressed(KEY_X)
-			var constrain_y: bool = Input.is_key_pressed(KEY_Y)
-			var constrain_z: bool = Input.is_key_pressed(KEY_Z)
-
-			if constrain_x or constrain_y or constrain_z:
-				if not constrain_x:
-					delta.x = 0
-				if not constrain_y:
-					delta.y = 0
-				if not constrain_z:
-					delta.z = 0
-
-			for b in selected_balls:
-				if is_instance_valid(b):
-					if _is_ball_locked(b):
-						continue
-					b.global_transform.origin += delta
-					_track_pending_move(b)
-
-			if move_mode_settings_instance.is_mirror_x_active():
-				_apply_mirror_move(selected_balls, delta)
+			delta = _apply_axis_constraints(delta)
+			_apply_translation_to_selection(delta)
 
 		return true
 
 	return false
 
+
 func _on_lock_all() -> void:
+	var to_remove: Array = []
 	for b in selected_balls:
 		if is_instance_valid(b) and "ball_no" in b:
 			if not b.ball_no in locked_balls:
 				locked_balls.append(b.ball_no)
+				to_remove.append(b)
+	for b in to_remove:
+		selected_balls.erase(b)
 	_sync_locked_balls_to_visuals()
 	update_locked_ballz_text(locked_balls)
+	_update_selected_ballz_in_settings()
 
 func _on_unlock_all() -> void:
 	_unlock_all_balls()
@@ -4811,40 +5781,15 @@ func _on_select_locked_balls_by_ids(ids: Array) -> void:
 	else:
 		locked_balls = ids.duplicate()
 	_sync_locked_balls_to_visuals()
-	update_locked_ballz_text(locked_balls)
+	var to_remove: Array = []
+	for b in selected_balls:
+		if is_instance_valid(b) and "ball_no" in b:
+			if b.ball_no in locked_balls:
+				to_remove.append(b)
+	for b in to_remove:
+		selected_balls.erase(b)
+	_update_selected_ballz_in_settings()
 
 func update_locked_ballz_text(ball_ids: Array) -> void:
-	if not is_instance_valid(move_mode_settings_instance):
-		return
-	var locked_node = move_mode_settings_instance.find_node("LockedBallz")
-	if not locked_node:
-		return
-	if ball_ids.empty():
-		locked_node.text = ""
-		return
-	var sorted_ids: Array = ball_ids.duplicate()
-	sorted_ids.sort()
-	var start: int = sorted_ids[0]
-	var prev: int = start
-	var ranges: Array = []
-	for i in range(1, sorted_ids.size()):
-		var curr: int = sorted_ids[i]
-		if curr == prev + 1:
-			prev = curr
-		else:
-			if start == prev:
-				ranges.append(str(start))
-			else:
-				ranges.append(str(start) + "-" + str(prev))
-			start = curr
-			prev = curr
-	if start == prev:
-		ranges.append(str(start))
-	else:
-		ranges.append(str(start) + "-" + str(prev))
-	var s: String = ""
-	for i in range(ranges.size()):
-		if i > 0:
-			s += ","
-		s += str(ranges[i])
-	locked_node.text = s
+	if is_instance_valid(move_mode_settings_instance):
+		move_mode_settings_instance.update_locked_balls_text(ball_ids)

@@ -2,20 +2,26 @@ extends Control
 
 signal recolor(recolor_info)
 signal apply_bucket(ball_no, properties)
-signal apply_batch_bucket(changes)
+signal apply_batch_bucket(changes, write_to_overrides)
 signal apply_eye_colors(eye_colors_info)
 
-onready var swap_scroll = $VBoxContainer/ScrollContainer/VBoxContainer/SwapContainer/ScrollContainer
-onready var swap_lines_container = $VBoxContainer/ScrollContainer/VBoxContainer/SwapContainer/ScrollContainer/RecolorLines
+onready var swap_scroll = find_node("SwapScrollContainer")
+onready var swap_lines_container = find_node("RecolorLines")
 onready var bucket_container = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer
+onready var bucket_palette_grid: GridContainer = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/PaletteScroll/PaletteGrid
 
-onready var color_swap_check_container = $VBoxContainer/ScrollContainer/VBoxContainer/SwapContainer/CheckContainer
+onready var color_swap_check_container = find_node("CheckContainer")
 
 onready var bucket_color_edit = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/ColorEdit
 onready var bucket_outline_edit = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/OutlineEdit
 onready var bucket_type_edit = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/TypeEdit
 onready var bucket_fuzz_edit = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/FuzzEdit
 onready var bucket_texture_edit = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/TextureEdit
+onready var bucket_group_edit = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/GroupEdit
+onready var bucket_no_texture_rotate_check: CheckBox = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/NoTextureRotateCheck
+onready var bucket_apply_button = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/ApplyButton
+onready var bucket_clear_button = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/ClearButton
+onready var bucket_write_overrides_check: CheckBox = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/WriteToOverridesCheck
 
 onready var bucket_color_icon: TextureRect = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/ColorIcon
 onready var bucket_outline_icon: TextureRect = $VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/GridContainer/OutlineIcon
@@ -39,26 +45,28 @@ onready var firefly_check: CheckBox = $VBoxContainer/ScrollContainer/VBoxContain
 onready var randomize_eye_btn: Button = $VBoxContainer/ScrollContainer/VBoxContainer/EyeColorsContainer/EyeButtonRow2/RandomizeEyeButton
 onready var apply_eye_colors_btn: Button = $VBoxContainer/ScrollContainer/VBoxContainer/EyeColorsContainer/EyeButtonRow2/ApplyEyeColorsButton
 
-onready var header_container = $VBoxContainer/ScrollContainer/VBoxContainer/SwapContainer/Header
+onready var header_container = find_node("Header")
+onready var advanced_toggle: CheckBox = find_node("AdvancedToggle")
+onready var advanced_section: VBoxContainer = find_node("AdvancedSection")
 
-onready var top_row = header_container.get_node("TopRow")
-onready var freq_edit: LineEdit = top_row.get_node_or_null("FreqEdit")
+onready var top_row = find_node("TopRow")
+onready var freq_edit: LineEdit = header_container.get_node("FreqRow").get_node_or_null("FreqEdit")
+onready var after_to_before_btn: Button = find_node("AfterToBeforeButton")
 
-onready var middle_row = header_container.get_node("MiddleRow")
-onready var rand_after_btn: Button = middle_row.get_node_or_null("RandomizeAfterButton")
-onready var color_theory_select: OptionButton = middle_row.get_node_or_null("ColorTheorySelect")
-onready var theory_seed_picker: ColorPickerButton = middle_row.get_node_or_null("TheorySeedColor")
+onready var rand_after_btn: Button = find_node("RandomizeAfterButton")
+onready var color_theory_select: OptionButton = find_node("ColorTheorySelect")
+onready var theory_seed_picker: ColorPickerButton = find_node("TheorySeedColor")
 
-onready var bottom_row = header_container.get_node("BottomRow")
-onready var random_seed_check: CheckBox = bottom_row.get_node_or_null("RandomSeedCheckBox")
+onready var bottom_row = find_node("BottomRow")
 onready var natural_colors_check: CheckBox = bottom_row.get_node_or_null("NaturalColorsOnly")
 onready var texturable_only_check: CheckBox = bottom_row.get_node_or_null("TexturableOnly")
-
-onready var check_container_2 = $VBoxContainer/ScrollContainer/VBoxContainer/SwapContainer/CheckContainer2
-onready var nose_ballz_check: CheckBox = check_container_2.get_node_or_null("NoseBallz")
+onready var tex_list_check: CheckBox = bottom_row.get_node_or_null("TexListCheck")
+onready var nose_ballz_check: CheckBox = bottom_row.get_node_or_null("NoseBallz")
 
 var recolor_line_scene: PackedScene = preload("res://scenes/editor/RecolorLine.tscn")
 var queued_bucket_changes: Dictionary = {} # ball_no -> properties
+var _saved_visual_states: Dictionary = {} # ball_no -> {tile_texture: bool, _no_texture_rotate: bool}
+var _pending_bucket_count: int = 0
 
 var dog_generator: Node = null
 var cached_palette_colors: Array = []
@@ -68,9 +76,7 @@ var _eye_lid: bool = false
 var _eye_odd: bool = false
 var _eye_firefly: bool = false
 
-onready var lnz_text_edit: TextEdit = get_tree().root.get_node(
-	"Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit"
-)
+onready var lnz_text_edit: TextEdit = get_tree().root.get_node_or_null(LnzLiveUtils.PATH_TEXTEDIT)
 
 var is_docked: bool = false
 
@@ -83,25 +89,27 @@ const NATURAL_COLORS: Array = [10, 20, 30, 40, 50, 60, 90, 100, 110, 120]
 const TEXTURABLE_COLORS: Array = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140]
 
 func _ready() -> void:
-	if get_tree().get_root().has_node("Root/PetRoot/Node"):
-		dog_generator = get_tree().get_root().get_node("Root/PetRoot/Node")
-	elif get_tree().get_root().has_node("Root/PetRoot"):
-		dog_generator = get_tree().get_root().get_node("Root/PetRoot")
-		
+	dog_generator = LnzLiveUtils.get_pet_node(get_tree().root)
 	if dog_generator:
 		dog_generator.connect("palette_changed", self, "_on_palette_changed")
-
+	
+	var scene_root: Node = get_tree().root.find_node("SceneRoot", true, false)
+	if is_instance_valid(scene_root) and scene_root.has_signal("global_font_updated"):
+		if not scene_root.is_connected("global_font_updated", self, "_on_global_font_updated"):
+			scene_root.connect("global_font_updated", self, "_on_global_font_updated")
+	
 	_setup_swap_lines()
 
 	_setup_grid_preview(bucket_color_edit, bucket_color_icon, "BucketColor")
 	_setup_grid_preview(bucket_outline_edit, bucket_outline_icon, "BucketOutline")
 
 	bucket_texture_edit.connect("text_changed", self, "_on_bucket_property_changed")
+	bucket_group_edit.connect("text_changed", self, "_on_bucket_property_changed")
 
 	$VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/ApplyButton.connect("pressed", self, "_on_ApplyBucket_pressed")
 	$VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/ClearButton.connect("pressed", self, "_on_ClearBucket_pressed")
 
-	$VBoxContainer/ScrollContainer/VBoxContainer/SwapContainer/RecolorButton.connect("pressed", self, "_on_RecolorButton_pressed")
+	find_node("RecolorButton").connect("pressed", self, "_on_RecolorButton_pressed")
 
 	top_row.get_node("AddButton").connect("pressed", self, "_on_AddSwap_pressed")
 	top_row.get_node("ClearButton").connect("pressed", self, "_on_ClearSwap_pressed")
@@ -111,20 +119,36 @@ func _ready() -> void:
 	find_node("ExportButton").connect("pressed", self, "export_recolor_json")
 	find_node("ImportButton").connect("pressed", self, "_on_ImportPresetButton_pressed")
 
+	if is_instance_valid(advanced_toggle):
+		advanced_toggle.connect("toggled", self, "_on_advanced_toggle_toggled")
+		if is_instance_valid(advanced_section):
+			advanced_section.visible = advanced_toggle.pressed
+
 	if is_instance_valid(rand_after_btn):
 		rand_after_btn.connect("pressed", self, "_on_RandomizeAfter_pressed")
 	
+	if is_instance_valid(after_to_before_btn):
+		after_to_before_btn.connect("pressed", self, "_on_AfterToBefore_pressed")
+	
 	if is_instance_valid(theory_seed_picker):
 		theory_seed_picker.connect("color_changed", self, "_on_theory_seed_changed")
-		
-	if is_instance_valid(random_seed_check):
-		random_seed_check.connect("toggled", self, "_on_random_seed_toggled")
 	
 	if is_instance_valid(nose_ballz_check):
 		nose_ballz_check.connect("toggled", self, "_on_nose_ballz_toggled")
 	
+	if is_instance_valid(tex_list_check):
+		tex_list_check.connect("toggled", self, "_on_tex_list_toggled")
+	
+	for child in color_swap_check_container.get_children():
+		if child is HBoxContainer:
+			for cb in child.get_children():
+				if cb is CheckBox and not cb.is_connected("toggled", self, "_on_recolor_toggle_changed"):
+					cb.connect("toggled", self, "_on_recolor_toggle_changed")
+	
 	_populate_color_theory_options()
 		
+	$VBoxContainer/ScrollContainer/VBoxContainer/BucketContainer/PaletteScroll.connect("resized", self, "_on_bucket_scroll_resized")
+	
 	_on_palette_changed()
 	_setup_eye_colors()
 	load_settings()
@@ -148,10 +172,63 @@ func _populate_color_theory_options() -> void:
 func _on_theory_seed_changed(color: Color) -> void:
 	pass
 
+func _on_global_font_updated() -> void:
+	if is_instance_valid(freq_edit):
+		LnzLiveUtils.setup_relative_width(freq_edit, 3)
+
+	var header_buttons: Array = [
+		top_row.get_node_or_null("AddButton"),
+		top_row.get_node_or_null("ClearButton"),
+		top_row.get_node_or_null("AutofillButton"),
+		theory_seed_picker,
+		color_theory_select,
+		rand_after_btn
+	]
+	for btn in header_buttons:
+		if is_instance_valid(btn):
+			btn.clip_text = false
+
+	if is_instance_valid(theory_seed_picker):
+		theory_seed_picker.rect_min_size.x = 80.0
+
+	var compact_edits: Array = [
+		bucket_color_edit, bucket_outline_edit, bucket_type_edit,
+		bucket_fuzz_edit, bucket_texture_edit,
+		eye_outline_left_edit, eye_outline_right_edit, eyelid_edit,
+		iris_outline_left_edit, iris_outline_right_edit,
+		iris_col_left_edit, iris_col_right_edit,
+		eye_col_left_edit, eye_col_right_edit
+	]
+	for le in compact_edits:
+		if is_instance_valid(le):
+			le.add_constant_override("minimum_spaces", 1)
+			le.rect_min_size.x = 36.0
+	for line in swap_lines_container.get_children():
+		if line.is_queued_for_deletion():
+			continue
+		for field_name in ["BeforeColor", "BeforeTexture", "AfterColor", "AfterTexture"]:
+			var le: Control = line.find_node(field_name, true, false)
+			if is_instance_valid(le):
+				LnzLiveUtils.setup_relative_width(le, 3)
+	_on_bucket_scroll_resized()
+
+func _on_advanced_toggle_toggled(is_on: bool) -> void:
+	if is_instance_valid(advanced_section):
+		advanced_section.visible = is_on
+
+
 func _on_random_seed_toggled(is_on: bool) -> void:
 	pass
 
 func _on_nose_ballz_toggled(is_on: bool) -> void:
+	if _is_loading_settings: return
+	save_settings()
+
+func _on_tex_list_toggled(is_on: bool) -> void:
+	if _is_loading_settings: return
+	save_settings()
+
+func _on_recolor_toggle_changed(is_on: bool) -> void:
 	if _is_loading_settings: return
 	save_settings()
 
@@ -174,6 +251,14 @@ func _add_swap_line() -> Control:
 	LnzLiveUtils.setup_preview_wrapper(self, before_color, "BeforeColor_" + str(id))
 	LnzLiveUtils.setup_preview_wrapper(self, after_color, "AfterColor_" + str(id))
 	
+	LnzLiveUtils.setup_relative_width(before_color, 5)
+	LnzLiveUtils.setup_relative_width(after_color, 5)
+	
+	var before_texture = line.get_node("BeforeTexture")
+	var after_texture = line.get_node("AfterTexture")
+	LnzLiveUtils.setup_relative_width(before_texture, 5)
+	LnzLiveUtils.setup_relative_width(after_texture, 5)
+	
 	var remove_btn: Button = line.get_node_or_null("RemoveButton")
 	if remove_btn:
 		remove_btn.connect("pressed", self, "_on_remove_line_pressed", [line])
@@ -195,11 +280,11 @@ func _on_remove_line_pressed(line: Control) -> void:
 		_refresh_all_previews()
 
 func _on_bucket_property_changed(new_text: String) -> void:
-	var pet_node: Node = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var pet_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
 	if pet_node and bucket_texture_edit.text != "":
 		var tex_idx: int = int(bucket_texture_edit.text)
 		if pet_node.lnz and pet_node.lnz.texture_list:
-			var tex: Texture = pet_node.load_texture_from_list(tex_idx, pet_node.lnz.texture_list)
+			var tex: Texture = pet_node.load_texture_from_list(tex_idx, pet_node.lnz.texture_list, get_tree().root.get_node_or_null("Root/ResourcePreloader"), LnzLiveUtils.get_custom_palette_array(pet_node, pet_node.is_babyz_mode), pet_node.is_babyz_mode)
 			bucket_texture_icon.texture = tex
 	else:
 		bucket_texture_icon.texture = null
@@ -250,6 +335,7 @@ func _refresh_all_previews() -> void:
 		var ac_prev: Node = line.get_node_or_null("AfterColor_" + str(id) + "Wrapper/AfterColor_" + str(id) + "_Preview")
 		if ac and ac_prev: _on_color_list_text_changed(ac.text, ac_prev)
 
+
 func _on_palette_changed(palette_name = "") -> void:
 	if not dog_generator or not dog_generator.current_palette_texture:
 		return
@@ -273,6 +359,7 @@ func _on_palette_changed(palette_name = "") -> void:
 			
 	img.unlock()
 	_refresh_all_previews()
+	populate_bucket_palette()
 
 func queue_bucket_change(ball_node: Node) -> void:
 	if not is_instance_valid(ball_node): return
@@ -289,17 +376,61 @@ func queue_bucket_change(ball_node: Node) -> void:
 	if bucket_fuzz_edit.text != "": props["fuzz"] = int(bucket_fuzz_edit.text)
 	if bucket_texture_edit.text != "": props["texture_id"] = int(bucket_texture_edit.text)
 
+	var pet_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
+	if bucket_group_edit.text != "" and bucket_group_edit.text.is_valid_integer():
+		props["group"] = int(bucket_group_edit.text)
+	else:
+		if pet_node and pet_node.lnz:
+			var lnz_group: int = -1
+			if pet_node.lnz.balls.has(ball_no):
+				lnz_group = pet_node.lnz.balls[ball_no].group
+			elif pet_node.lnz.addballs.has(ball_no):
+				lnz_group = pet_node.lnz.addballs[ball_no].group
+			if lnz_group != -1:
+				props["_lnz_group"] = lnz_group
+
+	var checkbox_on = false
+	if is_instance_valid(bucket_no_texture_rotate_check):
+		checkbox_on = bucket_no_texture_rotate_check.pressed
+	
+	var original_tile_texture = false
+	if pet_node and pet_node.lnz:
+		original_tile_texture = not pet_node.lnz.no_texture_rotate.has(ball_no)
+	
+	if not _saved_visual_states.has(ball_no):
+		_saved_visual_states[ball_no] = {
+			"tile_texture": original_tile_texture,
+			"_no_texture_rotate": checkbox_on
+		}
+	else:
+		_saved_visual_states[ball_no]["_no_texture_rotate"] = checkbox_on
+	
+	var final_tile_texture = not checkbox_on
+	if ball_node.has_method("set_tile_texture"):
+		ball_node.tile_texture = final_tile_texture
+	
 	queued_bucket_changes[ball_no] = props
+
+	_pending_bucket_count = queued_bucket_changes.size()
+	_update_bucket_buttons()
 
 	if props.has("color_index"): ball_node.color_index = props.color_index
 	if props.has("outline_color_index"): ball_node.outline_color_index = props.outline_color_index
 	if props.has("outline"): ball_node.outline = props.outline
 	if props.has("fuzz"): ball_node.fuzz_amount = props.fuzz
 	if props.has("texture_id"):
-		var pet_node: Node = get_tree().root.get_node_or_null("Root/PetRoot/Node")
 		if pet_node and pet_node.lnz and pet_node.lnz.texture_list:
-			var tex: Texture = pet_node.load_texture_from_list(props.texture_id, pet_node.lnz.texture_list)
-			if tex: ball_node.texture = tex
+			var tex_id = props.texture_id
+			if tex_id >= 0 and tex_id < pet_node.lnz.texture_list.size():
+				var tex: Texture = pet_node.load_texture_from_list(tex_id, pet_node.lnz.texture_list, get_tree().root.get_node_or_null("Root/ResourcePreloader"), LnzLiveUtils.get_custom_palette_array(pet_node, pet_node.is_babyz_mode), pet_node.is_babyz_mode)
+				if tex: 
+					ball_node.texture = tex
+					var tex_info = pet_node.lnz.texture_list[tex_id]
+					ball_node.transparent_color = tex_info.transparent_color
+					if tex_info.has("texture_size") and tex_info.texture_size != null:
+						ball_node.texture_size = tex_info.texture_size
+			else:
+				ball_node.texture = null
 
 	if ball_node.has_method("update_ball"):
 		ball_node.update_ball()
@@ -308,16 +439,65 @@ func _on_ClearBucket_pressed() -> void:
 	clear_buckets()
 
 func clear_buckets() -> void:
-	var pet_node: Node = get_tree().root.get_node_or_null("Root/PetRoot/Node")
+	var pet_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
 	if pet_node and pet_node.has_method("restore_ball_visual_states"):
 		pet_node.restore_ball_visual_states(queued_bucket_changes.keys())
 	
+	for ball_no in _saved_visual_states:
+		if pet_node and pet_node.has_method("find_visual_ball_by_no"):
+			var ball = pet_node.find_visual_ball_by_no(ball_no)
+			if ball and is_instance_valid(ball) and ball.has_method("set_tile_texture"):
+				ball.tile_texture = _saved_visual_states[ball_no].get("tile_texture", ball.tile_texture)
+	
 	queued_bucket_changes.clear()
+	_saved_visual_states.clear()
+	_pending_bucket_count = 0
+	_update_bucket_buttons()
+	var pet_view = LnzLiveUtils.get_pet_view_container(get_tree().root)
+	if is_instance_valid(pet_view) and pet_view.has_method("_update_unapplied_changes_label"):
+		pet_view._update_unapplied_changes_label()
+
+func _update_bucket_buttons() -> void:
+	if _pending_bucket_count > 0:
+		bucket_apply_button.text = "Apply Bucket (%d)" % _pending_bucket_count
+	else:
+		bucket_apply_button.text = "Apply Bucket"
+	
+	if bucket_clear_button:
+		bucket_clear_button.disabled = _pending_bucket_count == 0
 
 func _on_ApplyBucket_pressed() -> void:
 	if not queued_bucket_changes.empty():
-		emit_signal("apply_batch_bucket", queued_bucket_changes.duplicate())
+		var to_add: Array = []
+		var to_remove: Array = []
+		for ball_no in queued_bucket_changes:
+			if _saved_visual_states.has(ball_no):
+				var no_texture_rotate = _saved_visual_states[ball_no].get("_no_texture_rotate", false)
+				if no_texture_rotate:
+					to_add.append(ball_no)
+				else:
+					to_remove.append(ball_no)
+		
+		if not to_add.empty() or not to_remove.empty():
+			if is_instance_valid(lnz_text_edit):
+				lnz_text_edit.save_backup()
+				if not to_add.empty():
+					lnz_text_edit.write_no_texture_rotate_batch(to_add)
+				if not to_remove.empty():
+					lnz_text_edit.remove_no_texture_rotate_batch(to_remove)
+				lnz_text_edit.save_file(true)
+				lnz_text_edit.commit_full_snapshot("Updated No Texture Rotate entries")
+		
+		var changes = queued_bucket_changes.duplicate()
 		queued_bucket_changes.clear()
+		_saved_visual_states.clear()
+		var write_to_overrides = false
+		if is_instance_valid(bucket_write_overrides_check):
+			write_to_overrides = bucket_write_overrides_check.pressed
+		emit_signal("apply_batch_bucket", changes, write_to_overrides)
+	
+	_pending_bucket_count = 0
+	_update_bucket_buttons()
 
 func _on_RecolorButton_pressed() -> void:
 	if not queued_bucket_changes.empty():
@@ -346,22 +526,25 @@ func _on_RecolorButton_pressed() -> void:
 			"is_ramp": is_ramp
 		})
 
-	var balls_on: bool = color_swap_check_container.get_node("Balls").pressed
-	var ball_outlines_on: bool = color_swap_check_container.get_node("Ball outlines").pressed
-	var paintballs_on: bool = color_swap_check_container.get_node("Paintballs").pressed
-	var lines_on: bool = color_swap_check_container.get_node("Lines").pressed
-
-	var polygons_on: bool = color_swap_check_container.get_parent().get_node("CheckContainer2/Polygons").pressed
-	var nose_ballz_on: bool = is_instance_valid(nose_ballz_check) and nose_ballz_check.pressed
-
-	recolor_info.balls_on = balls_on
-	recolor_info.ball_outlines_on = ball_outlines_on
-	recolor_info.paintballs_on = paintballs_on
-	recolor_info.lines_on = lines_on
-	recolor_info.polygons_on = polygons_on
-	recolor_info.nose_ballz_on = nose_ballz_on
+	recolor_info.balls_fill = _get_checkbox_pressed("BallzFill")
+	recolor_info.balls_outline = _get_checkbox_pressed("BallzOutline")
+	recolor_info.paintballs_fill = _get_checkbox_pressed("PaintballzFill")
+	recolor_info.paintballs_outline = _get_checkbox_pressed("PaintballzOutline")
+	recolor_info.lines_fill = _get_checkbox_pressed("LinezFill")
+	recolor_info.lines_outline = _get_checkbox_pressed("LinezOutline")
+	recolor_info.polygons_fill = _get_checkbox_pressed("PolygonsFill")
+	recolor_info.polygons_outline = _get_checkbox_pressed("PolygonsOutline")
+	recolor_info.nose_ballz_on = is_instance_valid(nose_ballz_check) and nose_ballz_check.pressed
 
 	emit_signal("recolor", recolor_info)
+
+func _get_checkbox_pressed(name: String) -> bool:
+	for child in color_swap_check_container.get_children():
+		if child is HBoxContainer:
+			var cb = child.get_node_or_null(name)
+			if is_instance_valid(cb) and cb is CheckBox:
+				return cb.pressed
+	return false
 
 func _on_ClearSwap_pressed() -> void:
 	var lines: Array = swap_lines_container.get_children()
@@ -373,17 +556,89 @@ func _on_ClearSwap_pressed() -> void:
 		l.find_node("AfterTexture", true, false).text = ""
 		l.find_node("ColorRampCheck", true, false).pressed = false
 
-	for cb in color_swap_check_container.get_children():
-		if cb is CheckBox or cb is Button:
-			if cb.has_method("set_pressed"):
-				cb.pressed = true
+	# Reset all fill toggles to on, outline toggles to off
+	var fill_names = ["BallzFill", "PaintballzFill", "LinezFill", "PolygonsFill"]
+	var outline_names = ["BallzOutline", "PaintballzOutline", "LinezOutline", "PolygonsOutline"]
+	for name in fill_names:
+		var cb = color_swap_check_container.get_node_or_null(name)
+		if is_instance_valid(cb):
+			cb.pressed = true
+	for name in outline_names:
+		var cb = color_swap_check_container.get_node_or_null(name)
+		if is_instance_valid(cb):
+			cb.pressed = false
 
-	var check_container_2 = color_swap_check_container.get_parent().get_node("CheckContainer2")
-	if check_container_2:
-		for cb in check_container_2.get_children():
-			if cb is CheckBox:
-				cb.pressed = true
-				
+	_refresh_all_previews()
+	populate_bucket_palette()
+
+
+func _on_AfterToBefore_pressed() -> void:
+	var lines: Array = swap_lines_container.get_children()
+	for l in lines:
+		if l.is_queued_for_deletion():
+			continue
+		var before_color: LineEdit = l.find_node("BeforeColor", true, false)
+		var before_texture: LineEdit = l.find_node("BeforeTexture", true, false)
+		var after_color: LineEdit = l.find_node("AfterColor", true, false)
+		var after_texture: LineEdit = l.find_node("AfterTexture", true, false)
+
+		if is_instance_valid(after_color) and is_instance_valid(before_color):
+			var after_col_text: String = after_color.text.strip_edges()
+			var before_col_text: String = before_color.text.strip_edges()
+			if not after_col_text.empty():
+				var temp: String = before_col_text
+				before_color.text = after_col_text
+				after_color.text = temp
+			elif not before_col_text.empty():
+				after_color.text = before_col_text
+				before_color.text = ""
+
+		if is_instance_valid(after_texture) and is_instance_valid(before_texture):
+			var after_tex_text: String = after_texture.text.strip_edges()
+			var before_tex_text: String = before_texture.text.strip_edges()
+			if not after_tex_text.empty():
+				var temp: String = before_tex_text
+				before_texture.text = after_tex_text
+				after_texture.text = temp
+			elif not before_tex_text.empty():
+				after_texture.text = before_tex_text
+				before_texture.text = ""
+
+	_refresh_all_previews()
+	save_settings()
+
+
+func populate_bucket_palette() -> void:
+	if not is_instance_valid(bucket_palette_grid):
+		return
+
+	PaletteGrid.populate_grid(
+		bucket_palette_grid,
+		cached_palette_colors,
+		PaletteGrid.CellType.BUTTON,
+		24.0,
+		0,
+		0,
+		"_on_bucket_palette_color_selected",
+		"",
+		self
+	)
+ 
+	_on_bucket_scroll_resized()
+
+
+func _on_bucket_scroll_resized() -> void:
+	if is_instance_valid(bucket_container) and is_instance_valid(bucket_palette_grid):
+		var avail_w: float = bucket_container.rect_size.x
+		if avail_w <= 0.0:
+			var scroll: Control = bucket_palette_grid.get_parent()
+			if is_instance_valid(scroll):
+				avail_w = scroll.rect_size.x
+		PaletteGrid.recalculate_columns(bucket_palette_grid, avail_w, 24.0, 0, 16)
+
+func _on_bucket_palette_color_selected(index: int) -> void:
+	if bucket_color_edit:
+		bucket_color_edit.text = str(index)
 	_refresh_all_previews()
 
 func _gather_swap_data() -> Array:
@@ -411,14 +666,11 @@ func _gather_swap_data() -> Array:
 
 func _get_check_states() -> Dictionary:
 	var states: Dictionary = {}
-	for cb in color_swap_check_container.get_children():
-		if cb is CheckBox:
-			states[cb.name] = cb.pressed
-	var check_container_2 = color_swap_check_container.get_parent().get_node("CheckContainer2")
-	if check_container_2:
-		for cb in check_container_2.get_children():
-			if cb is CheckBox:
-				states[cb.name] = cb.pressed
+	for child in color_swap_check_container.get_children():
+		if child is HBoxContainer:
+			for cb in child.get_children():
+				if cb is CheckBox:
+					states[cb.name] = cb.pressed
 	return states
 
 func _apply_swap_data(data: Dictionary) -> void:
@@ -452,20 +704,12 @@ func _apply_swap_data(data: Dictionary) -> void:
 
 	var checks = data.get("checks", {})
 	for key in checks:
-		var found = false
-		for cb in color_swap_check_container.get_children():
-			if cb is CheckBox and cb.name == key:
-				cb.pressed = checks[key]
-				found = true
-				break
-		if not found:
-			var check_container_2 = color_swap_check_container.get_parent().get_node("CheckContainer2")
-			if check_container_2:
-				for cb in check_container_2.get_children():
-					if cb is CheckBox and cb.name == key:
-						cb.pressed = checks[key]
-						found = true
-						break
+		for child in color_swap_check_container.get_children():
+			if child is HBoxContainer:
+				var cb = child.get_node_or_null(key)
+				if is_instance_valid(cb) and cb is CheckBox:
+					cb.pressed = checks[key]
+					break
 
 	_refresh_all_previews()
 
@@ -473,37 +717,10 @@ func export_recolor_json() -> void:
 	var swaps = _gather_swap_data()
 	var checks = _get_check_states()
 	var settings_dict: Dictionary = {
-		"exporter": "LnzLive",
 		"swaps": swaps,
 		"checks": checks
 	}
-	var json_string: String = JSON.print(settings_dict, "  ")
-	var filename: String = str("LnzLive_recolor_preset_", OS.get_unix_time(), ".json")
-	
-	if OS.has_feature("HTML5"):
-		var base64_content: String = Marshalls.raw_to_base64(json_string.to_utf8())
-		var js_code: String = """
-		var element = document.createElement('a');
-		element.setAttribute('href', 'data:application/json;base64,' + '""" + base64_content + """');
-		element.setAttribute('download', '""" + filename + """');
-		element.style.display = 'none';
-		document.body.appendChild(element);
-		element.click();
-		document.body.removeChild(element);
-		"""
-		JavaScript.eval(js_code)
-	else:
-		var file_dialog: FileDialog = FileDialog.new()
-		file_dialog.window_title = "Export Recolor Preset"
-		file_dialog.mode = FileDialog.MODE_SAVE_FILE
-		file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-		file_dialog.filters = ["*.json ; JSON Preset"]
-		file_dialog.rect_min_size = Vector2(400, 400)
-		file_dialog.current_file = filename
-		file_dialog.connect("file_selected", self, "_save_recolor_file")
-		file_dialog.connect("popup_hide", self, "_on_file_dialog_closed", [file_dialog])
-		get_tree().root.add_child(file_dialog)
-		file_dialog.popup_centered_ratio(0.6)
+	LnzLiveUtils.export_json_preset(settings_dict, "LnzLive_recolor_preset", self, "_save_recolor_file")
 
 func _on_ImportPresetButton_pressed() -> void:
 	if OS.has_feature("HTML5"):
@@ -547,8 +764,7 @@ func _on_web_import_completed(args: Array) -> void:
 		print("[ERROR] RecolorSettings: web import failed to parse JSON (Error code: %d)" % json_res.error)
 
 func _on_file_dialog_closed(dialog: FileDialog) -> void:
-	if is_instance_valid(dialog):
-		dialog.queue_free()
+	LnzLiveUtils.queue_free_safe(dialog)
 
 func _save_recolor_file(path: String) -> void:
 	var swaps = _gather_swap_data()
@@ -567,17 +783,12 @@ func _save_recolor_file(path: String) -> void:
 		print("[STATUS] RecolorSettings: exported to ", path)
 
 func _load_recolor_file(path: String) -> void:
-	var file: File = File.new()
-	var err = file.open(path, File.READ)
-	if err == OK:
-		var text: String = file.get_as_text()
-		file.close()
-		var json_res = JSON.parse(text)
-		if json_res.error == OK and typeof(json_res.result) == TYPE_DICTIONARY:
-			print("[STATUS] RecolorSettings: loaded from ", path)
-			_apply_swap_data(json_res.result)
-		else:
-			print("[ERROR] RecolorSettings: failed to parse JSON from %s (Error code: %d)" % [path, json_res.error])
+	var json_res = LnzLiveUtils.load_json_preset(path)
+	if typeof(json_res) == TYPE_DICTIONARY and not json_res.empty():
+		print("[STATUS] RecolorSettings: loaded from ", path)
+		_apply_swap_data(json_res)
+	else:
+		print("[ERROR] RecolorSettings: failed to parse JSON from %s" % path)
 
 func _on_AutofillSwap_pressed() -> void:
 	if not is_instance_valid(lnz_text_edit): return
@@ -700,9 +911,14 @@ func _on_RandomizeAfter_pressed() -> void:
 	if not is_instance_valid(lnz_text_edit): return
 
 	var max_texture_id: int = -1
-	max_texture_id = _find_max_texture_for_randomize(lnz_text_edit, "[Ballz Info]", 7, max_texture_id)
-	max_texture_id = _find_max_texture_for_randomize(lnz_text_edit, "[Add Ball]", 13, max_texture_id)
-	max_texture_id = _find_max_texture_for_randomize(lnz_text_edit, "[Paint Ballz]", 10, max_texture_id)
+	if is_instance_valid(tex_list_check) and tex_list_check.pressed:
+		var pet_node = LnzLiveUtils.get_pet_node(get_tree().root)
+		if pet_node and pet_node.lnz and pet_node.lnz.texture_list and not pet_node.lnz.texture_list.empty():
+			max_texture_id = pet_node.lnz.texture_list.size() - 1
+	else:
+		max_texture_id = _find_max_texture_for_randomize(lnz_text_edit, "[Ballz Info]", 7, max_texture_id)
+		max_texture_id = _find_max_texture_for_randomize(lnz_text_edit, "[Add Ball]", 13, max_texture_id)
+		max_texture_id = _find_max_texture_for_randomize(lnz_text_edit, "[Paint Ballz]", 10, max_texture_id)
 
 	if max_texture_id == -1: max_texture_id = 0
 
@@ -714,9 +930,6 @@ func _on_RandomizeAfter_pressed() -> void:
 		
 	var seed_color: Color = Color.white # Default to White
 	var use_random_seed: bool = false
-	
-	if is_instance_valid(random_seed_check):
-		use_random_seed = random_seed_check.pressed
 		
 	if is_instance_valid(theory_seed_picker):
 		# If using random seed, we ignore the picker
@@ -724,7 +937,7 @@ func _on_RandomizeAfter_pressed() -> void:
 			seed_color = theory_seed_picker.color
 		else:
 			var rand_idx: int = randi() % 255 + 1
-			seed_color = get_color_from_index(rand_idx)
+			seed_color = LnzLiveUtils.color_from_index(rand_idx, cached_palette_colors)
 		
 	var use_natural: bool = false
 	if is_instance_valid(natural_colors_check):
@@ -785,26 +998,7 @@ func _on_RandomizeAfter_pressed() -> void:
 	_refresh_all_previews()
 
 func get_closest_palette_index(target_color: Color) -> int:
-	if cached_palette_colors.empty():
-		return 1
-	var best_index: int = -1
-	var min_dist: float = INF
-	for i in range(cached_palette_colors.size()):
-		if i == 0:
-			continue
-		var c: Color = cached_palette_colors[i]
-		var dist: float = pow(c.r - target_color.r, 2) + pow(c.g - target_color.g, 2) + pow(c.b - target_color.b, 2)
-		if dist < min_dist:
-			min_dist = dist
-			best_index = i
-	if best_index == -1:
-		return 1
-	return best_index
-
-func get_color_from_index(index: int) -> Color:
-	if index >= 0 and index < cached_palette_colors.size():
-		return cached_palette_colors[index]
-	return Color.white
+	return PaletteCache.get_palette_index_fast(cached_palette_colors, target_color)
 
 func _find_max_texture_for_randomize(lnz_text_edit: TextEdit, section_name: String, texture_idx: int, current_max: int) -> int:
 	var bounds: Dictionary = lnz_text_edit.get_section_bounds(section_name)
@@ -825,69 +1019,42 @@ func _find_max_texture_for_randomize(lnz_text_edit: TextEdit, section_name: Stri
 	return new_max
 
 func save_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK and err != ERR_FILE_NOT_FOUND:
-		print("[WARNING] RecolorSettings: error loading existing settings config for save: ", err)
-		return
-
+	var values: Dictionary = {}
 	if is_instance_valid(nose_ballz_check):
-		config.set_value(RECOLOR_SECTION, "nose_ballz", nose_ballz_check.pressed)
-
-	var check_container = color_swap_check_container
+		values["nose_ballz"] = nose_ballz_check.pressed
+	if is_instance_valid(tex_list_check):
+		values["tex_list"] = tex_list_check.pressed
 	var checks: Dictionary = {}
-	for cb in check_container.get_children():
-		if cb is CheckBox:
-			checks[cb.name] = cb.pressed
-	var check_container_2 = check_container.get_parent().get_node("CheckContainer2")
-	if check_container_2:
-		for cb in check_container_2.get_children():
-			if cb is CheckBox:
-				checks[cb.name] = cb.pressed
-	config.set_value(RECOLOR_SECTION, "checks", checks)
-
-	var swaps = _gather_swap_data()
-	config.set_value(RECOLOR_SECTION, "swaps", swaps)
-
-	save_eye_colors_settings(config)
-
-	var save_err: int = config.save(SETTINGS_PATH)
-	if save_err != OK:
-		print("[ERROR] RecolorSettings: failed to save config to %s (Error: %s)" % [SETTINGS_PATH, save_err])
+	for child in color_swap_check_container.get_children():
+		if child is HBoxContainer:
+			for cb in child.get_children():
+				if cb is CheckBox:
+					checks[cb.name] = cb.pressed
+	values["checks"] = checks
+	values["swaps"] = _gather_swap_data()
+	save_eye_colors_settings(values)
+	LnzLiveUtils.save_config(RECOLOR_SECTION, values, SETTINGS_PATH)
 
 func load_settings() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
-	if err != OK:
-		print("[WARNING] RecolorSettings: could not load config from %s, using defaults (Error: %d)" % [SETTINGS_PATH, err])
+	var data: Dictionary = LnzLiveUtils.load_config(RECOLOR_SECTION, SETTINGS_PATH)
+	if data.empty():
 		return
-
 	print("[STATUS] RecolorSettings: loading settings configuration")
 	_is_loading_settings = true
-
-	load_eye_colors_settings(config)
-
+	load_eye_colors_settings(data)
 	if is_instance_valid(nose_ballz_check):
-		nose_ballz_check.pressed = config.get_value(RECOLOR_SECTION, "nose_ballz", true)
-
-	var checks = config.get_value(RECOLOR_SECTION, "checks", {})
+		nose_ballz_check.pressed = data.get("nose_ballz", true)
+	if is_instance_valid(tex_list_check):
+		tex_list_check.pressed = data.get("tex_list", false)
+	var checks = data.get("checks", {})
 	for key in checks:
-		var found = false
-		for cb in color_swap_check_container.get_children():
-			if cb is CheckBox and cb.name == key:
-				cb.pressed = checks[key]
-				found = true
-				break
-		if not found:
-			var check_container_2 = color_swap_check_container.get_parent().get_node("CheckContainer2")
-			if check_container_2:
-				for cb in check_container_2.get_children():
-					if cb is CheckBox and cb.name == key:
-						cb.pressed = checks[key]
-						found = true
-						break
-
-	var swaps = config.get_value(RECOLOR_SECTION, "swaps", [])
+		for child in color_swap_check_container.get_children():
+			if child is HBoxContainer:
+				var cb = child.get_node_or_null(key)
+				if is_instance_valid(cb) and cb is CheckBox:
+					cb.pressed = checks[key]
+					break
+	var swaps = data.get("swaps", [])
 	for i in range(swaps.size()):
 		var swap = swaps[i]
 		if i < swap_lines_container.get_child_count():
@@ -904,7 +1071,6 @@ func load_settings() -> void:
 			new_line.find_node("AfterColor", true, false).text = swap.get("after_color", "")
 			new_line.find_node("AfterTexture", true, false).text = swap.get("after_texture", "")
 			new_line.find_node("ColorRampCheck", true, false).pressed = swap.get("is_ramp", false)
-
 	_is_loading_settings = false
 	_refresh_all_previews()
 
@@ -1208,35 +1374,34 @@ func _write_eye_colors_to_lnz(info: Dictionary) -> void:
 	lnz_text_edit.save_file(true)
 	lnz_text_edit.commit_full_snapshot("Eye Colors Apply")
 
-func save_eye_colors_settings(config: ConfigFile) -> void:
-	config.set_value(RECOLOR_SECTION, "eye_outline_left", int(eye_outline_left_edit.text) if eye_outline_left_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "eye_outline_right", int(eye_outline_right_edit.text) if eye_outline_right_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "eyelid_color_index", int(eyelid_edit.text) if eyelid_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "iris_outline_left", int(iris_outline_left_edit.text) if iris_outline_left_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "iris_outline_right", int(iris_outline_right_edit.text) if iris_outline_right_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "iris_color_left", int(iris_col_left_edit.text) if iris_col_left_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "iris_color_right", int(iris_col_right_edit.text) if iris_col_right_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "eye_color_left", int(eye_col_left_edit.text) if eye_col_left_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "eye_color_right", int(eye_col_right_edit.text) if eye_col_right_edit.text.is_valid_integer() else -1)
-	config.set_value(RECOLOR_SECTION, "eye_all", _eye_all)
-	config.set_value(RECOLOR_SECTION, "eye_lid", _eye_lid)
-	config.set_value(RECOLOR_SECTION, "eye_odd", _eye_odd)
-	config.set_value(RECOLOR_SECTION, "eye_firefly", _eye_firefly)
+func save_eye_colors_settings(values: Dictionary) -> void:
+	values["eye_outline_left"] = int(eye_outline_left_edit.text) if eye_outline_left_edit.text.is_valid_integer() else -1
+	values["eye_outline_right"] = int(eye_outline_right_edit.text) if eye_outline_right_edit.text.is_valid_integer() else -1
+	values["eyelid_color_index"] = int(eyelid_edit.text) if eyelid_edit.text.is_valid_integer() else -1
+	values["iris_outline_left"] = int(iris_outline_left_edit.text) if iris_outline_left_edit.text.is_valid_integer() else -1
+	values["iris_outline_right"] = int(iris_outline_right_edit.text) if iris_outline_right_edit.text.is_valid_integer() else -1
+	values["iris_color_left"] = int(iris_col_left_edit.text) if iris_col_left_edit.text.is_valid_integer() else -1
+	values["iris_color_right"] = int(iris_col_right_edit.text) if iris_col_right_edit.text.is_valid_integer() else -1
+	values["eye_color_left"] = int(eye_col_left_edit.text) if eye_col_left_edit.text.is_valid_integer() else -1
+	values["eye_color_right"] = int(eye_col_right_edit.text) if eye_col_right_edit.text.is_valid_integer() else -1
+	values["eye_all"] = _eye_all
+	values["eye_lid"] = _eye_lid
+	values["eye_odd"] = _eye_odd
+	values["eye_firefly"] = _eye_firefly
 
 
-func load_eye_colors_settings(config: ConfigFile) -> void:
+func load_eye_colors_settings(data: Dictionary) -> void:
 	if _is_loading_settings:
 		return
-	
-	var eye_outline_left = config.get_value(RECOLOR_SECTION, "eye_outline_left", -1)
-	var eye_outline_right = config.get_value(RECOLOR_SECTION, "eye_outline_right", -1)
-	var eyelid_idx = config.get_value(RECOLOR_SECTION, "eyelid_color_index", -1)
-	var iris_outline_left = config.get_value(RECOLOR_SECTION, "iris_outline_left", -1)
-	var iris_outline_right = config.get_value(RECOLOR_SECTION, "iris_outline_right", -1)
-	var iris_left_idx = config.get_value(RECOLOR_SECTION, "iris_color_left", -1)
-	var iris_right_idx = config.get_value(RECOLOR_SECTION, "iris_color_right", -1)
-	var eye_left_idx = config.get_value(RECOLOR_SECTION, "eye_color_left", -1)
-	var eye_right_idx = config.get_value(RECOLOR_SECTION, "eye_color_right", -1)
+	var eye_outline_left = data.get("eye_outline_left", -1)
+	var eye_outline_right = data.get("eye_outline_right", -1)
+	var eyelid_idx = data.get("eyelid_color_index", -1)
+	var iris_outline_left = data.get("iris_outline_left", -1)
+	var iris_outline_right = data.get("iris_outline_right", -1)
+	var iris_left_idx = data.get("iris_color_left", -1)
+	var iris_right_idx = data.get("iris_color_right", -1)
+	var eye_left_idx = data.get("eye_color_left", -1)
+	var eye_right_idx = data.get("eye_color_right", -1)
 	
 	if eye_outline_left >= 0:
 		eye_outline_left_edit.text = str(eye_outline_left)
@@ -1257,10 +1422,10 @@ func load_eye_colors_settings(config: ConfigFile) -> void:
 	if eye_right_idx >= 0:
 		eye_col_right_edit.text = str(eye_right_idx)
 	
-	_eye_all = config.get_value(RECOLOR_SECTION, "eye_all", false)
-	_eye_lid = config.get_value(RECOLOR_SECTION, "eye_lid", false)
-	_eye_odd = config.get_value(RECOLOR_SECTION, "eye_odd", false)
-	_eye_firefly = config.get_value(RECOLOR_SECTION, "eye_firefly", false)
+	_eye_all = data.get("eye_all", false)
+	_eye_lid = data.get("eye_lid", false)
+	_eye_odd = data.get("eye_odd", false)
+	_eye_firefly = data.get("eye_firefly", false)
 	
 	if is_instance_valid(all_check):
 		all_check.pressed = _eye_all

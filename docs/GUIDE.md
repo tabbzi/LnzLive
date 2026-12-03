@@ -8,6 +8,10 @@ LnzLive is an interactive editor for P.F. Magic LNZ data. This guide will walk y
 
 Keep up-to-date on new beta versions of LnzLive by downloading the [**LnzLive Launcher**](https://github.com/tabbzi/LnzLive/releases/tag/launcher-v1.0) which automatically checks for new releases and allows you to change your installed version of LnzLive to any release or preview version. 
 
+### Web Version
+
+The web version of LnzLive Petz & Babyz beta can be accessed at [tabbzi.itch.io/lnzlive](https://tabbzi.itch.io/lnzlive). Note that there may be limitations on clipboard access and file I/O compared to desktop version. 
+
 ### Loading LNZ into the Text Editor
 
 > Note: Use `File > Import Adopted File` for `.pet` and `.baby` files or `File > Import Breed File` for `.dog` and `.cat` files, including in the browser. Choose which LNZ to import when prompted (adult, juvenile, or both). The extracted text opens as a new `.lnz` file in Local Storage; existing files receive a numeric suffix. Source game files are unchanged. Export the edited LNZ and use a resource editor such as [LNZ Pro](https://www.sherlocksoftware.org/page.php?id=14) to put it back into the game file. Pets without cached LNZ and older unsupported formats cannot be imported.
@@ -18,7 +22,7 @@ You can load LNZ data in several ways:
 *   **Copy-and-Paste:** Paste LNZ data copied from a pet file (`.pet`, `.baby`) or breed file (`.dog`, `.cat`) directly into the text editor (right-hand panel).
 *   **Import from File:** Click `File > Import LNZ` to load a `.lnz` or `.txt` text file from your computer.
 
-To see your changes, click `Apply Changes` or save with `CTRL` + `S`. Your imported files will appear under `Local Storage` in the file tree, where you can right-click to rename, create backups, or export as a `.lnz` text file.
+To see your changes, click `Apply Changes` or save with `CTRL` + `S`. Your imported files will appear under `User LNZ` in the file tree, where you can right-click to rename, create backups, or export as a `.lnz` text file.
 
 ### Help! It crashes when I do X!
 
@@ -34,9 +38,10 @@ On macOS, Command can replace Ctrl for shortcuts and tool modifiers. Use Cmd+Z t
 
 | Context | Input / Hotkey | Action |
 | :--- | :--- | :--- |
-| **Viewport** | `wheel up` / `wheel down` | Zoom View In / Out |
-| **Viewport** | `SPACE` + `left-click drag` or `middle/wheel drag` | Pan Camera View |
-| **Viewport** | `left-click drag` | Rotate Camera View |
+| **Viewport** | `wheel up` / `wheel down` | **Zoom In / Out** (continuous) |
+| **Viewport** | `SHIFT` + `+` / `-` | **Zoom In / Out** (incremental) |
+| **Viewport** | `SPACE` + `left-click drag` or `middle mouse drag` | **Pan Camera View** |
+| **Viewport** | `left-click drag` | **Rotate Camera View** |
 | **Viewport** | `1` through `6` | Set Orthogonal Views (Front, Bottom, Top, Right, Left, Back) |
 | **Viewport** | `7` through `0` | Set Isometric Views (Right-Bottom, Right-Top, Left-Bottom, Left-Top) |
 | **Viewport** | `CTRL` + `Z` | Undo last committed action |
@@ -44,6 +49,7 @@ On macOS, Command can replace Ctrl for shortcuts and tool modifiers. Use Cmd+Z t
 | **Viewport** | `ESCAPE` | Exit Current Mode |
 | **Viewport** | `CTRL` + `left-click`| Add or remove ballz in group selection |
 | **Viewport** | `CTRL` + `left-click drag`| Box selection of ballz |
+| **Viewport** | `F1` | Toggle Hotkey Overlay |
 | **Tools** | `A` | Open/Close Auto Paintballer |
 | **Tools** | `T` | Open/Close Palette Viewer |
 | **Tools** | `V` | Open/Close Variation Viewer |
@@ -61,7 +67,8 @@ On macOS, Command can replace Ctrl for shortcuts and tool modifiers. Use Cmd+Z t
 | **Select Mode** | `X` or `M` | Jumps to the `[Move]` entries involving hovered ball |
 | **Select Mode** | `C` or `P` | Jumps to the `[Project Ball]` entries involving hovered ball |
 | **Select Mode** | `V` or `L` | Jumps to the `[Linez]` entries involving hovered ball |
-| **Select Mode** | `N` | Cycle through nearby balls (when overlapping or hard to select) |
+| **Select Mode** | `J` | Cycles through `[Paint Ballz]` entries for hovered ball |
+| **Select Mode** | `N` or `TAB` | Cycle through nearby balls (when overlapping or hard to select) |
 | **Select Mode** | `H` | Hide hovered ball (visually, no LNZ changes) |
 | **Select Mode** | `DELETE` | Omit (if base ballz) or delete (if add ballz) hovered ball |
 | **Select Mode** | `right-click` | Open Tools Menu for hovered ball |
@@ -74,7 +81,15 @@ On macOS, Command can replace Ctrl for shortcuts and tool modifiers. Use Cmd+Z t
 | **Paintball Mode** | `SHIFT` + `left-click drag` | **Freeline**: Draw paintballz continuously by click-and-drag |
 | **Paintball Mode** | `L` or `ALT` (hold while freeline active) | **Straight Line**: Constrain freeline to a straight line. Hold `X` or `Y` to lock axis |
 | **Paintball Mode** | `SHIFT` + `wheel up` / `wheel down` | **Scale/Resize**: Resize diameter of paintballz |
+| **Paintball Mode** | `SHIFT` + `arrow up` / `arrow down` | **Scale/Resize**: Resize diameter of paintballz |
+| **Paintball Mode** | `CTRL` + `wheel up` / `wheel down` | **Scale Stamp**: Increase/decrease stamp size (min and max together) |
+| **Paintball Mode** | `ALT` + `wheel up` / `wheel down` | **Rotate Stamp**: Increase/decrease fixed rotation angle (degrees) |
+| **Paintball Mode** | `CTRL` + `B` | **Design - Brush**: Activate brush tool in Design canvas |
+| **Paintball Mode** | `CTRL` + `L` | **Design - Line**: Activate line tool in Design canvas |
+| **Paintball Mode** | `CTRL` + `H` | **Design - Horizontal**: Activate H-line tool in Design canvas |
+| **Paintball Mode** | `CTRL` + `V` | **Design - Vertical**: Activate V-line tool in Design canvas |
 | **Paintball Mode** | `CTRL` + `SHIFT` + `Z` / `X` | **Mini-History**: Undo/Redo last queued paintball action |
+| **Paintball Mode** | `SHIFT` + left-click (on palette) | **Multi-Pick Color**: Append clicked palette color to comma-separated Color list |
 | **Recolor Mode** | `G` or `ALT` + `F` | **Open/Close Recolor Mode** |
 | **Recolor Mode** | `left-click` | **Apply Paint Bucket**: Queue current Paint Bucket settings to ball |
 | **Preset Mode** | `R` or `ALT` + `G` | **Open/Close Preset Mode** |
@@ -85,13 +100,29 @@ On macOS, Command can replace Ctrl for shortcuts and tool modifiers. Use Cmd+Z t
 | **Move Mode** | `U` or `ALT` + `M` | **Open/Close Move Mode** |
 | **Move Mode** | `Q` | **Lock/Unlock** hovered ball (yellow outline) |
 | **Move Mode** | `CTRL` + `Q` | **Unlock All** locked ballz |
+| **Move Mode** | `CTRL` + `D` | **Duplicate** selected addballz + linez |
 | **Move Mode** | `ALT` + `left-click`| Select pivot ball |
 | **Move Mode** | `ALT` + `SHIFT` + `left-click drag`| Scale/Resize selected group of ballz |
 | **Move Mode** | `left-click drag`| Move target ball or selected group of ballz |
 | **Move Mode** | `X`, `Y`, and/or `Z` (hold during drag) | Lock movement to specific axis or plane |
 | **Move Mode** | `X`, `Y`, and/or `Z` + `wheel up` / `wheel down` | Change nudge amount for specific axis |
+| **Move Mode** | `X`, `Y`, and/or `Z` + `arrow up` / `arrow down` | Change nudge amount for specific axis |
 | **Move Mode** | `X`, `Y`, and/or `Z` + `+` / `-` | Nudge specific axis by nudge amount |
 | **Move Mode** | `CTRL` + `SHIFT` + `Z` / `X` | **Mini-History**: Undo/Redo last queued move/scale action |
+
+### Remapping Hotkeys
+
+The Hotkey Settings dialog can be used to customize most default key bindings.
+
+**Opening the dialog:** Go to `File > Hotkey Settings` and navigate to the Hotkey Settings tab.
+
+**Remapping a key:**
+
+1. Find the action you want to change in the list (grouped by context).
+2. Click **Remap** next to the action.
+3. Press the new key combination (e.g., `comma`, `T`, `CTRL+T`).
+
+Hotkeys are applied immediately upon pressing the new key. The "Apply" button writes the changes to your settings config.
 
 ### History System
 
@@ -105,13 +136,26 @@ LnzLive saves most settings made by the user into a config file `settings.cfg` t
 
 The file tree organizes your LNZ files, textures, and palettes.
 
-*   **Examples:** Contains preset LNZ files for you to explore and learn from.
-*   **Local Storage:** Stores LNZ files you have saved from the editor.
-*   **Local Textures:** Shows imported BMP texture files with a thumbnail preview and dimensions. This allows you to quickly see which textures you have available.
-*   **Base Textures:** Shows game textures built into LnzLive.
-*   **Local Palettes:** Shows imported palettes with a thumbnail preview. Double-click to apply a palette to the current model.
+*   **Example LNZ:** Contains preset LNZ files for you to explore and learn from.
+*   **User LNZ:** Stores LNZ files you have saved from the editor.
+*   **User Textures:** Shows imported BMP texture files with a thumbnail preview and dimensions. This allows you to quickly see which textures you have available.
+*   **Base LNZ:** Template LNZ files that you can load and edit. When you save changes, a new copy is created, keeping the original base file untouched so it can be used as a starting point for new hexes.
+*   **Game Textures:** Shows game textures built into LnzLive.
+*   **User Palettes:** Shows imported palettes with a thumbnail preview. Double-click to apply a palette to the current model.
 
-Right-click on a file in `Local Storage` for more options:
+#### Folders
+
+You can create folders within `User LNZ` and `User Textures` to organize your files. Right-click on any folder node (or the root of `User LNZ` / `User Textures`) and select **New Folder** to create a subfolder. Use the **Move To...** context menu option to move files between folders.
+
+#### Moving Files
+
+To move a file within the file tree, right-click the file and select **Move To...** to choose a destination folder.
+
+#### Scanning for New Files
+
+After adding files directly to your user folder via the file system (e.g., by placing files in `%APPDATA%/Godot/app_userdata/LnzLive/resources/textures`), click the **Rescan** button (refresh icon) in the file tree toolbar to detect and load the new files. This updates the tree without needing to restart LnzLive.
+
+Right-click on a file in `User LNZ` for more options:
 
 *   **Delete:** Permanently removes the file.
 *   **Rename:** Changes the name of the file.
@@ -148,7 +192,7 @@ The 3D viewport displays the LNZ model.
 
 *   **Rotate:** Click and hold the left mouse button to rotate the model.
 *   **Zoom:** Use the mouse wheel to zoom in and out.
-*   **Pan:** Press the middle mouse button or hold `Space` and drag to move the model.
+*   **Pan:** Press the middle mouse button or hold the pan key (default `SPACE`) and drag to move the model. Remap the pan key in Hotkey Settings.
 *   **Quick Views:** Use the number keys `1-0` to jump to different camera angles (front, top, isometric, etc.).
 
 #### Features
@@ -294,6 +338,15 @@ Pops open a numbered preview of the paletted color index matching whichever game
 
 Toggle and view variations across LNZ sections, if present.
 
+LnzLive supports LNZ variation blocks (`#1`, `#2.A`, etc). The Variation Viewer displays a tree of all variation blocks found in the loaded LNZ. You can toggle individual variations on or off, and toggle "Global" variants that apply across all configurations. When a variation is toggled, the 3D model updates to reflect the combined active variations.
+
+To work with variations:
+
+1. Load an LNZ file that contains variation blocks (`#N` to next `#N` or closed with `##`).
+2. Open the Variation Viewer from the left sidebar.
+3. Toggle checkboxes to enable/disable specific variations.
+4. The model will update automatically as you toggle variations.
+
 #### Color Swap
 
 The "Color Swap" option opens the Recolor Mode where you can find Color Swap, functions that can be used to quickly recolor and retexture ballz, paintballz, and linez. Enter the color and texture mappings you want to apply (e.g., 35 -> 15). Use the checkboxes to select to which LNZ elements to apply the swap. If you select "Ramp", then all corresponding color members of a given ramp (even non-texturable ramps like 150s) will be converted. The "Autofill" button will populate the most frequent color and texture pairs present across `[Ballz Info]`, `[Add Ball]`, and `[Paintball]` sections. The "Randomize" button will populate swap colors and textures randomly, and, if "Ramp" is checked, then will restrict to texturable ramps (10s, 20s, ..., 140s).
@@ -312,6 +365,7 @@ In `Select Mode`, hovering over ballz will report their index # and double click
 - **X** or **M**: cycle through `[Move]` lines that affect this ball. If none are found, goes to the `[Move]` header.
 - **C** or **P**: cycle through `[Project Ball]` lines that affect this ball. If none are found, goes to the `[Project Ball]` header.
 - **V** or **L**: cycle through `[Linez]` that include this ball. If none are found, goes to the `[Linez]` header.
+- **J**: cycle through `[Paint Ballz]` entries for this ball in the text editor.
 
 #### Recolor Mode
 
@@ -377,7 +431,7 @@ In the Standard tab, you control the properties of individual paintballs as they
 
 **Diameter:** Set a minimum and maximum range of diameter for random sizing or tapering freelines. Toggle `Pixel Size` checkbox to compute diameter of paintballz on ballz needed to achieve visual pixel diameter.
 
-**Sampled LNZ Properties:** Use comma-separated lists or ranges (e.g., `1,2,5-10`) to cycle through or randomize colors and textures.
+**Sampled LNZ Properties:** Use comma-separated lists or ranges (e.g., `1,2,5-10`) to cycle through or randomize colors and textures. Click a swatch in the palette picker to set the Color field, or hold `SHIFT` while clicking swatches to append multiple colors to the comma-separated list.
 
 **Placement Modes:**
 
@@ -401,9 +455,11 @@ The Design tab introduces a "stamp" system. Instead of placing single balls, you
 
 **Stamping Controls:**
 
-*Scale (`CTRL` + `wheel up` / `wheel down`):* Change the overall footprint size of the stamp using the `Diameter` setting shared with Standard mode.
+*Scale (`CTRL` + `wheel up` / `wheel down`):* Change the overall footprint size of the stamp. Adjusts both min and max diameter equally, preserving the size range.
 
-*Design Jitter:* Adds randomness to the paintballz positions (`Jitter`), design rotation (`Rotation`), and placement spread (`Spread`).
+*Rotation (`ALT` + `wheel up` / `wheel down`):* Adjust the fixed/starting rotation angle of the stamp in degrees.
+
+*Design Jitter:* Adds randomness to the paintballz positions (`Jitter`), design rotation jitter (`Rotation`), and placement spread (`Spread`).
 
 *Import/Export:* You can save your custom designs as `.json` files to share with others or reuse them across different projects.
 
@@ -453,7 +509,7 @@ Coming soon!
 
 ![Texture Editor icon](../resources/icons/ico_tab_texture_2x.png)
 
-TBD
+The Texture Editor allows you to edit texture files (.bmp) loaded in User Textures. It provides a pixel canvas. This is useful for creating custom textures or modifying existing ones.
 
 ##### Tutorial: Texture Editor
 
@@ -477,6 +533,15 @@ Special ballz refers to transient ballz like tears in Babyz that do not usually 
 - **Hide Ballz:** Right-click a ball and select "Hide Ballz" from the Tools Menu to visually remove it from the viewport with no LNZ changes (not omission, not deletion, this is temporary!). Hidden balls can be restored from the Render menu.
 
 - **Unhide Ballz:** Open the Render menu and click "Unhide Ballz" to restore all hidden balls at once.
+
+### Export
+
+- **Export OBJ 3D Model:** Experimental feature to export a 3D model of the loaded LNZ and animation frame! Your mileage may vary.
+- **Export to Clothes CLZ:** Prepare clothes LNZ from all addballz and linez attached to a ball that can be copied to a `.clo` game file.
+
+### Shader Settings
+
+The Shader Settings dialog (accessible via `File > Shader Settings`) allows you to adjust rendering parameters that affect how ballz, linez, and paintballz are rendered in the viewport. Changes to shader settings are applied in real-time and persist across sessions via the user settings config file.
 
 ### Export
 
@@ -515,6 +580,18 @@ Use these controls to preview and navigate animations:
 
 Forces the model into a symmetric T-pose using animation frame 0, ignoring the current animation. Useful for symmetric editing.
 
+### Export OBJ 3D Model
+
+The Export OBJ 3D Model feature generates a Wavefront `.obj` mesh file from the current 3D viewport state.
+
+**How it works:**
+
+1. Load an LNZ file and navigate to the desired animation frame.
+2. Go to `Export > Export OBJ 3D Model`.
+3. Choose a save location for the `.obj` file.
+
+> **Note:** This is an experimental feature. The exported mesh may not perfectly match in-game rendering due to differences in billboard rendering, shader effects, and texture mapping. The export captures the current visual state of the model including all active variations and animation frames.
+
 ## Visual editing
 
 Ballz can be moved and resized directly in the pet view.
@@ -531,7 +608,7 @@ SHIFT + ALT + left-click and drag to resize a ball interactively, which will sho
 
 ## Tools menu
 
-Press CTRL + SPACE in the pet view to open the tools menu, or right-click on a ball in the pet view.
+Press `CTRL` + `SPACE` in the pet view to open the tools menu, or right-click on a ball in the pet view.
 
 ### Color...
 
@@ -564,6 +641,13 @@ The Copy-Mirror tool can be used to mirror changes over the X axis. When selecte
 
 The Export to Clothes CLZ tool will prepare clothes LNZ from all addballz and linez attached to the target ball that can be copied to a `.clo` game file.
 
+**How it works:**
+
+1. Hover or select the root base ball that clothing addballz are attached to.
+2. Right-click to open the Tools Menu and select "Export to Clothes CLZ".
+3. The tool collects all addballz and linez parented to the target ball.
+4. The prepared CLZ-formatted LNZ is written to the clipboard, ready to be pasted into a `.clo` file.
+
 ### Hide Ballz
 
 Right-click a ball and select Hide Ballz to visually remove it from the viewport with no LNZ changes (not omission, not deletion, this is temporary!).
@@ -588,9 +672,23 @@ Right-click a ball to jump directly to its LNZ entry by ball number.
 
 Destructive tools like `Color Swap` and `Copy-Mirror` will trigger an automatic backup. The visual editing tools like move and scale ballz are especially hard to reverse without backups, as these take effect immediately. LnzLive creates a rolling backup rotation of the 3 most recent backups (`{filename}_backup_1.lnz`, `{filename}_backup_2.lnz`, `{filename}_backup_3.lnz`).
 
+## Important Notes
+
+### Color Index 0 Warning
+
+In P.F. Magic games, color index 0 renders as black in most contexts but white in others. LnzLive's randomization functions exclude color index 0 by default.
+
+### LNZ Delimiters
+
+LNZ files may use different delimiters (comma-space `, `, comma `,`, tab `\t`, or space ` `). LnzLive auto-detects the delimiter style when parsing and preserves it when writing.
+
+### Valid LNZ
+
+P.F. Magic games are flexible with what constitutes valid LNZ. There is no canonical order or organization enforced by the games. LnzLive parses whatever valid LNZ it can find, but the order of entries (especially `[Project Ball]` entries) matters for how ballz get placed and influence each other.
+
 ## Textures and Palettes
 
-Custom BMP files can be loaded from local storage by clicking "Import Texture" button. These should now appear under `Local Textures` in the file tree. You can now apply textures as normal in the LNZ data. LnzLive doesn't care about the full filepath, only the filename.
+Custom BMP files can be loaded from local storage by clicking "Import Texture" button. These should now appear under `User Textures` in the file tree. You can now apply textures as normal in the LNZ data. LnzLive doesn't care about the full filepath, only the filename.
 
 Similar to textures, custom palettes can be loaded from local storage, but need to be in a color ramp PNG format. You can convert your BMP palette image to a PNG in the format that LnzLive expects ahead of time using either of these web tools:
 
@@ -605,4 +703,4 @@ You can also add files directly for LnzLive to access from your file system:
 
 Click the "Open User Folder" button below the file tree or go to `%APPDATA%/Godot/app_userdata/LnzLive/resources/textures` (you may have to create this folder).
 
-After adding your files directly to this folder, relaunch LnzLive to load it. If your files have been loaded correctly, you will see them if you expand the `Local Textures` or `Local Palettes` part of the file tree. These will include a thumbnail preview! Custom textures will also report their dimensions in the File Tree.
+After adding your files directly to this folder, relaunch LnzLive to load it. If your files have been loaded correctly, you will see them if you expand the `User Textures` or `User Palettes` part of the file tree. These will include a thumbnail preview! Custom textures will also report their dimensions in the File Tree.

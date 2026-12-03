@@ -46,7 +46,8 @@ enum ToolsAction {
 	APPLY_FUZZ = 12,
 	COPY_COLORS = 13,
 	BALL_INFO = 14,
-	CLEAR_PAINTBALLZ = 15
+	CLEAR_PAINTBALLZ = 15,
+	JUMP_PAINTBALL = 16
 }
 
 var dog_generator: Node = null
@@ -73,6 +74,7 @@ func _ready() -> void:
 	add_item("Apply Global Fuzz", ToolsAction.APPLY_FUZZ)
 	add_item("Copy Ballz Colors to Clipboard", ToolsAction.COPY_COLORS)
 	add_item("Ball Info", ToolsAction.BALL_INFO)
+	add_item("Jump to Paintball", ToolsAction.JUMP_PAINTBALL)
 
 	option_recolor_menu_button.connect("pressed", self, "_on_RecolorMenuButton_pressed")
 	
@@ -87,10 +89,7 @@ func _ready() -> void:
 	if recolor_menu:
 		recolor_menu.add_stylebox_override("panel", panel_style)
 	
-	if get_tree().get_root().has_node("Root/PetRoot/Node"):
-		dog_generator = get_tree().get_root().get_node("Root/PetRoot/Node")
-	elif get_tree().get_root().has_node("Root/PetRoot"):
-		dog_generator = get_tree().get_root().get_node("Root/PetRoot")
+	dog_generator = LnzLiveUtils.get_pet_node(get_tree().root)
 		
 	if dog_generator:
 		dog_generator.connect("palette_changed", self, "_on_palette_changed")
@@ -220,7 +219,7 @@ func _on_LineEdit_gui_input(event: InputEvent) -> void:
 func _on_RecolorMenu_id_pressed(id: int) -> void:
 	current_action = id
 	if id == 9: # color swap
-		var pet_view: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
+		var pet_view: Node = LnzLiveUtils.get_pet_view_container(get_tree().root)
 		if pet_view:
 			pet_view.recolor_mode_check_box.pressed = true
 	else:
@@ -228,7 +227,7 @@ func _on_RecolorMenu_id_pressed(id: int) -> void:
 		get_parent().get_node("ColorPopup").popup()
 
 func _on_RecolorMenuButton_pressed() -> void:
-	var pet_view: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
+	var pet_view: Node = LnzLiveUtils.get_pet_view_container(get_tree().root)
 	if pet_view:
 		pet_view.recolor_mode_check_box.pressed = true
 
@@ -236,7 +235,7 @@ func _on_ToolsMenu_index_pressed(index: int) -> void:
 	if index >= get_item_count(): return
 
 	if get_item_text(index).begins_with("Exit "):
-		var pet_view: Node = get_tree().root.get_node_or_null("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
+		var pet_view: Node = LnzLiveUtils.get_pet_view_container(get_tree().root)
 		if is_instance_valid(pet_view):
 			pet_view.paintball_check_box.pressed = false
 			pet_view.line_mode_check_box.pressed = false
@@ -287,7 +286,7 @@ func _on_ToolsMenu_index_pressed(index: int) -> void:
 
 		ToolsAction.CONNECT_LINEZ: # Connect by Linez
 			if is_instance_valid(selected_visual_ball):
-				var pet_view: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
+				var pet_view: Node = LnzLiveUtils.get_pet_view_container(get_tree().root)
 				pet_view.line_mode_close = true
 				pet_view.line_mode_check_box.pressed = true
 				pet_view.polygon_mode = false
@@ -325,9 +324,16 @@ func _on_ToolsMenu_index_pressed(index: int) -> void:
 
 		ToolsAction.BALL_INFO: # Jump to ball
 			if is_ball_selected:
-				var lnz_text_edit: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+				var lnz_text_edit: Node = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
 				if is_instance_valid(lnz_text_edit):
 					lnz_text_edit.select_ball(0, ball_no, is_addball, -1)
+			return
+
+		ToolsAction.JUMP_PAINTBALL: # Jump to paintball
+			if is_ball_selected:
+				var lnz_text_edit: Node = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
+				if is_instance_valid(lnz_text_edit):
+					lnz_text_edit.select_paintball(ball_no)
 			return
 
 		ToolsAction.CLEAR_PAINTBALLZ: # Clear Paintballz
@@ -336,10 +342,10 @@ func _on_ToolsMenu_index_pressed(index: int) -> void:
 
 
 func _on_ToolsMenu_about_to_show() -> void:
-	while get_item_count() > 15:
+	while get_item_count() > 16:
 		remove_item(get_item_count() - 1)
 
-	for i in range(14):
+	for i in range(15):
 		set_item_disabled(i, false)
 
 	var ball_no: int = -1
@@ -348,7 +354,7 @@ func _on_ToolsMenu_about_to_show() -> void:
 	var is_ball_selected: bool = false
 	var b_name: String = "Unknown Ball"
 	
-	var pet_view: Node = get_tree().root.get_node_or_null("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
+	var pet_view: Node = LnzLiveUtils.get_pet_view_container(get_tree().root)
 	var active_mode: String = ""
 	if is_instance_valid(pet_view):
 		if pet_view.move_mode: active_mode = "Move Mode"
@@ -365,7 +371,7 @@ func _on_ToolsMenu_about_to_show() -> void:
 		ball_no = selected_visual_ball.ball_no
 		is_ball_selected = is_instance_valid(selected_visual_ball)
 
-		var lnz_text_edit: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+		var lnz_text_edit: Node = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
 		if is_instance_valid(lnz_text_edit):
 			b_name = lnz_text_edit.get_ball_name(ball_no)
 
@@ -374,8 +380,16 @@ func _on_ToolsMenu_about_to_show() -> void:
 
 	if is_ball_selected:
 		set_item_text(get_item_index(ToolsAction.BALL_INFO), "Jump to #%d (%s)" % [ball_no, b_name])
+		var pb_count = 0
+		if is_instance_valid(dog_generator) and dog_generator.paintball_map.has(ball_no):
+			pb_count = dog_generator.paintball_map[ball_no].size()
+		if pb_count > 0:
+			set_item_text(get_item_index(ToolsAction.JUMP_PAINTBALL), "Jump to Paintball (#%d: %d)" % [ball_no, pb_count])
+		else:
+			set_item_text(get_item_index(ToolsAction.JUMP_PAINTBALL), "No Paintballz on #%d" % ball_no)
 	else:
 		set_item_text(get_item_index(ToolsAction.BALL_INFO), "No Ballz Selected")
+		set_item_text(get_item_index(ToolsAction.JUMP_PAINTBALL), "No Paintballz Selected")
 
 	var option_text: String = ""
 
@@ -474,6 +488,18 @@ func _on_ToolsMenu_about_to_show() -> void:
 	idx = get_item_index(ToolsAction.COPY_COLORS)
 	set_item_text(idx, "Copy Ballz Colors to Clipboard")
 
+	idx = get_item_index(ToolsAction.JUMP_PAINTBALL)
+	if is_ball_selected:
+		var pb_count = 0
+		if is_instance_valid(dog_generator) and dog_generator.paintball_map.has(ball_no):
+			pb_count = dog_generator.paintball_map[ball_no].size()
+		if pb_count > 0:
+			set_item_disabled(idx, false)
+		else:
+			set_item_disabled(idx, true)
+	else:
+		set_item_disabled(idx, true)
+
 	# Clear Paintballz
 	idx = get_item_index(ToolsAction.CLEAR_PAINTBALLZ)
 	set_item_disabled(idx, !is_ball_selected)
@@ -490,10 +516,11 @@ func _on_ToolsMenu_about_to_show() -> void:
 			ToolsAction.HIDE_BALLZ,
 			ToolsAction.COPY_COLORS,
 			ToolsAction.BALL_INFO,
-			ToolsAction.CLEAR_PAINTBALLZ
+			ToolsAction.CLEAR_PAINTBALLZ,
+			ToolsAction.JUMP_PAINTBALL
 		]
 		
-		for i in range(15):
+		for i in range(16):
 			var item_id: int = get_item_id(i)
 			if not item_id in allowed_ids:
 				set_item_disabled(i, true)
@@ -525,16 +552,23 @@ func _on_RecolorPopup_confirmed() -> void:
 			"is_ramp": is_ramp
 		})
 
-	var balls_on: bool = popup.get_node("CheckContainer/Balls").pressed
-	var ball_outlines_on: bool = popup.get_node("CheckContainer/Ball outlines").pressed
-	var paintballs_on: bool = popup.get_node("CheckContainer/Paintballs").pressed
-	var lines_on: bool = popup.get_node("CheckContainer/Lines").pressed
-	var polygons_on: bool = popup.get_node("CheckContainer/Polygons").pressed
-	recolor_info.balls_on = balls_on
-	recolor_info.ball_outlines_on = ball_outlines_on
-	recolor_info.paintballs_on = paintballs_on
-	recolor_info.lines_on = lines_on
-	recolor_info.polygons_on = polygons_on
+	var check_container = popup.get_node("CheckContainer")
+	var balls_fill = check_container.get_node_or_null("BallzFill")
+	var balls_outline = check_container.get_node_or_null("BallzOutline")
+	var paintballs_fill = check_container.get_node_or_null("PaintballsFill")
+	var paintballs_outline = check_container.get_node_or_null("PaintballsOutline")
+	var lines_fill = check_container.get_node_or_null("LinesFill")
+	var lines_outline = check_container.get_node_or_null("LinesOutline")
+	var polygons_fill = check_container.get_node_or_null("PolygonsFill")
+	var polygons_outline = check_container.get_node_or_null("PolygonsOutline")
+	recolor_info.balls_fill = is_instance_valid(balls_fill) and balls_fill.pressed
+	recolor_info.balls_outline = is_instance_valid(balls_outline) and balls_outline.pressed
+	recolor_info.paintballs_fill = is_instance_valid(paintballs_fill) and paintballs_fill.pressed
+	recolor_info.paintballs_outline = is_instance_valid(paintballs_outline) and paintballs_outline.pressed
+	recolor_info.lines_fill = is_instance_valid(lines_fill) and lines_fill.pressed
+	recolor_info.lines_outline = is_instance_valid(lines_outline) and lines_outline.pressed
+	recolor_info.polygons_fill = is_instance_valid(polygons_fill) and polygons_fill.pressed
+	recolor_info.polygons_outline = is_instance_valid(polygons_outline) and polygons_outline.pressed
 	emit_signal("recolor", recolor_info)
 
 func _on_ClearButton_pressed() -> void:
@@ -545,17 +579,25 @@ func _on_ClearButton_pressed() -> void:
 		l.get_node("BeforeTexture").text = ""
 		l.get_node("AfterColor").text = ""
 		l.get_node("AfterTexture").text = ""
-	for cb in popup.get_node("CheckContainer").get_children():
-		if cb.has_method("set_pressed"):
+	var check_container = popup.get_node("CheckContainer")
+	var fill_names = ["BallzFill", "PaintballsFill", "LinesFill", "PolygonsFill"]
+	var outline_names = ["BallzOutline", "PaintballsOutline", "LinesOutline", "PolygonsOutline"]
+	for name in fill_names:
+		var cb = check_container.get_node_or_null(name)
+		if is_instance_valid(cb):
 			cb.pressed = true
+	for name in outline_names:
+		var cb = check_container.get_node_or_null(name)
+		if is_instance_valid(cb):
+			cb.pressed = false
 
 func _sort_by_count(a: Dictionary, b: Dictionary) -> bool:
 	return a.count > b.count
 
 func _on_AutofillButton_pressed() -> void:
-	var lnz_text_edit: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+	var lnz_text_edit: Node = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
 	if not is_instance_valid(lnz_text_edit):
-		print("LnzTextEdit not found")
+		printerr("[ERROR] ToolsMenu: LnzTextEdit not found")
 		return
 
 	var pair_counts: Dictionary = {}
@@ -608,9 +650,9 @@ func _process_section_for_autofill(lnz_text_edit: Node, section_name: String, co
 func _on_RandomizeButton_pressed() -> void:
 	randomize()
 
-	var lnz_text_edit: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+	var lnz_text_edit: Node = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
 	if not is_instance_valid(lnz_text_edit):
-		print("LnzTextEdit not found")
+		printerr("[ERROR] ToolsMenu: LnzTextEdit not found")
 		return
 
 	var max_texture_id: int = -1

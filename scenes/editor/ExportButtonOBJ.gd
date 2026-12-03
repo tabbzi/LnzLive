@@ -10,10 +10,16 @@ func _ready() -> void:
 	connect("pressed", self, "_on_pressed")
 
 func _on_pressed() -> void:
-	var pet_node: Node = get_tree().root.get_node("Root/PetRoot/Node")
+	var pet_node: Node = LnzLiveUtils.get_pet_node(get_tree().root)
+	if not is_instance_valid(pet_node):
+		print("[ERROR] ExportButtonOBJ: could not find pet node")
+		return
 	var anim_idx: int = pet_node.current_animation
 	var start_idx: int = pet_node.bhd.animation_ranges[anim_idx].actual_start
-	var text_edit: Control = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+	var text_edit: Control = LnzLiveUtils.get_lnz_text_edit(get_tree().root) as Control
+	if not is_instance_valid(text_edit):
+		print("[ERROR] ExportButtonOBJ: could not find text edit")
+		return
 	var filename: String = text_edit.filepath.get_file().get_basename() + "_" + str(anim_idx) + "_" + str(start_idx) + ".obj"
 	var content_bytes: PoolByteArray = _export_current_model()
 
@@ -25,7 +31,7 @@ func _export_current_model() -> PoolByteArray:
 	obj_lines.append("# Exported Petz Model")
 	obj_lines.append("o Petz\n")
 
-	var dog: Node = get_tree().root.get_node("Root/PetRoot/Node")
+	var dog: Node = LnzLiveUtils.get_pet_node(get_tree().root)
 	var pixel_world_size: float = dog.pixel_world_size
 	var lines: Array = dog.lnz.lines
 	var polys: Array = dog.lnz.polygons
@@ -75,7 +81,7 @@ func _export_current_model() -> PoolByteArray:
 	for ld in lines:
 		var b1: Node = by_no.get(ld.start)
 		var b2: Node = by_no.get(ld.end)
-		if b1 == null or b2 == null: continue
+		if not is_instance_valid(b1) or not is_instance_valid(b2): continue
 
 		var p1: Vector3 = b1.global_transform.origin
 		var p2: Vector3 = b2.global_transform.origin
@@ -176,9 +182,9 @@ func _on_SaveDialog_file_selected(path: String, content_bytes: PoolByteArray) ->
 	if file.open(path, File.WRITE) == OK:
 		file.store_buffer(content_bytes)
 		file.close()
-		print("File saved successfully to: " + path)
+		print("[STATUS] ExportButtonOBJ: File saved successfully to: " + path)
 	else:
-		print("Error saving file to: " + path)
+		printerr("[ERROR] ExportButtonOBJ: Error saving file to: " + path)
 		
 	content_bytes.resize(0)
 

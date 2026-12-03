@@ -16,6 +16,9 @@ onready var pet_view_container: Control = get_node("HSplitContainer/HSplitContai
 
 onready var settings_dialog: WindowDialog = get_node("UserSettingsDialog")
 onready var user_settings_btn: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/FileOptionButton/PopupPanel/FileOptionContainer/UserSettingsButton")
+onready var hotkey_settings_btn: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/FileOptionButton/PopupPanel/FileOptionContainer/HotkeySettingsButton")
+
+var _hotkey_dialog: WindowDialog
 onready var lnz_text_edit: Control = get_node("HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
 
 var _cached_window_size: Vector2 = Vector2(1024, 600)
@@ -41,8 +44,14 @@ var file_tree_expanded_sections: Dictionary = {
 }
 
 var max_history_size: int = 25
+var append_dimensions: bool = false
 var stretch_mode: int = SceneTree.STRETCH_MODE_2D
 var stretch_aspect: int = SceneTree.STRETCH_ASPECT_EXPAND
+var default_texture_path: String = "\\resource\\textures\\"
+var default_transparent_color: int = 0
+var ball_picking_mode: int = 1
+var warn_for_linez_limit: bool = true
+var use_linez_defaults_created_addballz: bool = false
 
 func _ready() -> void:
 	var global_theme: Theme = Theme.new()
@@ -50,6 +59,7 @@ func _ready() -> void:
 	default_global_font.font_data = load("res://resources/fonts/PixelCode.ttf")
 	default_global_font.size = 14
 	global_theme.default_font = default_global_font
+	global_theme.set_constant("minimum_spaces", "LineEdit", 1)
 	self.theme = global_theme
 
 	base_fonts[default_global_font.get_instance_id()] = {
@@ -80,6 +90,18 @@ func _ready() -> void:
 		settings_dialog.connect("max_history_changed", self, "_on_max_history_changed")
 		settings_dialog.connect("stretch_mode_changed", self, "_on_stretch_mode_changed")
 		settings_dialog.connect("stretch_aspect_changed", self, "_on_stretch_aspect_changed")
+		settings_dialog.connect("texture_path_changed", self, "_on_texture_path_changed")
+		settings_dialog.connect("append_dimensions_changed", self, "_on_append_dimensions_changed")
+		settings_dialog.connect("transparent_color_changed", self, "_on_transparent_color_changed")
+		settings_dialog.connect("ball_picking_mode_changed", self, "_on_ball_picking_mode_changed")
+		settings_dialog.connect("warn_linez_limit_changed", self, "_on_warn_linez_limit_changed")
+		settings_dialog.connect("use_linez_defaults_changed", self, "_on_use_linez_defaults_changed")
+
+	_hotkey_dialog = get_tree().root.get_node_or_null("SceneRoot/HotkeySettingsDialog")
+	if _hotkey_dialog:
+		_hotkey_dialog.connect("hotkeys_changed", self, "_on_hotkeys_changed")
+	if hotkey_settings_btn:
+		hotkey_settings_btn.connect("pressed", self, "_on_hotkey_settings_pressed")
 
 	get_tree().root.connect("size_changed", self, "_on_window_size_changed")
 
@@ -89,8 +111,15 @@ func _on_toggle_ref_image_btn_pressed() -> void:
 		ref_settings.toggle_reference_image()
 
 func _on_user_settings_pressed() -> void:
-	settings_dialog.init_settings(preferred_delimiter, color_rect.color, shrink_spinner.value, max_history_size, stretch_mode, stretch_aspect)
+	settings_dialog.init_settings(preferred_delimiter, color_rect.color, shrink_spinner.value, max_history_size, stretch_mode, stretch_aspect, append_dimensions, default_texture_path, 		default_transparent_color, ball_picking_mode, warn_for_linez_limit, use_linez_defaults_created_addballz)
 	settings_dialog.popup_centered()
+
+func _on_hotkey_settings_pressed() -> void:
+	if _hotkey_dialog:
+		_hotkey_dialog.show_dialog()
+
+func _on_hotkeys_changed() -> void:
+	save_settings()
 
 func _on_delimiter_changed(new_delim: String) -> void:
 	preferred_delimiter = new_delim
@@ -110,6 +139,32 @@ func _on_stretch_mode_changed(new_mode: int) -> void:
 func _on_stretch_aspect_changed(new_aspect: int) -> void:
 	stretch_aspect = new_aspect
 	_apply_screen_shrink(shrink_spinner.value)
+	save_settings()
+
+func _on_texture_path_changed(new_path: String) -> void:
+	default_texture_path = new_path
+	save_settings()
+
+func _on_append_dimensions_changed(enabled) -> void:
+	append_dimensions = enabled
+	save_settings()
+
+func _on_transparent_color_changed(new_val) -> void:
+	default_transparent_color = int(new_val)
+	save_settings()
+
+func _on_ball_picking_mode_changed(new_mode: int) -> void:
+	ball_picking_mode = new_mode
+	if is_instance_valid(pet_view_container):
+		pet_view_container.ball_picking_mode = ball_picking_mode
+	save_settings()
+
+func _on_warn_linez_limit_changed(new_val: bool) -> void:
+	warn_for_linez_limit = new_val
+	save_settings()
+
+func _on_use_linez_defaults_changed(new_val: bool) -> void:
+	use_linez_defaults_created_addballz = new_val
 	save_settings()
 
 func _on_window_size_changed() -> void:
@@ -140,7 +195,7 @@ func save_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
 	var err: int = config.load(SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
-		print("Error loading settings for save: ", err)
+		printerr("[ERROR] UserSettings: Error loading settings for save: ", err)
 
 	config.set_value("Display", "fullscreen", OS.window_fullscreen)
 	config.set_value("Display", "maximized", OS.window_maximized)
@@ -156,6 +211,13 @@ func save_settings() -> void:
 
 	config.set_value("Display", "using_alt_font", using_alt_font)
 	config.set_value("Display", "font_size_offset", font_size_offset)
+	
+	config.set_value("TexturePaths", "default_texture_path", default_texture_path)
+	config.set_value("LNZOptions", "append_dimensions", append_dimensions)
+	config.set_value("LNZOptions", "default_transparent_color", default_transparent_color)
+	config.set_value("Display", "ball_picking_mode", ball_picking_mode)
+	config.set_value("UserSettings", "warn_for_linez_limit", warn_for_linez_limit)
+	config.set_value("UserSettings", "use_linez_defaults_created_addballz", use_linez_defaults_created_addballz)
 
 	if file_tree and file_tree.has_method("get_expanded_states"):
 		file_tree_expanded_sections = file_tree.get_expanded_states()
@@ -164,7 +226,7 @@ func save_settings() -> void:
 	
 	var save_err: int = config.save(SETTINGS_PATH)
 	if save_err != OK:
-		print("Error saving window settings: ", save_err)
+		printerr("[ERROR] UserSettings: Error saving window settings: ", save_err)
 
 func load_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
@@ -189,16 +251,26 @@ func load_settings() -> void:
 		if file_tree and file_tree.has_method("set_expanded_states"):
 			file_tree.set_expanded_states(file_tree_expanded_sections)
 
-		var saved_size = config.get_value("Display", "window_size", null)
-		var saved_pos = config.get_value("Display", "window_position", null)
-		
-		if saved_size:
+		var saved_size = null
+		if config.has_section_key("Display", "window_size"):
+			saved_size = config.get_value("Display", "window_size")
 			OS.window_size = saved_size
 			_cached_window_size = saved_size
-		
-		if saved_pos:
-			OS.window_position = saved_pos
-			_cached_window_pos = saved_pos
+
+		if config.has_section_key("Display", "window_position") and saved_size:
+			var saved_pos = config.get_value("Display", "window_position")
+			var screen_size = OS.get_screen_size(OS.current_screen)
+			
+			var is_off_screen = saved_pos.x < 0 or saved_pos.y < 0 or \
+								saved_pos.x + saved_size.x > screen_size.x or \
+								saved_pos.y + saved_size.y > screen_size.y
+								
+			if is_off_screen:
+				OS.center_window()
+				_cached_window_pos = OS.window_position
+			else:
+				OS.window_position = saved_pos
+				_cached_window_pos = saved_pos
 		else:
 			OS.center_window()
 
@@ -219,6 +291,19 @@ func load_settings() -> void:
 
 		using_alt_font = config.get_value("Display", "using_alt_font", false)
 		font_size_offset = config.get_value("Display", "font_size_offset", 0)
+
+		default_texture_path = config.get_value("TexturePaths", "default_texture_path", "\\resource\\textures\\")
+
+		append_dimensions = config.get_value("LNZOptions", "append_dimensions", false)
+
+		default_transparent_color = config.get_value("LNZOptions", "default_transparent_color", 0)
+
+		ball_picking_mode = config.get_value("Display", "ball_picking_mode", 1)
+		if is_instance_valid(pet_view_container):
+			pet_view_container.ball_picking_mode = ball_picking_mode
+
+		warn_for_linez_limit = config.get_value("UserSettings", "warn_for_linez_limit", true)
+		use_linez_defaults_created_addballz = config.get_value("UserSettings", "use_linez_defaults_created_addballz", false)
 
 	else:
 		OS.center_window()
@@ -286,7 +371,7 @@ func _apply_global_font_settings() -> void:
 	if using_alt_font:
 		cascadia_data = load("res://resources/fonts/CascadiaCode.ttf")
 		if not cascadia_data:
-			print("WARNING: CascadiaCode.ttf not found at res://resources/fonts/CascadiaCode.ttf")
+			print("[WARNING] UserSettings: CascadiaCode.ttf not found at res://resources/fonts/CascadiaCode.ttf")
 
 	var keys_to_erase: Array = []
 	for id in base_fonts.keys():
@@ -305,9 +390,9 @@ func _apply_global_font_settings() -> void:
 			var path: String = f_info.base_data.font_path
 			
 			if "PixelCode" in path:
-				target_base_size = int(f_info.base_size * 1.0)
+				target_base_size = int(f_info.base_size * 0.9)
 			elif "pixel_maz" in path:
-				target_base_size = int(f_info.base_size * 0.5) 
+				target_base_size = int(f_info.base_size * 0.45) 
 				
 		else:
 			f.font_data = f_info.base_data

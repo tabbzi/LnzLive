@@ -10,6 +10,7 @@ enum FileMenu {
 	IMPORT_PALETTE,
 	OPEN_USER_FOLDER,
 	USER_SETTINGS,
+	HOTKEY_SETTINGS,  # Temporarily hidden from File menu - needs more testing
 	REFERENCE_IMAGE,
 	SHADER_SETTINGS
 }
@@ -19,7 +20,8 @@ enum ToolMenu {
 	VIEW_PALETTE,
 	VIEW_VARIATIONS,
 	COLOR_SWAP,
-	CAPTURE_HEADSHOT
+	CAPTURE_HEADSHOT,
+	REBASE_ADDBALLZ
 }
 
 enum ModeMenu {
@@ -35,6 +37,8 @@ enum ModeMenu {
 
 enum HelpMenu {
 	BASIC_CONTROLS,
+	TOGGLE_HOTKEY_OVERLAY,
+	LNZLIVE_SITE,
 	USER_GUIDE,
 	CAROLYNS_BIBLE,
 	PALETTEIARE
@@ -48,6 +52,7 @@ enum RenderMenu {
 	DRAW_BALLS,
 	SHOW_OMITTED,
 	SHOW_SPECIAL,
+	SHOW_NEGATIVE,
 	TRANSPARENCY,
 	UNHIDE_BALLS
 }
@@ -68,6 +73,64 @@ onready var pet_view_container: Control = get_parent().get_parent()
 onready var scene_root: Node = get_tree().root.get_node("Root/SceneRoot")
 onready var lnz_text_edit: Control = scene_root.get_node("HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
 
+onready var _tool_checkboxes: Array = [
+	$ToolOptionButton/PopupPanel/ToolOptionContainer/AutoPaintballerModeCheckBox,
+	$ToolOptionButton/PopupPanel/ToolOptionContainer/ViewPaletteButton,
+	$ToolOptionButton/PopupPanel/ToolOptionContainer/ViewVariationsCheckBox,
+]
+
+onready var _tool_menu_ids: Array = [
+	ToolMenu.AUTO_PAINTBALLER,
+	ToolMenu.VIEW_PALETTE,
+	ToolMenu.VIEW_VARIATIONS,
+]
+
+onready var _mode_checkboxes: Array = [
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/SelectCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/PaintballModeCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/ProjectModeCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/PresetModeCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/LineModeCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/MoveModeCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/RecolorModeCheckBox,
+	$ModeOptionButton/PopupPanel/ModeOptionContainer/TextureEditorModeCheckBox,
+]
+
+onready var _mode_menu_ids: Array = [
+	ModeMenu.SELECT,
+	ModeMenu.PAINTBALL,
+	ModeMenu.SHAPE,
+	ModeMenu.PRESET,
+	ModeMenu.LINE,
+	ModeMenu.MOVE,
+	ModeMenu.RECOLOR,
+	ModeMenu.TEXTURE_EDITOR,
+]
+
+onready var _render_checkboxes: Array = [
+	$RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/PolygonCheckBox,
+	$RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/LineCheckBox,
+	$RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/PaintballCheckBox,
+	$RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/AddballCheckBox,
+	$RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/BallCheckBox,
+	$RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/OmittedBallCheckBox,
+	$RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/ToggleSpecialBalls,
+	$RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/ToggleNegativeBalls,
+	$RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/TransparencyCheckBox,
+]
+
+onready var _render_menu_ids: Array = [
+	RenderMenu.DRAW_POLYGONS,
+	RenderMenu.DRAW_LINES,
+	RenderMenu.DRAW_PAINTBALLS,
+	RenderMenu.DRAW_ADDBALLS,
+	RenderMenu.DRAW_BALLS,
+	RenderMenu.SHOW_OMITTED,
+	RenderMenu.SHOW_SPECIAL,
+	RenderMenu.SHOW_NEGATIVE,
+	RenderMenu.TRANSPARENCY,
+]
+
 func _ready() -> void:
 	file_menu_btn.flat = false
 	tool_menu_btn.flat = false
@@ -82,6 +145,8 @@ func _ready() -> void:
 	_setup_render_menu()
 	_setup_export_menu()
 	_setup_help_menu()
+	
+	_setup_popup_sync()
 
 func _style_popup(popup: PopupMenu) -> void:
 	popup.add_font_override("font", preload("res://resources/fonts/font_pixel_maz_24.tres"))
@@ -109,6 +174,7 @@ func _setup_file_menu() -> void:
 	popup.add_item("Open User Folder", FileMenu.OPEN_USER_FOLDER)
 	popup.add_separator()
 	popup.add_item("User Settings", FileMenu.USER_SETTINGS)
+	popup.add_item("Hotkey Settings", FileMenu.HOTKEY_SETTINGS)
 	popup.add_item("Reference Image", FileMenu.REFERENCE_IMAGE)
 	popup.add_item("Shader Settings", FileMenu.SHADER_SETTINGS)
 	popup.connect("id_pressed", self, "_on_file_menu_id_pressed")
@@ -133,6 +199,9 @@ func _setup_tool_menu() -> void:
 	
 	popup.add_item("Capture Head Shot", ToolMenu.CAPTURE_HEADSHOT)
 	popup.set_item_tooltip(popup.get_item_index(ToolMenu.CAPTURE_HEADSHOT), "Hotkey K to capture [Head Shot]")
+	
+	#popup.add_item("Rebase Addballz", ToolMenu.REBASE_ADDBALLZ)
+	#popup.set_item_tooltip(popup.get_item_index(ToolMenu.REBASE_ADDBALLZ), "Resolves addballz based on addballz to basal-most parent base ballz")
 	
 	popup.connect("id_pressed", self, "_on_tool_menu_id_pressed")
 
@@ -170,16 +239,17 @@ func _setup_render_menu() -> void:
 	var popup: PopupMenu = render_menu_btn.get_popup()
 	_style_popup(popup)
 	
-	popup.add_check_item("Draw Polygons", RenderMenu.DRAW_POLYGONS)
-	popup.add_check_item("Draw Lines", RenderMenu.DRAW_LINES)
-	popup.add_check_item("Draw Paintballs", RenderMenu.DRAW_PAINTBALLS)
-	popup.add_check_item("Draw Addballs", RenderMenu.DRAW_ADDBALLS)
-	popup.add_check_item("Draw Balls", RenderMenu.DRAW_BALLS)
+	popup.add_check_item("Draw Polygonz", RenderMenu.DRAW_POLYGONS)
+	popup.add_check_item("Draw Linez", RenderMenu.DRAW_LINES)
+	popup.add_check_item("Draw Paintballz", RenderMenu.DRAW_PAINTBALLS)
+	popup.add_check_item("Draw Addballz", RenderMenu.DRAW_ADDBALLS)
+	popup.add_check_item("Draw Ballz", RenderMenu.DRAW_BALLS)
 	
 	popup.add_separator()
 	
 	popup.add_check_item("Show Omitted Ballz", RenderMenu.SHOW_OMITTED)
-	popup.add_check_item("Show Special Balls", RenderMenu.SHOW_SPECIAL)
+	popup.add_check_item("Show Special Ballz", RenderMenu.SHOW_SPECIAL)
+	popup.add_check_item("Show Negative Ballz", RenderMenu.SHOW_NEGATIVE)
 	popup.add_check_item("Transparency (253)", RenderMenu.TRANSPARENCY)
 	
 	popup.add_separator()
@@ -200,38 +270,33 @@ func _setup_help_menu() -> void:
 	var popup: PopupMenu = help_menu_btn.get_popup()
 	_style_popup(popup)
 	popup.add_item("Basic Controls", HelpMenu.BASIC_CONTROLS)
+	popup.add_item("Toggle Hotkey Overlay (F1)", HelpMenu.TOGGLE_HOTKEY_OVERLAY)
 	popup.add_separator()
+	popup.add_item("LnzLive Guides", HelpMenu.LNZLIVE_SITE)
 	popup.add_item("User Guide", HelpMenu.USER_GUIDE)
 	popup.add_item("Carolyn's Bible", HelpMenu.CAROLYNS_BIBLE)
 	popup.add_item("Petz Paletteiare", HelpMenu.PALETTEIARE)
 	popup.connect("id_pressed", self, "_on_help_menu_id_pressed")
 
-func _process(_delta: float) -> void:
-	# Keep visual Menus fully synced with PetViewContainer's legacy internal state
-	var tool_popup: PopupMenu = tool_menu_btn.get_popup()
-	tool_popup.set_item_checked(tool_popup.get_item_index(ToolMenu.AUTO_PAINTBALLER), $ToolOptionButton/PopupPanel/ToolOptionContainer/AutoPaintballerModeCheckBox.pressed)
-	tool_popup.set_item_checked(tool_popup.get_item_index(ToolMenu.VIEW_PALETTE), $ToolOptionButton/PopupPanel/ToolOptionContainer/ViewPaletteButton.pressed)
-	tool_popup.set_item_checked(tool_popup.get_item_index(ToolMenu.VIEW_VARIATIONS), $ToolOptionButton/PopupPanel/ToolOptionContainer/ViewVariationsCheckBox.pressed)
-	
-	var mode_popup: PopupMenu = mode_menu_btn.get_popup()
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.SELECT), $ModeOptionButton/PopupPanel/ModeOptionContainer/SelectCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.PAINTBALL), $ModeOptionButton/PopupPanel/ModeOptionContainer/PaintballModeCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.SHAPE), $ModeOptionButton/PopupPanel/ModeOptionContainer/ProjectModeCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.PRESET), $ModeOptionButton/PopupPanel/ModeOptionContainer/PresetModeCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.LINE), $ModeOptionButton/PopupPanel/ModeOptionContainer/LineModeCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.MOVE), $ModeOptionButton/PopupPanel/ModeOptionContainer/MoveModeCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.RECOLOR), $ModeOptionButton/PopupPanel/ModeOptionContainer/RecolorModeCheckBox.pressed)
-	mode_popup.set_item_checked(mode_popup.get_item_index(ModeMenu.TEXTURE_EDITOR), $ModeOptionButton/PopupPanel/ModeOptionContainer/TextureEditorModeCheckBox.pressed)
+func _setup_popup_sync() -> void:
+	tool_menu_btn.get_popup().connect("about_to_show", self, "_sync_tool_menu")
+	mode_menu_btn.get_popup().connect("about_to_show", self, "_sync_mode_menu")
+	render_menu_btn.get_popup().connect("about_to_show", self, "_sync_render_menu")
 
-	var render_popup: PopupMenu = render_menu_btn.get_popup()
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.DRAW_POLYGONS), $RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/PolygonCheckBox.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.DRAW_LINES), $RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/LineCheckBox.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.DRAW_PAINTBALLS), $RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/PaintballCheckBox.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.DRAW_ADDBALLS), $RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/AddballCheckBox.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.DRAW_BALLS), $RenderOptionButton/PopupPanel/HBoxContainer/DrawToggleContainer/BallCheckBox.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.SHOW_OMITTED), $RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/OmittedBallCheckBox.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.SHOW_SPECIAL), $RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/ToggleSpecialBalls.pressed)
-	render_popup.set_item_checked(render_popup.get_item_index(RenderMenu.TRANSPARENCY), $RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/TransparencyCheckBox.pressed)
+func _sync_tool_menu() -> void:
+	var popup: PopupMenu = tool_menu_btn.get_popup()
+	for i in range(_tool_checkboxes.size()):
+		popup.set_item_checked(popup.get_item_index(_tool_menu_ids[i]), _tool_checkboxes[i].pressed)
+
+func _sync_mode_menu() -> void:
+	var popup: PopupMenu = mode_menu_btn.get_popup()
+	for i in range(_mode_checkboxes.size()):
+		popup.set_item_checked(popup.get_item_index(_mode_menu_ids[i]), _mode_checkboxes[i].pressed)
+
+func _sync_render_menu() -> void:
+	var popup: PopupMenu = render_menu_btn.get_popup()
+	for i in range(_render_checkboxes.size()):
+		popup.set_item_checked(popup.get_item_index(_render_menu_ids[i]), _render_checkboxes[i].pressed)
 
 func _on_file_menu_id_pressed(id: int) -> void:
 	match id:
@@ -249,6 +314,8 @@ func _on_file_menu_id_pressed(id: int) -> void:
 			$FileOptionButton/PopupPanel/FileOptionContainer/MenuOpenUserFolder.emit_signal("pressed")
 		FileMenu.USER_SETTINGS:
 			$FileOptionButton/PopupPanel/FileOptionContainer/UserSettingsButton.emit_signal("pressed")
+		FileMenu.HOTKEY_SETTINGS:
+			_on_hotkey_settings_pressed()
 		FileMenu.REFERENCE_IMAGE:
 			scene_root.get_node("ReferenceImageSettings").popup_centered()
 		FileMenu.SHADER_SETTINGS:
@@ -268,6 +335,9 @@ func _on_tool_menu_id_pressed(id: int) -> void:
 		ToolMenu.CAPTURE_HEADSHOT:
 			if lnz_text_edit.has_method("_on_HeadShotButton_pressed"):
 				lnz_text_edit._on_HeadShotButton_pressed()
+		ToolMenu.REBASE_ADDBALLZ:
+			if lnz_text_edit.has_method("rebase_addballz"):
+				lnz_text_edit.rebase_addballz()
 
 func _on_mode_menu_id_pressed(id: int) -> void:
 	match id:
@@ -304,6 +374,8 @@ func _on_render_menu_id_pressed(id: int) -> void:
 			_toggle_legacy($RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/OmittedBallCheckBox)
 		RenderMenu.SHOW_SPECIAL:
 			_toggle_legacy($RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/ToggleSpecialBalls)
+		RenderMenu.SHOW_NEGATIVE:
+			_toggle_legacy($RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/ToggleNegativeBalls)
 		RenderMenu.TRANSPARENCY:
 			_toggle_legacy($RenderOptionButton/PopupPanel/HBoxContainer/VisualToggleContainer/TransparencyCheckBox)
 		RenderMenu.UNHIDE_BALLS:
@@ -327,9 +399,24 @@ func _on_help_menu_id_pressed(id: int) -> void:
 	match id:
 		HelpMenu.BASIC_CONTROLS:
 			scene_root.get_node("HelpPopupDialog").popup_centered()
+		HelpMenu.TOGGLE_HOTKEY_OVERLAY:
+			var overlay = pet_view_container.get_node_or_null("HotkeyOverlay")
+			if overlay:
+				overlay.visible = not overlay.visible
+			else:
+				var overlay_inst = pet_view_container.get("hotkey_overlay_instance")
+				if is_instance_valid(overlay_inst):
+					overlay_inst.visible = not overlay_inst.visible
+		HelpMenu.LNZLIVE_SITE:
+			OS.shell_open("https://tabbloza.com/lnzlive/")
 		HelpMenu.USER_GUIDE:
 			OS.shell_open("https://github.com/tabbzi/LnzLive/blob/master/docs/GUIDE.md")
 		HelpMenu.CAROLYNS_BIBLE:
 			OS.shell_open("https://github.com/melissamcewen/carolyns-bible")
 		HelpMenu.PALETTEIARE:
 			OS.shell_open("https://tabbzi.github.io/petz-paletteiare/")
+
+func _on_hotkey_settings_pressed() -> void:
+	var dialog = scene_root.get_node_or_null("HotkeySettingsDialog")
+	if dialog and dialog.has_method("show_dialog"):
+		dialog.show_dialog()

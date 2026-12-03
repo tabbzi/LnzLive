@@ -1,17 +1,24 @@
-extends Tree
+extends Panel
 ## VariationTree.gd - Manages the tree view for selecting and configuring pet variations
+
+onready var randomize_button: Button = $VBoxContainer/RandomizeButton
+onready var tree_node: Tree = $VBoxContainer/ScrollContainer/Tree
+onready var flatten_button: Button = $VBoxContainer/FlattenButton
 
 var dog_generator = null
 var lnz_parser = null
 var _sections_map = null
 var _current_file_path = ""
+var _text_edit = null
 
-func setup(p_dog_generator: Node, p_lnz_parser: Node) -> void:
+func setup(p_dog_generator: Node, p_lnz_parser, p_text_edit = null) -> void:
 	dog_generator = p_dog_generator
 	lnz_parser = p_lnz_parser
 	_current_file_path = dog_generator.last_loaded_filepath
-	_load_exclusions()
+	_text_edit = p_text_edit
 	populate_tree()
+	_update_flatten_button_state()
+	_update_randomize_button_state()
 
 func randomize_variations() -> void:
 	var config = dog_generator.current_variation_config
@@ -77,8 +84,7 @@ func randomize_variations() -> void:
 						config[section] = {}
 					config[section][pick.suffix] = suffix_key
 
-	for section in sections:
-		_rebuild_section_exclusions(section, config)
+	_rebuild_section_exclusions(sections, config)
 	_update_tree_checks(config)
 	_sync_parser_exclusions(config)
 	dog_generator.recompose_model()
@@ -90,14 +96,14 @@ func populate_tree() -> void:
 	if _sections_map == null or typeof(_sections_map) != TYPE_DICTIONARY:
 		return
 
-	clear()
-	var root: TreeItem = create_item()
-	if root == null:
+	tree_node.clear()
+	var root: TreeItem = tree_node.create_item()
+	if not is_instance_valid(root):
 		return
-	set_hide_root(true)
-	set_columns(1)
-	set_column_title(0, "Variation Viewer")
-	set_column_titles_visible(true)
+	tree_node.set_hide_root(true)
+	tree_node.set_columns(1)
+	tree_node.set_column_title(0, "Variation Tree")
+	tree_node.set_column_titles_visible(true)
 
 	var sections = _sorted_sections()
 	var config = dog_generator.current_variation_config
@@ -105,22 +111,22 @@ func populate_tree() -> void:
 	var global_suffixes = _extract_global_suffixes(sections)
 
 	if global_ids.size() > 0:
-		var g_folder: TreeItem = create_item(root)
+		var g_folder: TreeItem = tree_node.create_item(root)
 		g_folder.set_text(0, "Global Variations")
 		g_folder.set_selectable(0, false)
 		for gid in global_ids:
-			var item: TreeItem = create_item(g_folder)
+			var item: TreeItem = tree_node.create_item(g_folder)
 			_setup_check_item(item, "Global Variation #" + str(gid), {"type": "global", "id": gid})
 			item.set_checked(0, _is_global_id_active(sections, gid, config))
 
 	if global_suffixes.size() > 0:
 		var g_folder: TreeItem = _find_child_by_text(root, "Global Variations")
-		if g_folder != null:
+		if is_instance_valid(g_folder):
 			for sk in global_suffixes:
 				var parts: Array = (sk as String).split(".")
 				var g_id: int = parts[0].to_int()
 				var suffix: String = parts[1]
-				var item: TreeItem = create_item(g_folder)
+				var item: TreeItem = tree_node.create_item(g_folder)
 				_setup_check_item(item, "Global Variation #" + str(g_id) + "." + suffix + " (linked)", {"type": "global_suffix", "id": g_id, "suffix": suffix})
 				item.set_checked(0, _is_global_suffix_active(sections, g_id, suffix, config))
 
@@ -128,7 +134,7 @@ func populate_tree() -> void:
 		var section_data = _get_section_data(section)
 		if section_data == null or not _section_has_variations(section_data):
 			continue
-		var section_item: TreeItem = create_item(root)
+		var section_item: TreeItem = tree_node.create_item(root)
 		section_item.set_text(0, section)
 		section_item.set_selectable(0, false)
 
@@ -137,7 +143,7 @@ func populate_tree() -> void:
 		var sorted_block_keys = _block_keys_sorted(section_data)
 
 		for subblock_key in sorted_block_keys:
-			var block_item: TreeItem = create_item(section_item)
+			var block_item: TreeItem = tree_node.create_item(section_item)
 			block_item.set_text(0, "Block " + str(subblock_key))
 			block_item.set_selectable(0, false)
 
@@ -149,6 +155,10 @@ func populate_tree() -> void:
 					if id_data != null and typeof(id_data) == TYPE_DICTIONARY and id_data.has(subblock_key):
 						var clone = item_data.duplicate()
 						clone["subblock_key"] = subblock_key
+						var blk_name = ""
+						if clone.has("subblock_names") and clone.subblock_names.has(subblock_key):
+							blk_name = clone.subblock_names[subblock_key]
+						clone["display_name"] = blk_name
 						child_items.append(clone)
 				elif t == "suffix" and str(item_data.get("subblock_key", "")) == str(subblock_key):
 					child_items.append(item_data)
@@ -159,7 +169,7 @@ func populate_tree() -> void:
 
 			child_items.sort_custom(self, "_sort_variation_items")
 			for item_data in child_items:
-				var item: TreeItem = create_item(block_item)
+				var item: TreeItem = tree_node.create_item(block_item)
 				_setup_check_item(item, _build_item_label(item_data), _build_item_meta(item_data, section, subblock_key))
 				item.set_checked(0, _is_section_item_active(section, item_data, config))
 
@@ -189,7 +199,12 @@ func _collect_top_level_items(section: String, section_data) -> Array:
 			continue
 		var val = section_data[id]
 		if typeof(val) == TYPE_DICTIONARY:
-			var display_name = _extract_display_name(val, id)
+			var subblock_names = {}
+			for key in val:
+				if typeof(val[key]) == TYPE_OBJECT:
+					var blk = val[key]
+					if blk.name != "Variation " + str(id):
+						subblock_names[key] = blk.name
 			var int_count = 0
 			var first_start_line = 0
 			for key in val:
@@ -197,7 +212,7 @@ func _collect_top_level_items(section: String, section_data) -> Array:
 					int_count += 1
 				if typeof(val[key]) == TYPE_OBJECT and val[key].start_line > 0 and first_start_line == 0:
 					first_start_line = val[key].start_line
-			items.append({"id": id, "type": "bare", "is_group": true, "is_linked": false, "int_count": int_count, "display_name": display_name, "start_line": first_start_line})
+			items.append({"id": id, "type": "bare", "is_group": true, "is_linked": false, "int_count": int_count, "subblock_names": subblock_names, "start_line": first_start_line})
 			for key in val:
 				if typeof(key) == TYPE_STRING:
 					var subblock = val[key]
@@ -259,25 +274,25 @@ func _sort_variation_items(a, b) -> bool:
 	return false
 
 func _ready() -> void:
-	connect("item_edited", self, "_on_item_edited")
-	connect("item_selected", self, "_on_item_selected")
-	_create_randomize_button()
+	tree_node.connect("item_edited", self, "_on_item_edited")
+	tree_node.connect("item_selected", self, "_on_item_selected")
+	randomize_button.connect("pressed", self, "_on_randomize_pressed")
+	flatten_button.connect("pressed", self, "_on_flatten_pressed")
+	if is_instance_valid(dog_generator):
+		_update_flatten_button_state()
+		_update_randomize_button_state()
 	randomize()
 
-func _create_randomize_button() -> void:
-	var hbox = HBoxContainer.new()
-	add_child(hbox)
-	var btn = Button.new()
-	btn.text = "Randomize Variation (click me!)"
-	btn.connect("pressed", self, "_on_randomize_pressed")
-	hbox.add_child(btn)
-
 func _on_randomize_pressed() -> void:
+	if not is_instance_valid(dog_generator) or not is_instance_valid(lnz_parser):
+		return
 	randomize_variations()
+	_update_flatten_button_state()
+	_update_randomize_button_state()
 
 func _on_item_edited() -> void:
-	var item: TreeItem = get_edited()
-	if item == null or get_edited_column() != 0:
+	var item: TreeItem = tree_node.get_edited()
+	if not is_instance_valid(item) or tree_node.get_edited_column() != 0:
 		return
 	var meta = item.get_metadata(0)
 	if meta == null:
@@ -293,19 +308,23 @@ func _on_item_edited() -> void:
 		_handle_section_toggle(meta, checked, config)
 
 	var sections = _sorted_sections()
-	for section in sections:
-		_rebuild_section_exclusions(section, config)
+	if _should_rebuild_exclusions(sections, config):
+		_rebuild_section_exclusions(sections, config)
 	_update_tree_checks(config)
 	_sync_parser_exclusions(config)
+	_update_flatten_button_state()
+	_update_randomize_button_state()
 	dog_generator.recompose_model()
+	_update_flatten_button_state()
+	_update_randomize_button_state()
 
 func _on_item_selected() -> void:
-	var item: TreeItem = get_selected()
-	if item == null:
+	var item: TreeItem = tree_node.get_selected()
+	if not is_instance_valid(item):
 		return
 	var meta = item.get_metadata(0)
-	if meta != null and meta.has("start_line"):
-		var lnz_text_edit: Node = get_tree().root.get_node("Root/SceneRoot/HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+	if is_instance_valid(meta) and meta.has("start_line"):
+		var lnz_text_edit: Node = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
 		if lnz_text_edit != null:
 			lnz_text_edit.cursor_set_line(meta.start_line)
 			lnz_text_edit.center_viewport_to_cursor()
@@ -356,10 +375,14 @@ func _handle_section_toggle(meta, checked: bool, config: Dictionary) -> void:
 	var id = meta.id
 	_ensure_config_section(config, section)
 	if meta.get("is_group", false):
+		if checked:
+			_sync_block_siblings(section, meta.get("subblock_key"), id)
 		_handle_bare_toggle(section, id, checked, config, meta.get("subblock_key"))
 	elif meta.has("suffix"):
 		_handle_suffix_toggle(section, id, meta, checked, config)
 	elif meta.has("subblock_key"):
+		if checked:
+			_sync_block_siblings(section, meta.subblock_key, id)
 		_handle_subblock_toggle(section, id, meta.subblock_key, checked, config)
 
 func _handle_bare_toggle(section: String, id: int, checked: bool, config: Dictionary, subblock_key = null) -> void:
@@ -415,7 +438,64 @@ func _handle_subblock_toggle(section: String, id: int, subblock_key, checked: bo
 		if config.has(section) and config[section].empty():
 			config[section] = _build_fallback_dict_for_subblock(section, subblock_key)
 
-func _rebuild_section_exclusions(section: String, config: Dictionary) -> void:
+func _rebuild_section_exclusions(sections: Array, config: Dictionary) -> void:
+	var cache_key = "_excl_cache"
+	var prev_cache = config.get(cache_key, {})
+	config[cache_key] = {}
+	var changed = false
+	for section in sections:
+		var excl_key = section + "_excluded"
+		var prev_data = prev_cache.get(section)
+		_rebuild_section_exclusions_single(section, config)
+		var new_data = config.get(excl_key, null)
+		config[cache_key][section] = new_data
+		if prev_data == null or not _arrays_equal(prev_data, new_data):
+			changed = true
+	if not changed:
+		config.erase(cache_key)
+
+func _should_rebuild_exclusions(sections: Array, config: Dictionary) -> bool:
+	var cache_key = "_excl_cache"
+	var cache = config.get(cache_key, null)
+	if cache == null:
+		return true
+	for section in sections:
+		var excl_key = section + "_excluded"
+		var cached_data = cache.get(section, null)
+		var current_data = config.get(excl_key, null)
+		if cached_data == null or not _arrays_equal(cached_data, current_data):
+			return true
+	return false
+
+func _arrays_equal(a, b) -> bool:
+	if typeof(a) != TYPE_ARRAY or typeof(b) != TYPE_ARRAY:
+		return a == b
+	if a.size() != b.size():
+		return false
+	for i in range(a.size()):
+		if typeof(a[i]) == TYPE_DICTIONARY and typeof(b[i]) == TYPE_DICTIONARY:
+			if not _dicts_equal(a[i], b[i]):
+				return false
+		elif a[i] != b[i]:
+			return false
+	return true
+
+func _dicts_equal(a, b) -> bool:
+	if typeof(a) != TYPE_DICTIONARY or typeof(b) != TYPE_DICTIONARY:
+		return a == b
+	if a.size() != b.size():
+		return false
+	for k in a:
+		if not b.has(k):
+			return false
+		if typeof(a[k]) == TYPE_DICTIONARY and typeof(b[k]) == TYPE_DICTIONARY:
+			if not _dicts_equal(a[k], b[k]):
+				return false
+		elif a[k] != b[k]:
+			return false
+	return true
+
+func _rebuild_section_exclusions_single(section: String, config: Dictionary) -> void:
 	var sec_data = _get_section_data(section)
 	if sec_data == null:
 		return
@@ -446,7 +526,6 @@ func _rebuild_section_exclusions(section: String, config: Dictionary) -> void:
 
 	if config[excl_key].empty():
 		config.erase(excl_key)
-	_save_exclusions()
 
 func _base_id_from_val(val) -> int:
 	if typeof(val) == TYPE_INT:
@@ -638,7 +717,6 @@ func _add_exclusion(section: String, id: int, subblock_key) -> void:
 	if not config[excl_key].has(list_key):
 		config[excl_key][list_key] = []
 	config[excl_key][list_key].append(subblock_key)
-	_save_exclusions()
 
 func _remove_exclusion(section: String, id: int, subblock_key) -> void:
 	var config = dog_generator.current_variation_config
@@ -650,12 +728,10 @@ func _remove_exclusion(section: String, id: int, subblock_key) -> void:
 			config[excl_key].erase(list_key)
 			if config[excl_key].empty():
 				config.erase(excl_key)
-	_save_exclusions()
 
 func _clear_section_exclusions(section: String) -> void:
 	var config = dog_generator.current_variation_config
 	config.erase(section + "_excluded")
-	_save_exclusions()
 
 func _sync_parser_exclusions(config: Dictionary) -> void:
 	if lnz_parser == null:
@@ -666,45 +742,18 @@ func _sync_parser_exclusions(config: Dictionary) -> void:
 			sync_data[(key as String).trim_suffix("_excluded")] = config[key]
 	lnz_parser.set_excluded_subblocks(sync_data)
 
-func _save_exclusions() -> void:
-	var path = _resolve_file_path()
-	if path == "":
-		return
-	var config = dog_generator.current_variation_config
-	var exclusions = {}
-	for key in config:
-		if key is String and (key as String).ends_with("_excluded"):
-			exclusions[(key as String).trim_suffix("_excluded")] = config[key]
-	var cf: ConfigFile = ConfigFile.new()
-	cf.set_value("exclusions", "data", exclusions)
-	cf.save("user://lnz_exclusions_" + _get_file_hash() + ".cfg")
-
-func _load_exclusions() -> void:
-	var path = _resolve_file_path()
-	if path == "":
-		return
-	var cf: ConfigFile = ConfigFile.new()
-	if cf.load("user://lnz_exclusions_" + _get_file_hash() + ".cfg") != OK:
-		return
-	if cf.has_section_key("exclusions", "data"):
-		var data = cf.get_value("exclusions", "data")
-		if typeof(data) == TYPE_DICTIONARY:
-			var config = dog_generator.current_variation_config
-			for section in data:
-				config[section + "_excluded"] = data[section]
-
 
 func _update_tree_checks(config: Dictionary) -> void:
-	var root: TreeItem = get_root()
+	var root: TreeItem = tree_node.get_root()
 	if root == null:
 		return
 	_sync_item_checks(root, config)
 
 func _sync_item_checks(item: TreeItem, config: Dictionary) -> void:
 	var child: TreeItem = item.get_children()
-	while child != null:
+	while is_instance_valid(child):
 		var meta = child.get_metadata(0)
-		if meta != null:
+		if is_instance_valid(meta):
 			var mtype = meta.get("type", "")
 			if mtype == "global":
 				var sections = _sorted_sections()
@@ -804,25 +853,61 @@ func _is_subblock_active(config: Dictionary, section: String, id: int, subblock_
 
 func _find_child_by_text(parent: TreeItem, text: String) -> TreeItem:
 	var child: TreeItem = parent.get_children()
-	while child != null:
+	while is_instance_valid(child):
 		if child.get_text(0) == text:
 			return child
 		child = child.get_next()
 	return null
 
 func _sync_global_siblings(gid: int) -> void:
-	var root: TreeItem = get_root()
-	if root == null:
+	var root: TreeItem = tree_node.get_root()
+	if not is_instance_valid(root):
 		return
 	var folder: TreeItem = _find_child_by_text(root, "Global Variations")
-	if folder == null:
+	if not is_instance_valid(folder):
 		return
 	var child: TreeItem = folder.get_children()
-	while child != null:
+	while is_instance_valid(child):
 		var meta = child.get_metadata(0)
 		if meta != null and meta.get("id", -1) != gid:
 			child.set_checked(0, false)
 		child = child.get_next()
+
+func _sync_block_siblings(section: String, subblock_key, keep_id: int) -> void:
+	var root: TreeItem = tree_node.get_root()
+	if not is_instance_valid(root):
+		return
+	var section_item: TreeItem = _find_section_item(root, section)
+	if not is_instance_valid(section_item):
+		return
+	var block_item: TreeItem = _find_block_item(section_item, subblock_key)
+	if not is_instance_valid(block_item):
+		return
+	var child: TreeItem = block_item.get_children()
+	while is_instance_valid(child):
+		var meta = child.get_metadata(0)
+		if meta != null and meta.get("section") == section and meta.get("subblock_key") == subblock_key:
+			var child_id = meta.get("id", -1)
+			if child_id != keep_id:
+				child.set_checked(0, false)
+		child = child.get_next()
+
+func _find_section_item(parent: TreeItem, section: String) -> TreeItem:
+	var child: TreeItem = parent.get_children()
+	while is_instance_valid(child):
+		if child.get_text(0) == section:
+			return child
+		child = child.get_next()
+	return null
+
+func _find_block_item(parent: TreeItem, subblock_key) -> TreeItem:
+	var child: TreeItem = parent.get_children()
+	while is_instance_valid(child):
+		var text = child.get_text(0)
+		if text.begins_with("Block ") and str(subblock_key) in text:
+			return child
+		child = child.get_next()
+	return null
 
 func _sorted_sections() -> Array:
 	var sections = _sections_map.keys()
@@ -852,15 +937,6 @@ func _get_id_data(section: String, id: int):
 
 func _make_suffix_key(id: int, suffix: String) -> String:
 	return str(id) + "." + suffix
-
-func _extract_display_name(id_data, id: int) -> String:
-	for key in id_data:
-		if typeof(id_data[key]) == TYPE_OBJECT:
-			var blk = id_data[key]
-			if blk.name != "Variation " + str(id):
-				return blk.name
-			break
-	return ""
 
 func _section_has_variations(section_data) -> bool:
 	for id in section_data:
@@ -932,19 +1008,6 @@ func _get_active_ids_for_section(section: String) -> Array:
 				result.append(val)
 	return result
 
-func _resolve_file_path() -> String:
-	if _current_file_path != "":
-		return _current_file_path
-	if is_instance_valid(dog_generator):
-		return dog_generator.last_loaded_filepath
-	return ""
-
-func _get_file_hash() -> String:
-	var path = _resolve_file_path()
-	if path == "":
-		return "empty"
-	return str(path.hash())
-
 func _get_subblock(section: String, id: int, sk):
 	var sec = _get_section_data(section)
 	if sec == null or not sec.has(id):
@@ -953,3 +1016,93 @@ func _get_subblock(section: String, id: int, sk):
 	if typeof(val) == TYPE_DICTIONARY and val.has(sk):
 		return val[sk]
 	return null
+
+func _update_flatten_button_state() -> void:
+	if not is_instance_valid(flatten_button):
+		return
+	if lnz_parser == null or lnz_parser.sections_map == null:
+		flatten_button.disabled = true
+		return
+	var has_variations = false
+	for section in lnz_parser.sections_map:
+		var sec_data = lnz_parser.sections_map[section]
+		if typeof(sec_data) == TYPE_DICTIONARY:
+			for id in sec_data:
+				if id > 0:
+					has_variations = true
+					break
+		if has_variations:
+			break
+	flatten_button.disabled = not has_variations
+
+func _update_randomize_button_state() -> void:
+	if not is_instance_valid(randomize_button):
+		return
+	if lnz_parser == null or lnz_parser.sections_map == null:
+		randomize_button.disabled = true
+		return
+	var has_variations = false
+	for section in lnz_parser.sections_map:
+		var sec_data = lnz_parser.sections_map[section]
+		if typeof(sec_data) == TYPE_DICTIONARY:
+			for id in sec_data:
+				if id > 0:
+					has_variations = true
+					break
+		if has_variations:
+			break
+	randomize_button.disabled = not has_variations
+
+func _on_flatten_pressed() -> void:
+	if not is_instance_valid(dog_generator):
+		return
+	var config = dog_generator.current_variation_config
+	var has_variations = false
+	for section in config:
+		var cfg = config[section]
+		if typeof(cfg) == TYPE_DICTIONARY:
+			for sk in cfg:
+				if cfg[sk] != 0:
+					has_variations = true
+					break
+		if has_variations:
+			break
+	if not has_variations:
+		print("[STATUS] VariationTree: No active variations to flatten.")
+		return
+	
+	var flattened = {}
+	var sections = _sorted_sections()
+	for section in sections:
+		var cfg = config.get(section, {})
+		if typeof(cfg) == TYPE_DICTIONARY and not cfg.empty():
+			flattened[section] = lnz_parser.flatten_section(section, cfg)
+	
+	if flattened.empty():
+		return
+	
+	var text_edit = _text_edit
+	if not text_edit:
+		text_edit = LnzLiveUtils.get_lnz_text_edit(get_tree().root)
+	
+	text_edit.replace_sections(flattened)
+	
+	var timestamped_path = "user://resources/unnamed_" + str(OS.get_unix_time()) + ".lnz"
+	if text_edit.filepath and not text_edit.filepath.empty():
+		var base_dir = text_edit.filepath.get_base_dir()
+		
+		if base_dir.begins_with("res://"):
+			base_dir = "user://resources"
+			
+		var base_name = text_edit.filepath.get_file().get_basename()
+		var timestamped_filename = base_name + "_" + str(OS.get_unix_time()) + ".lnz"
+		timestamped_path = base_dir + "/" + timestamped_filename
+	
+	text_edit.save_file(true, true, timestamped_path)
+	text_edit.commit_full_snapshot("Flatten Variations to Base")
+	
+	var text_edit_filepath = text_edit.filepath
+	if text_edit_filepath:
+		text_edit.emit_signal("file_saved", text_edit_filepath)
+	
+	print("[STATUS] VariationTree: Flattened " + str(flattened.size()) + " sections.")

@@ -51,12 +51,15 @@ vec3 get_shifted_color(int palette_index) {
     // Calculate base decade
     int base_decade = color_index - int(mod(float(color_index), 10.0));
 
-    if (transparent_index == 1 && (palette_index <= 9 || palette_index >= 150)) {
-        // Group out-of-bounds ranges together
+    if (base_decade == 10 && transparent_index == 1 && palette_index <= 9) {
+        // Keep indices 0-9 on base decade 10
+         new_palette_index = palette_index;
+    } else if (transparent_index == 1 && (palette_index <= 9 || palette_index >= 150)) {
         if (palette_index == 0) {
+            // For color 0, drop 2 ramps -21 from base decade and true modulo wrap by 120 for positive index
             new_palette_index = ((base_decade - 21) % 120 + 120) % 120;
         } else {
-            // Apply raw offset and wrap around 256
+            // For colors 1-9 and 150-255, apply raw offset and wrap around 256
             int offset = base_decade - 10;
             new_palette_index = (palette_index + offset) % 256;
             
@@ -134,6 +137,13 @@ vec3 apply_palette_shift(int palette_index) {
     if (transparent_index > 0) {
         if (transparent_index == 1 || (effective_index >= transparent_index && effective_index < transparent_index + 10)) {
             return get_shifted_color(effective_index);
+        } else {
+            int target_decade = transparent_index - int(mod(float(transparent_index), 10.0));
+            int current_decade = effective_index - int(mod(float(effective_index), 10.0));
+            
+            if (current_decade == target_decade) {
+                return get_shifted_color(effective_index);
+            }
         }
     }
 
@@ -179,15 +189,18 @@ void fragment() {
         }
     } else {
         // untextured, if range check failed or has_texture is false
-        texture_color = texture(palette, vec2(float(color_index) / 255.0, 0.5)).rgb;
+        int fill_idx = color_index == 0 ? 244 : color_index;
+        texture_color = texture(palette, vec2(float(fill_idx) / 255.0, 0.5)).rgb;
         is_transparent = false;
     }
 
     // Add left and right edge coloring
     if (uv.x < 0.05 && l_edge_color != -1) {
-        texture_color = get_shifted_color(l_edge_color);
+        int edge_idx = l_edge_color == 0 ? 244 : l_edge_color;
+        texture_color = get_shifted_color(edge_idx);
     } else if (uv.x > 0.95 && r_edge_color != -1) {
-        texture_color = get_shifted_color(r_edge_color);
+        int edge_idx = r_edge_color == 0 ? 244 : r_edge_color;
+        texture_color = get_shifted_color(edge_idx);
     }
 
     ALBEDO = texture_color * (1.0 - fuzz_factor);

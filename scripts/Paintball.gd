@@ -20,6 +20,7 @@ export var z_add                  = 0.0                setget set_z_add
 export var ball_no                = -1
 export var visible_override       = true               setget set_visible
 export var omitted                = false
+export var paint_layer_id         = -1
 
 var select_mode_active            = false
 
@@ -315,7 +316,7 @@ func turn_off_highlight():
 		apply_outline_state(OutlineState.NONE)
 		return
 
-	var pet_container = get_tree().root.get_node_or_null("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer")
+	var pet_container = LnzLiveUtils.get_pet_view_container(get_tree().root)
 	if pet_container and pet_container.has_method("get_visual_state_for_ball"):
 		var new_state = pet_container.get_visual_state_for_ball(self)
 		apply_outline_state(new_state)
@@ -347,7 +348,28 @@ func _input(event):
 		if event.scancode == KEY_SPACE and LnzLiveUtils.shortcut_modifier(event):
 			return
 			
-		if (event.scancode == KEY_B or event.scancode == KEY_Z) and not event.alt and not LnzLiveUtils.shortcut_modifier(event):
+		if HotkeyManager:
+			if HotkeyManager.is_action_pressed("select_jump_info") or HotkeyManager.is_action_pressed("select_jump_info_alt"):
+				if not event.alt and not LnzLiveUtils.shortcut_modifier(event) and ball_no != -1:
+					get_tree().set_input_as_handled()
+					emit_signal("ball_selected", ball_no, Section.Section.BALL)
+					return
+			if HotkeyManager.is_action_pressed("select_jump_move") or HotkeyManager.is_action_pressed("select_jump_move_alt"):
+				if not event.alt and not LnzLiveUtils.shortcut_modifier(event) and ball_no != -1:
+					get_tree().set_input_as_handled()
+					emit_signal("ball_selected", ball_no, Section.Section.MOVE)
+					return
+			if HotkeyManager.is_action_pressed("select_jump_project") or HotkeyManager.is_action_pressed("select_jump_project_alt"):
+				if not event.alt and not LnzLiveUtils.shortcut_modifier(event) and ball_no != -1:
+					get_tree().set_input_as_handled()
+					emit_signal("ball_selected", ball_no, Section.Section.PROJECT)
+					return
+			if HotkeyManager.is_action_pressed("select_jump_line") or HotkeyManager.is_action_pressed("select_jump_line_alt"):
+				if not event.alt and not LnzLiveUtils.shortcut_modifier(event) and ball_no != -1:
+					get_tree().set_input_as_handled()
+					emit_signal("ball_selected", ball_no, Section.Section.LINE)
+					return
+		elif (event.scancode == KEY_B or event.scancode == KEY_Z) and not event.alt and not LnzLiveUtils.shortcut_modifier(event):
 			get_tree().set_input_as_handled()
 			if ball_no != -1:
 				emit_signal("ball_selected", ball_no, Section.Section.BALL)

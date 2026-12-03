@@ -87,9 +87,10 @@ corner_radius_bottom_left = 2
 anti_aliasing = false
 
 [node name="PresetSettings" type="Panel"]
-margin_right = 500.0
-margin_bottom = 1150.0
-rect_min_size = Vector2( 300, 650 )
+margin_left = 1.0
+margin_right = 526.0
+margin_bottom = 1500.0
+rect_min_size = Vector2( 525, 0 )
 rect_clip_content = true
 custom_styles/panel = ExtResource( 2 )
 script = ExtResource( 1 )
@@ -105,8 +106,6 @@ margin_top = 15.0
 margin_right = -15.0
 margin_bottom = -15.0
 rect_min_size = Vector2( 250, 0 )
-rect_clip_content = true
-size_flags_horizontal = 3
 size_flags_vertical = 3
 custom_constants/separation = 8
 __meta__ = {
@@ -114,29 +113,30 @@ __meta__ = {
 }
 
 [node name="TitleLabel" type="Label" parent="VBoxContainer"]
-margin_right = 470.0
+margin_right = 495.0
 margin_bottom = 25.0
 custom_fonts/font = SubResource( 1 )
 text = "Preset Mode"
 
 [node name="HelpBoxScroll" type="ScrollContainer" parent="VBoxContainer"]
 margin_top = 33.0
-margin_right = 470.0
-margin_bottom = 83.0
-rect_min_size = Vector2( 0, 50 )
+margin_right = 495.0
+margin_bottom = 133.0
+rect_min_size = Vector2( 0, 100 )
+size_flags_horizontal = 3
 __meta__ = {
 "_edit_use_anchors_": false
 }
 
 [node name="VBoxContainer" type="VBoxContainer" parent="VBoxContainer/HelpBoxScroll"]
-margin_right = 470.0
-margin_bottom = 50.0
+margin_right = 495.0
+margin_bottom = 100.0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="RichTextLabel" type="RichTextLabel" parent="VBoxContainer/HelpBoxScroll/VBoxContainer"]
-margin_right = 470.0
-margin_bottom = 50.0
+margin_right = 495.0
+margin_bottom = 100.0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 custom_styles/normal = SubResource( 2 )
@@ -145,25 +145,27 @@ text = "Chaos! Help text coming soon...
 This is an advanced mode. Tutorial coming soon too!"
 
 [node name="ScrollContainer" type="ScrollContainer" parent="VBoxContainer"]
-margin_top = 91.0
-margin_right = 470.0
-margin_bottom = 1088.0
+margin_top = 141.0
+margin_right = 495.0
+margin_bottom = 1438.0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="VBoxContainer" type="VBoxContainer" parent="VBoxContainer/ScrollContainer"]
-margin_right = 458.0
-margin_bottom = 1049.0
+margin_right = 483.0
+margin_bottom = 1529.0
 size_flags_horizontal = 3
 
 [node name="PreviewContainer" type="ViewportContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_right = 458.0
+margin_left = 141.0
+margin_right = 341.0
 margin_bottom = 200.0
-rect_min_size = Vector2( 0, 200 )
+rect_min_size = Vector2( 200, 200 )
+size_flags_horizontal = 4
 stretch = true
 
 [node name="Viewport" type="Viewport" parent="VBoxContainer/ScrollContainer/VBoxContainer/PreviewContainer"]
-size = Vector2( 458, 200 )
+size = Vector2( 200, 200 )
 own_world = true
 world = SubResource( 4 )
 transparent_bg = true
@@ -186,18 +188,20 @@ environment = SubResource( 5 )
 
 [node name="HSeparator3" type="HSeparator" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 204.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 208.0
+size_flags_horizontal = 3
 
 [node name="ToolsContainer" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 212.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 252.0
+size_flags_horizontal = 3
 alignment = 1
 
 [node name="EyedropperToggle" type="CheckButton" parent="VBoxContainer/ScrollContainer/VBoxContainer/ToolsContainer"]
-margin_left = 140.0
-margin_right = 317.0
+margin_left = 153.0
+margin_right = 330.0
 margin_bottom = 40.0
 custom_fonts/font = SubResource( 6 )
 text = "Eyedropper"
@@ -205,32 +209,36 @@ align = 1
 
 [node name="HSeparator" type="HSeparator" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 256.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 260.0
+size_flags_horizontal = 3
 
 [node name="SelectionLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 264.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 285.0
+size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Selected Ballz"
 align = 1
 
 [node name="AffectedBallz" type="LineEdit" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 289.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 320.0
+size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 placeholder_text = "e.g. 1,2,5-10"
 
 [node name="SelectionActions" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 324.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 353.0
+size_flags_horizontal = 3
 alignment = 1
 
 [node name="ApplyButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/SelectionActions"]
-margin_right = 150.0
+margin_right = 158.0
 margin_bottom = 29.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -242,8 +250,8 @@ custom_fonts/font = ExtResource( 5 )
 text = "Apply to Ballz"
 
 [node name="UnselectButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/SelectionActions"]
-margin_left = 154.0
-margin_right = 304.0
+margin_left = 162.0
+margin_right = 320.0
 margin_bottom = 29.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -255,8 +263,8 @@ custom_fonts/font = ExtResource( 5 )
 text = "Unselect"
 
 [node name="ExcludeEyesCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/SelectionActions"]
-margin_left = 308.0
-margin_right = 458.0
+margin_left = 324.0
+margin_right = 483.0
 margin_bottom = 29.0
 size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
@@ -265,198 +273,249 @@ text = "Exclude Eyes"
 
 [node name="HSeparator_Selection" type="HSeparator" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 357.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 361.0
+size_flags_horizontal = 3
 
 [node name="SettingsLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 365.0
-margin_right = 458.0
+margin_right = 483.0
 margin_bottom = 386.0
+size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Ballz Settings"
 align = 1
 
-[node name="BasePropertiesGrid" type="GridContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+[node name="BasePropertiesContainer" type="VBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_top = 390.0
-margin_right = 458.0
-margin_bottom = 576.0
-custom_constants/vseparation = 8
-custom_constants/hseparation = 10
-columns = 3
-
-[node name="SizeLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_top = 2.0
-margin_right = 207.0
-margin_bottom = 23.0
+margin_right = 483.0
+margin_bottom = 613.0
 size_flags_horizontal = 3
+custom_constants/separation = 8
+
+[node name="SizeRow" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_right = 483.0
+margin_bottom = 26.0
+custom_constants/separation = 8
+
+[node name="SizeLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/SizeRow"]
+margin_top = 2.0
+margin_right = 125.0
+margin_bottom = 23.0
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = SubResource( 6 )
 text = "Size"
+align = 2
 
-[node name="SizeContainer" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 217.0
-margin_right = 424.0
+[node name="IncludeSizeCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/SizeRow"]
+margin_left = 133.0
+margin_right = 157.0
+margin_bottom = 26.0
+pressed = true
+
+[node name="SizeContainer" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/SizeRow"]
+margin_left = 165.0
+margin_right = 483.0
 margin_bottom = 26.0
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.5
 
-[node name="SizeSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid/SizeContainer"]
-margin_right = 101.0
+[node name="SizeSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/SizeRow/SizeContainer"]
+margin_right = 125.0
 margin_bottom = 26.0
-size_flags_horizontal = 3
+rect_min_size = Vector2( 125, 0 )
 custom_icons/updown = ExtResource( 6 )
 min_value = -100.0
 value = 10.0
 
-[node name="SizeModeOption" type="OptionButton" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid/SizeContainer"]
-margin_left = 105.0
-margin_right = 207.0
+[node name="SizeModeOption" type="OptionButton" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/SizeRow/SizeContainer"]
+margin_left = 129.0
+margin_right = 254.0
 margin_bottom = 26.0
-size_flags_horizontal = 3
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = ExtResource( 5 )
 text = "True"
 items = [ "Set", null, false, 0, null, "Sum", null, false, 1, null, "True", null, false, 2, null ]
 selected = 2
 
-[node name="IncludeSizeCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 434.0
-margin_right = 458.0
-margin_bottom = 26.0
-pressed = true
+[node name="ColorRow" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_top = 34.0
+margin_right = 483.0
+margin_bottom = 58.0
+custom_constants/separation = 8
 
-[node name="ColorLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_top = 35.0
-margin_right = 207.0
-margin_bottom = 56.0
+[node name="ColorLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/ColorRow"]
+margin_top = 1.0
+margin_right = 125.0
+margin_bottom = 22.0
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = SubResource( 6 )
 text = "Color"
+align = 2
 
-[node name="ColorLineEdit" type="LineEdit" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 217.0
-margin_top = 34.0
-margin_right = 424.0
-margin_bottom = 58.0
+[node name="IncludeColorCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/ColorRow"]
+margin_left = 133.0
+margin_right = 157.0
+margin_bottom = 24.0
+pressed = true
+
+[node name="ColorLineEdit" type="LineEdit" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/ColorRow"]
+margin_left = 165.0
+margin_right = 290.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
 text = "0"
 max_length = 3
 placeholder_text = "color"
 
-[node name="IncludeColorCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 434.0
-margin_top = 34.0
-margin_right = 458.0
-margin_bottom = 58.0
-pressed = true
+[node name="OutlineColorRow" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_top = 66.0
+margin_right = 483.0
+margin_bottom = 90.0
+custom_constants/separation = 8
 
-[node name="OutlineColorLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_top = 67.0
-margin_right = 207.0
-margin_bottom = 88.0
+[node name="OutlineColorLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/OutlineColorRow"]
+margin_top = 1.0
+margin_right = 125.0
+margin_bottom = 22.0
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = SubResource( 6 )
 text = "Outline Color"
+align = 2
 
-[node name="OutlineColorLineEdit" type="LineEdit" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 217.0
-margin_top = 66.0
-margin_right = 424.0
-margin_bottom = 90.0
+[node name="IncludeOutlineColorCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/OutlineColorRow"]
+margin_left = 133.0
+margin_right = 157.0
+margin_bottom = 24.0
+pressed = true
+
+[node name="OutlineColorLineEdit" type="LineEdit" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/OutlineColorRow"]
+margin_left = 165.0
+margin_right = 290.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
 text = "0"
 max_length = 3
 placeholder_text = "outcol"
 
-[node name="IncludeOutlineColorCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 434.0
-margin_top = 66.0
-margin_right = 458.0
-margin_bottom = 90.0
-pressed = true
+[node name="OutlineRow" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_top = 98.0
+margin_right = 483.0
+margin_bottom = 122.0
+custom_constants/separation = 8
 
-[node name="OutlineLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_top = 99.0
-margin_right = 207.0
-margin_bottom = 120.0
+[node name="OutlineLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/OutlineRow"]
+margin_top = 1.0
+margin_right = 125.0
+margin_bottom = 22.0
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = SubResource( 6 )
 text = "Outline"
+align = 2
 
-[node name="OutlineSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 217.0
-margin_top = 98.0
-margin_right = 424.0
-margin_bottom = 122.0
+[node name="IncludeOutlineCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/OutlineRow"]
+margin_left = 133.0
+margin_right = 157.0
+margin_bottom = 24.0
+pressed = true
+
+[node name="OutlineSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/OutlineRow"]
+margin_left = 165.0
+margin_right = 290.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
 custom_icons/updown = ExtResource( 6 )
 min_value = -2.0
 value = -1.0
 
-[node name="IncludeOutlineCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 434.0
-margin_top = 98.0
-margin_right = 458.0
-margin_bottom = 122.0
-pressed = true
+[node name="FuzzRow" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_top = 130.0
+margin_right = 483.0
+margin_bottom = 154.0
+custom_constants/separation = 8
 
-[node name="FuzzLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_top = 131.0
-margin_right = 207.0
-margin_bottom = 152.0
+[node name="FuzzLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/FuzzRow"]
+margin_top = 1.0
+margin_right = 125.0
+margin_bottom = 22.0
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = SubResource( 6 )
 text = "Fuzz"
+align = 2
 
-[node name="FuzzSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 217.0
-margin_top = 130.0
-margin_right = 424.0
-margin_bottom = 154.0
-custom_icons/updown = ExtResource( 6 )
-
-[node name="IncludeFuzzCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 434.0
-margin_top = 130.0
-margin_right = 458.0
-margin_bottom = 154.0
+[node name="IncludeFuzzCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/FuzzRow"]
+margin_left = 133.0
+margin_right = 157.0
+margin_bottom = 24.0
 pressed = true
 
-[node name="TextureLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_top = 163.0
-margin_right = 207.0
-margin_bottom = 184.0
+[node name="FuzzSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/FuzzRow"]
+margin_left = 165.0
+margin_right = 290.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
+custom_icons/updown = ExtResource( 6 )
+
+[node name="TextureRow" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_top = 162.0
+margin_right = 483.0
+margin_bottom = 186.0
+custom_constants/separation = 8
+
+[node name="TextureLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/TextureRow"]
+margin_top = 1.0
+margin_right = 125.0
+margin_bottom = 22.0
+rect_min_size = Vector2( 125, 0 )
 custom_fonts/font = SubResource( 6 )
 text = "Texture"
+align = 2
 
-[node name="TextureSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 217.0
-margin_top = 162.0
-margin_right = 424.0
-margin_bottom = 186.0
+[node name="IncludeTextureCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/TextureRow"]
+margin_left = 133.0
+margin_right = 157.0
+margin_bottom = 24.0
+pressed = true
+
+[node name="TextureSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer/TextureRow"]
+margin_left = 165.0
+margin_right = 290.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
 custom_icons/updown = ExtResource( 6 )
 min_value = -1.0
 value = -1.0
 
-[node name="IncludeTextureCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesGrid"]
-margin_left = 434.0
-margin_top = 162.0
-margin_right = 458.0
-margin_bottom = 186.0
-pressed = true
+[node name="NoTextureRotateCheck" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/BasePropertiesContainer"]
+margin_top = 194.0
+margin_right = 483.0
+margin_bottom = 223.0
+custom_fonts/font = SubResource( 6 )
+text = "No Texture Rotate"
 
 [node name="HSeparator2" type="HSeparator" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 580.0
-margin_right = 458.0
-margin_bottom = 584.0
+margin_top = 617.0
+margin_right = 483.0
+margin_bottom = 621.0
+size_flags_horizontal = 3
 
 [node name="Label" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 588.0
-margin_right = 458.0
-margin_bottom = 609.0
+margin_top = 625.0
+margin_right = 483.0
+margin_bottom = 646.0
 size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Paintballz Settings"
 align = 1
 
 [node name="IncludeContainer" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 613.0
-margin_right = 458.0
-margin_bottom = 642.0
+margin_top = 650.0
+margin_right = 483.0
+margin_bottom = 679.0
+size_flags_horizontal = 3
 
 [node name="IncludePaintballzCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/IncludeContainer"]
-margin_right = 222.0
+margin_right = 239.0
 margin_bottom = 29.0
 size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
@@ -464,21 +523,23 @@ pressed = true
 text = "Apply Paintballz"
 
 [node name="ScalePaintballzCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/IncludeContainer"]
-margin_left = 226.0
-margin_right = 458.0
+margin_left = 243.0
+margin_right = 483.0
 margin_bottom = 29.0
 size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
-text = "Scale Paintballz to Ballz"
+text = "Scale Paintballz"
 
-[node name="MirrorGrid" type="GridContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 646.0
-margin_right = 458.0
-margin_bottom = 671.0
-columns = 3
+[node name="MirrorHBox" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 683.0
+margin_right = 483.0
+margin_bottom = 708.0
+size_flags_horizontal = 3
+custom_constants/separation = 10
+alignment = 1
 
-[node name="MirrorXButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorGrid"]
-margin_right = 150.0
+[node name="MirrorXButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorHBox"]
+margin_right = 154.0
 margin_bottom = 25.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -489,9 +550,9 @@ custom_styles/normal = SubResource( 8 )
 custom_fonts/font = SubResource( 6 )
 text = "Mirror X"
 
-[node name="MirrorYButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorGrid"]
-margin_left = 154.0
-margin_right = 304.0
+[node name="MirrorYButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorHBox"]
+margin_left = 164.0
+margin_right = 318.0
 margin_bottom = 25.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -502,9 +563,9 @@ custom_styles/normal = SubResource( 8 )
 custom_fonts/font = SubResource( 6 )
 text = "Mirror Y"
 
-[node name="MirrorZButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorGrid"]
-margin_left = 308.0
-margin_right = 458.0
+[node name="MirrorZButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorHBox"]
+margin_left = 328.0
+margin_right = 483.0
 margin_bottom = 25.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -516,136 +577,150 @@ custom_fonts/font = SubResource( 6 )
 text = "Mirror Z"
 
 [node name="CustomRotationContainer" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 675.0
-margin_right = 458.0
-margin_bottom = 699.0
+margin_top = 712.0
+margin_right = 483.0
+margin_bottom = 736.0
+size_flags_horizontal = 3
 
 [node name="LabelRoll" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/CustomRotationContainer"]
 margin_top = 1.0
-margin_right = 56.0
+margin_right = 32.0
 margin_bottom = 22.0
-size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Roll"
 
 [node name="RollSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/CustomRotationContainer"]
-margin_left = 60.0
-margin_right = 150.0
+margin_left = 36.0
+margin_right = 126.0
 margin_bottom = 24.0
-size_flags_horizontal = 3
+rect_min_size = Vector2( 100, 0 )
 custom_icons/updown = ExtResource( 6 )
 min_value = -360.0
 max_value = 360.0
 
 [node name="LabelPitch" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/CustomRotationContainer"]
-margin_left = 154.0
+margin_left = 130.0
 margin_top = 1.0
-margin_right = 210.0
+margin_right = 170.0
 margin_bottom = 22.0
-size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Pitch"
 
 [node name="PitchSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/CustomRotationContainer"]
-margin_left = 214.0
-margin_right = 304.0
+margin_left = 174.0
+margin_right = 264.0
 margin_bottom = 24.0
-size_flags_horizontal = 3
+rect_min_size = Vector2( 100, 0 )
 custom_icons/updown = ExtResource( 6 )
 min_value = -360.0
 max_value = 360.0
 
 [node name="LabelYaw" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/CustomRotationContainer"]
-margin_left = 308.0
+margin_left = 268.0
 margin_top = 1.0
-margin_right = 364.0
+margin_right = 301.0
 margin_bottom = 22.0
-size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Yaw"
 
 [node name="YawSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/CustomRotationContainer"]
-margin_left = 368.0
-margin_right = 458.0
+margin_left = 305.0
+margin_right = 395.0
 margin_bottom = 24.0
-size_flags_horizontal = 3
+rect_min_size = Vector2( 100, 0 )
 custom_icons/updown = ExtResource( 6 )
 min_value = -360.0
 max_value = 360.0
 
-[node name="ScaleSettingsGrid" type="GridContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 703.0
-margin_right = 458.0
-margin_bottom = 752.0
-columns = 3
-
-[node name="ScaleSizeLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsGrid"]
-margin_right = 150.0
-margin_bottom = 21.0
+[node name="ScaleSettingsContainer" type="VBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 740.0
+margin_right = 483.0
+margin_bottom = 828.0
 size_flags_horizontal = 3
+custom_constants/separation = 8
+
+[node name="ScaleSize" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer"]
+margin_right = 483.0
+margin_bottom = 24.0
+custom_constants/separation = 10
+
+[node name="ScaleSizeLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer/ScaleSize"]
+margin_top = 1.0
+margin_right = 123.0
+margin_bottom = 22.0
 custom_fonts/font = SubResource( 6 )
 text = "Scale Diameter"
+align = 2
 
-[node name="ScalePosLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsGrid"]
-margin_left = 154.0
-margin_right = 304.0
-margin_bottom = 21.0
-size_flags_horizontal = 3
+[node name="SizeScaleSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer/ScaleSize"]
+margin_left = 133.0
+margin_right = 258.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
+custom_icons/updown = ExtResource( 6 )
+min_value = 0.1
+max_value = 5.0
+step = 0.05
+value = 1.0
+
+[node name="ScaleDiameter" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer"]
+margin_top = 32.0
+margin_right = 483.0
+margin_bottom = 56.0
+custom_constants/separation = 10
+
+[node name="ScalePosLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer/ScaleDiameter"]
+margin_top = 1.0
+margin_right = 112.0
+margin_bottom = 22.0
 custom_fonts/font = SubResource( 6 )
 text = "Scale Spacing"
+align = 2
 
-[node name="LinkScaleLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsGrid"]
-margin_left = 308.0
-margin_right = 458.0
-margin_bottom = 21.0
-size_flags_horizontal = 3
+[node name="PosScaleSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer/ScaleDiameter"]
+margin_left = 122.0
+margin_right = 247.0
+margin_bottom = 24.0
+rect_min_size = Vector2( 125, 0 )
+custom_icons/updown = ExtResource( 6 )
+min_value = 0.1
+max_value = 5.0
+step = 0.05
+value = 1.0
+
+[node name="LinkBox" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer"]
+margin_top = 64.0
+margin_right = 483.0
+margin_bottom = 88.0
+
+[node name="LinkScaleCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer/LinkBox"]
+margin_right = 24.0
+margin_bottom = 24.0
+align = 1
+
+[node name="LinkScaleLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsContainer/LinkBox"]
+margin_left = 28.0
+margin_top = 1.0
+margin_right = 114.0
+margin_bottom = 22.0
 custom_fonts/font = SubResource( 6 )
-text = "Link"
-align = 1
-
-[node name="SizeScaleSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsGrid"]
-margin_top = 25.0
-margin_right = 150.0
-margin_bottom = 49.0
-size_flags_horizontal = 3
-custom_icons/updown = ExtResource( 6 )
-min_value = 0.1
-max_value = 5.0
-step = 0.05
-value = 1.0
-
-[node name="PosScaleSpinBox" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsGrid"]
-margin_left = 154.0
-margin_top = 25.0
-margin_right = 304.0
-margin_bottom = 49.0
-size_flags_horizontal = 3
-custom_icons/updown = ExtResource( 6 )
-min_value = 0.1
-max_value = 5.0
-step = 0.05
-value = 1.0
-
-[node name="LinkScaleCheckBox" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/ScaleSettingsGrid"]
-margin_left = 308.0
-margin_top = 25.0
-margin_right = 458.0
-margin_bottom = 49.0
-size_flags_horizontal = 3
-align = 1
+text = "Link Scales"
+align = 2
 
 [node name="PaintballzTree" type="Tree" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 756.0
-margin_right = 458.0
-margin_bottom = 956.0
+margin_top = 832.0
+margin_right = 483.0
+margin_bottom = 1032.0
 rect_min_size = Vector2( 0, 200 )
+size_flags_horizontal = 3
 size_flags_vertical = 3
 hide_root = true
 
 [node name="ShowRawButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 960.0
-margin_right = 458.0
-margin_bottom = 984.0
+margin_top = 1036.0
+margin_right = 483.0
+margin_bottom = 1060.0
+size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
 custom_styles/pressed = SubResource( 7 )
 custom_styles/focus = SubResource( 8 )
@@ -657,8 +732,9 @@ text = "Show Input LNZ"
 [node name="RawLnzContainer" type="VBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 visible = false
 margin_top = 555.0
-margin_right = 420.0
-margin_bottom = 683.0
+margin_right = 400.0
+margin_bottom = 711.0
+size_flags_horizontal = 3
 
 [node name="PaintballzTextEdit" type="TextEdit" parent="VBoxContainer/ScrollContainer/VBoxContainer/RawLnzContainer"]
 margin_right = 420.0
@@ -691,26 +767,29 @@ custom_fonts/font = ExtResource( 5 )
 text = "Copy Preset to LNZ"
 
 [node name="RecolorSeparator" type="HSeparator" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 988.0
-margin_right = 458.0
-margin_bottom = 992.0
+margin_top = 1064.0
+margin_right = 483.0
+margin_bottom = 1068.0
+size_flags_horizontal = 3
 
 [node name="RecolorLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 996.0
-margin_right = 458.0
-margin_bottom = 1017.0
+margin_top = 1072.0
+margin_right = 483.0
+margin_bottom = 1093.0
+size_flags_horizontal = 3
 custom_fonts/font = SubResource( 6 )
 text = "Paintball Recolor"
 align = 1
 
 [node name="RecolorActions" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 1021.0
-margin_right = 458.0
-margin_bottom = 1045.0
+margin_top = 1097.0
+margin_right = 483.0
+margin_bottom = 1121.0
+size_flags_horizontal = 3
 alignment = 1
 
 [node name="AutofillRecolorsButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/RecolorActions"]
-margin_right = 150.0
+margin_right = 158.0
 margin_bottom = 24.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -722,8 +801,8 @@ custom_fonts/font = ExtResource( 5 )
 text = "Autofill"
 
 [node name="ApplyRecolorsButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/RecolorActions"]
-margin_left = 154.0
-margin_right = 304.0
+margin_left = 162.0
+margin_right = 320.0
 margin_bottom = 24.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -735,8 +814,8 @@ custom_fonts/font = ExtResource( 5 )
 text = "Recolor"
 
 [node name="ClearRecolorsButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/RecolorActions"]
-margin_left = 308.0
-margin_right = 458.0
+margin_left = 324.0
+margin_right = 483.0
 margin_bottom = 24.0
 size_flags_horizontal = 3
 custom_styles/hover = SubResource( 7 )
@@ -748,14 +827,25 @@ custom_fonts/font = ExtResource( 5 )
 text = "Clear"
 
 [node name="RecolorRulesContainer" type="VBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 1049.0
-margin_right = 458.0
-margin_bottom = 1049.0
+margin_top = 1125.0
+margin_right = 483.0
+margin_bottom = 1125.0
+size_flags_horizontal = 3
+
+[node name="SpaceSaver" type="HSeparator" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 1129.0
+margin_right = 483.0
+margin_bottom = 1529.0
+rect_min_size = Vector2( 0, 400 )
+size_flags_horizontal = 3
+__meta__ = {
+"_edit_use_anchors_": false
+}
 
 [node name="ResetDefaultsButton" type="Button" parent="VBoxContainer"]
-margin_top = 1096.0
-margin_right = 470.0
-margin_bottom = 1120.0
+margin_top = 1446.0
+margin_right = 495.0
+margin_bottom = 1470.0
 custom_styles/hover = SubResource( 7 )
 custom_styles/pressed = SubResource( 7 )
 custom_styles/focus = SubResource( 8 )

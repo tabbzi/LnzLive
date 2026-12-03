@@ -70,12 +70,15 @@ vec3 get_shifted_color(int palette_index) {
     // Calculate base decade
     int base_decade = color_index - int(mod(float(color_index), 10.0));
 
-    if (transparent_index == 1 && (palette_index <= 9 || palette_index >= 150)) {
-        // Group out-of-bounds ranges together
+    if (base_decade == 10 && transparent_index == 1 && palette_index <= 9) {
+        // Keep indices 0-9 on base decade 10
+         new_palette_index = palette_index;
+    } else if (transparent_index == 1 && (palette_index <= 9 || palette_index >= 150)) {
         if (palette_index == 0) {
+            // For color 0, drop 2 ramps -21 from base decade and true modulo wrap by 120 for positive index
             new_palette_index = ((base_decade - 21) % 120 + 120) % 120;
         } else {
-            // Apply raw offset and wrap around 256
+            // For colors 1-9 and 150-255, apply raw offset and wrap around 256
             int offset = base_decade - 10;
             new_palette_index = (palette_index + offset) % 256;
             
@@ -198,6 +201,13 @@ vec3 apply_palette_shift(int palette_index) {
     if (transparent_index > 0) {
         if (transparent_index == 1 || (effective_index >= transparent_index && effective_index < transparent_index + 10)) {
             return get_shifted_color(effective_index);
+        } else {
+            int target_decade = transparent_index - int(mod(float(transparent_index), 10.0));
+            int current_decade = effective_index - int(mod(float(effective_index), 10.0));
+            
+            if (current_decade == target_decade) {
+                return get_shifted_color(effective_index);
+            }
         }
     }
 
@@ -220,35 +230,40 @@ void fragment() {
     // FUZZING
     st.x -= circle_fuzz_shift(ball_size, fuzz_amount, FRAGCOORD.y - c.y);
 
+    // Determine if this paintball is actively textured
+    int texture_limit = is_babyz_mode ? 230 : 150;
+    bool is_textured = !render_flat_colors && has_texture && color_index >= 10 && color_index < texture_limit;
+
     // OUTLINING
     float pct2 = 0.0;
     vec2 st2 = st;
-    int modified_outline = outline;
+    int effective_outline = is_textured ? -1 : outline;
+    int modified_outline = effective_outline;
 
-    if(outline == -1) {
+    if (effective_outline == -1) {
         // no outline
         modified_outline = 0;
     }
-    else if(outline == 0) {
+    else if (effective_outline == 0) {
         // one sided outline
         st2.x -= 1.0;
         vec2 vec = st2 - c;
         pct2 = step(length(vec), float(ball_size) / 2.0);
         modified_outline = 0;
     }
-    else if (outline == -2) {
+    else if (effective_outline == -2) {
         // one sided outline
         st2.x += 1.0;
         vec2 vec = st2 - c;
         pct2 = step(length(vec), float(ball_size) / 2.0);
         modified_outline = 0;
     }
-    else if (outline > 1) {
+    else if (effective_outline > 1) {
         vec2 vec = st2 - c;
         pct2 = step(length(vec), float(ball_size) / 2.0);
         modified_outline -= 1;
     }
-    else if (outline == 1) {
+    else if (effective_outline == 1) {
         // dotted outline
         float side = sign(st2.x - c.x);
         st2.x -= 1.0 * side;
@@ -256,7 +271,7 @@ void fragment() {
         pct2 = step(length(vec), float(ball_size) / 2.0);
         modified_outline = 0;
     }
-    else if (outline < -1) {
+    else if (effective_outline < -1) {
         // use as debug for now
         float side = sign(st2.x - c.x);
         float side2 = sign(st2.y - c.y);
@@ -280,18 +295,16 @@ void fragment() {
 
     pct *= base_pct;
 
-    if(outline != -1)   
+    if (effective_outline != -1)   
         pct2 -= pct;
 
     pct2 *= base_pct;
 
     // TEXTURING & QUANTIZING
-    // Maps screen or object space to UVs, handling texture atlas rects and texture tiling
-    int texture_limit = is_babyz_mode ? 230 : 150;
     vec3 texture_color;
     bool is_transparent = false;
 
-    if (!render_flat_colors && has_texture && color_index >= 10 && color_index < texture_limit) {
+    if (is_textured) {
         vec2 offset = FRAGCOORD.xy - center_fragcoord;
         vec2 tex_coords = calculate_uvs(offset);
 
@@ -307,11 +320,13 @@ void fragment() {
         }
     } else {
         // untextured, if range check failed or has_texture is false
-        texture_color = texture(palette, vec2(float(color_index) / 255.0, 0.0)).rgb;
+        int fill_idx = color_index == 0 ? 244 : color_index;
+        texture_color = texture(palette, vec2(float(fill_idx) / 255.0, 0.0)).rgb;
         is_transparent = false;
     }
     
-    vec3 outline_color = texture(palette, vec2(float(outline_color_index) / 255.0, 0.0)).rgb;
+    int outline_idx = outline_color_index == 0 ? 244 : outline_color_index;
+    vec3 outline_color = texture(palette, vec2(float(outline_idx) / 255.0, 0.0)).rgb;
     ALBEDO = vec3(pct * texture_color.rgb + pct2 * outline_color.rgb);
 
     // Adjust ALPHA based on conditions
@@ -366,8 +381,8 @@ void vertex() {
     vert_in_clip_space.z += 0.0001 + (z_add * 0.00005);
 
     float b = (float(ball_size) / 2.0 + float(fuzz_amount + 3)) / (VIEWPORT_SIZE.x / 2.0);
-    vert_in_clip_space.x = center_clip_space.x + b * sign(vert_in_clip_space.x);
-    vert_in_clip_space.y = center_clip_space.y + b * sign(vert_in_clip_space.y);
+    vert_in_clip_space.x = center_clip_space.x + b * sign(VERTEX.x);
+    vert_in_clip_space.y = center_clip_space.y + b * sign(VERTEX.y);
     
     VERTEX = vert_in_clip_space;
 }"
