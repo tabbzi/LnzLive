@@ -11,6 +11,7 @@ signal paintball_mouse_exit()
 export var base_ball_no: int = 0
 export var base_ball_position: Vector3 = Vector3.ZERO setget set_base_ball_position
 export var base_ball_size: int = 10 setget set_base_ball_size
+export var base_ball_fuzz: int = 0 setget set_base_ball_fuzz
 export var visible_override: bool = true setget set_visible
 export var omitted: bool = false
 export var paint_layer_id: int = -1
@@ -20,6 +21,7 @@ export var palette = LnzLiveUtils.DEFAULT_PALETTE setget set_palette
 export var transparency_on: bool = true setget set_transparency
 export var render_flat_colors: bool = false setget set_render_flat_colors
 export var tile_texture: bool = true setget set_tile_texture
+export var surface_mode: bool = true setget set_surface_mode
 
 var entries: Array = []
 var _surface_materials: Array = []
@@ -177,6 +179,9 @@ func _configure_surface_material(mat: ShaderMaterial, key) -> void:
 	mat.set_shader_param("render_flat_colors", render_flat_colors)
 	mat.set_shader_param("base_world_position", base_ball_position)
 	mat.set_shader_param("base_ball_size", base_ball_size)
+	mat.set_shader_param("base_ball_fuzz", 0)
+	mat.set_shader_param("fuzz_offsets", LnzLiveUtils.circle_fuzz_texture())
+	mat.set_shader_param("surface_mode", surface_mode)
 
 	if key != null:
 		var tex_info = key as Array
@@ -223,6 +228,12 @@ func set_base_ball_size(new_value: int) -> void:
 		if is_instance_valid(mat):
 			mat.set_shader_param("base_ball_size", new_value)
 
+func set_base_ball_fuzz(new_value: int) -> void:
+	base_ball_fuzz = clamp(int(new_value), 0, 7)
+	for mat in _surface_materials:
+		if is_instance_valid(mat):
+			mat.set_shader_param("base_ball_fuzz", base_ball_fuzz)
+
 func set_palette(new_value) -> void:
 	if new_value != null:
 		palette = new_value
@@ -264,6 +275,12 @@ func set_tile_texture(enabled: bool) -> void:
 	for mat in _surface_materials:
 		if is_instance_valid(mat):
 			mat.set_shader_param("tile_texture", enabled)
+
+func set_surface_mode(enabled: bool) -> void:
+	surface_mode = enabled
+	for mat in _surface_materials:
+		if is_instance_valid(mat):
+			mat.set_shader_param("surface_mode", enabled)
 
 func update_base_ball_size_and_origins(new_size: int, new_entries: Array) -> void:
 	if new_size != base_ball_size:

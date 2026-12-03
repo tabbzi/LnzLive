@@ -1488,13 +1488,16 @@ func generate_balls(all_ball_data: Dictionary, species: int, texture_list: Array
 				group_node.set_palette(palette)
 				group_node.set_render_flat_colors(render_flat_colors_global)
 				group_node.tile_texture = not lnz.no_texture_rotate.has(key)
+				group_node.set_surface_mode(true)
 				group_node.base_ball_size = base_data.size
+				group_node.base_ball_fuzz = base_node.fuzz_amount if "fuzz_amount" in base_node else 0
 				group_node.base_ball_position = base_node.global_transform.origin
 				group_node.build_mesh(entries)
 			else:
 				if need_mesh_build:
 					group_node.update_base_ball_size_and_origins(base_data.size, entries)
 				group_node.base_ball_position = base_node.global_transform.origin
+				group_node.base_ball_fuzz = base_node.fuzz_amount if "fuzz_amount" in base_node else 0
 
 			group_node.omitted = is_omitted
 			if is_omitted:
@@ -1890,7 +1893,8 @@ func _update_paintball_transforms():
 		for pb_node in paintball_map[key]:
 			if is_instance_valid(pb_node):
 				pb_node.base_ball_position = new_global_pos
-				pb_node.base_ball_fuzz = base_node.fuzz_amount
+				if pb_node.has_method("set_base_ball_fuzz"):
+					pb_node.base_ball_fuzz = base_node.fuzz_amount
 
 func _update_whisker_position(visual_line: Spatial, start_node: Spatial, end_node: Spatial):
 	var start_pos = start_node.global_transform.origin
@@ -2362,80 +2366,6 @@ func normalize_ball_size(size: float, scale: float) -> float:
 	var s = max(1, round((size - 2) * (scale / 255.0)))
 	s -= 1 - fmod(s, 2)
 	return max(1, s)
-
-func _clear_hidden_state_lists():
-	_hidden_balls.clear()
-	_hidden_lines.clear()
-	_hidden_polygons.clear()
-	_hidden_paintballs.clear()
-
-func _clear_paintball_list(node_list: Array, data_list: Array):
-	for node in node_list:
-		if is_instance_valid(node):
-			node.queue_free()
-	node_list.clear()
-	data_list.clear()
-
-func _select_option_item(option_button: OptionButton, name: String):
-	for i in range(option_button.get_item_count()):
-		if option_button.get_item_text(i) == name:
-			option_button.select(i)
-			break
-
-func _index_ball_to_feature(map: Dictionary, ball_no: int, index: int):
-	if not map.has(ball_no):
-		map[ball_no] = []
-	map[ball_no].append(index)
-
-func auto_paintball_world_offset(pb_data, base_node):
-	return pb_data.position * (base_node.ball_size / 2.0) * pixel_world_size
-
-func make_paintball_adapter(src):
-	return {
-		"color": src.color_index,
-		"outline_color": src.outline_color_index,
-		"outline": src.outline,
-		"fuzz": src.fuzz,
-		"texture": src.texture_id,
-		"group": src.group
-	}
-
-func _apply_tile_texture_settings(node, key, tile_when_absent: bool):
-	if lnz.no_texture_rotate.has(key):
-		node.set_tile_texture(false)
-		if lnz.quadrant_balls.has(key):
-			node.use_quadrants = true
-	elif tile_when_absent:
-		node.set_tile_texture(true)
-
-func apply_shader_settings(node):
-	if node.has_node("MeshInstance") and is_instance_valid(node.get_node("MeshInstance")):
-		var mat = node.get_node("MeshInstance").material_override
-		if mat:
-			mat.set_shader_param("texture_rotation_mode", _shader_rotation_mode)
-			mat.set_shader_param("texture_rotation_input", _shader_rotation_input)
-			mat.set_shader_param("texture_affected_by_size", _shader_affected_by_size)
-			mat.set_shader_param("texture_affected_by_rotation", _shader_affected_by_rotation)
-			mat.set_shader_param("render_flat_colors", render_flat_colors_global)
-
-func apply_visual_properties(node, data, texture_list, palette, fallback_texture = null):
-	apply_shader_settings(node)
-	node.color_index = data.color_index
-	node.outline_color_index = data.outline_color_index
-	node.outline = data.outline
-	node.ball_size = get_real_ball_size(data.size)
-	node.fuzz_amount = data.fuzz
-	node.palette = palette
-	if data.texture_id >= 0 and data.texture_id < texture_list.size():
-		var tex = load_texture_from_list(data.texture_id, texture_list)
-		if tex:
-			node.texture = tex
-			var tex_info = texture_list[data.texture_id]
-			node.transparent_color = tex_info.transparent_color
-			if tex_info.has("texture_size") and tex_info.texture_size != null:
-				node.texture_size = tex_info.texture_size
-	elif fallback_texture != null:
-		node.texture = fallback_texture
 
 func get_real_ball_size(ball_size):
 	return ball_size

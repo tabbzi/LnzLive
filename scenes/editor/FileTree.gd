@@ -907,6 +907,10 @@ func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, s
 		print("[WARNING] FileTree: scan_local_textures: directory not found, will create on texture import")
 		return
 
+	dir.list_dir_begin(true, true)
+	var filename: String = dir.get_next()
+	var file: File = File.new()
+
 	while filename != "":
 		if dir.current_is_dir() and filename != "." and filename != ".." and not scoped:
 			var folder: TreeItem = create_item(parent_item)

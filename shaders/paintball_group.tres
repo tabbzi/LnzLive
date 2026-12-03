@@ -16,9 +16,11 @@ const int TRANSPARENT_COLOR_INDEX = 253;
 
 uniform bool render_flat_colors = false;
 
-uniform vec3 base_world_position;
-uniform int base_ball_size = 1;
-uniform bool transparency_on = true;
+ uniform vec3 base_world_position;
+ uniform sampler2D fuzz_offsets;
+ uniform int base_ball_size = 1;
+ uniform int base_ball_fuzz = 0;
+ uniform bool transparency_on = true;
 uniform sampler2D palette: hint_white;            // 256-color palette lookup
 uniform sampler2D petz_palette: hint_white;       // 256-color palette lookup (base Petz palette)
 uniform bool is_atlas = false;
@@ -29,8 +31,10 @@ uniform vec2 texture_size_raw;                    // actual texture image size f
 uniform sampler2D ball_texture: hint_white;
 uniform vec3 z_center_pet_world = vec3(0.0);
 
-uniform vec3 rotation = vec3(0.0);                // rotation in Euler angles
-uniform float tiling_unit = 128.0;                // global tiling scale (Reflet: tiles every 128 units in UV space)
+ uniform vec3 rotation = vec3(0.0);                // rotation in Euler angles
+ uniform float tiling_unit = 128.0;                // global tiling scale (Reflet: tiles every 128 units in UV space)
+
+ uniform bool surface_mode = true;                // optional final Paint Ballz field
 
 varying flat float v_fuzz_amount;
 varying flat float v_ball_size;
@@ -50,11 +54,13 @@ varying flat float z_center_pet;
 
 varying flat vec3 view_forward;
 
-// Pseudorandom jitter values for rendering fuzz
-float random (float x) {
-    return fract(sin(dot(vec2(x),
-                         vec2(12.9898,78.233)))*
-        43758.5453123);
+// Petz uses one deterministic sideways shift per circle row and fuzz variant.
+float circle_fuzz_shift(int diameter, int fuzz, float row_offset) {
+    float d = clamp(float(diameter), 1.0, 129.0);
+    float row = clamp(floor((d - 1.0) / 2.0 - row_offset), 0.0, d - 1.0);
+    float index = float(clamp(fuzz, 0, 7)) * 8385.0 + d * (d - 1.0) / 2.0 + row;
+    vec2 uv = (vec2(mod(index, 512.0), floor(index / 512.0)) + vec2(0.5)) / vec2(512.0, 256.0);
+    return round(texture(fuzz_offsets, uv).r * 255.0) - 7.0;
 }
 
 // Apply z-based palette shifts (z-shading)
@@ -238,7 +244,7 @@ void fragment() {
     // Discard paintballz going in vectors from ballz centers away from camera
     vec3 view_normal = (INV_CAMERA_MATRIX * vec4(v_pb_normal, 0.0)).xyz;
 
-    if (view_normal.z < -0.05) {
+    if (surface_mode && view_normal.z < -0.05) {
         discard;
     }
 
@@ -254,10 +260,7 @@ void fragment() {
     vec2 st = FRAGCOORD.xy;
 
     // FUZZING
-    float r = random(st.y - c.y);
-    r = (r * 2.0) - 1.0;
-    r *= float(safe_fuzz_amount);
-    st.x += floor(r);
+    st.x -= circle_fuzz_shift(safe_ball_size, safe_fuzz_amount, FRAGCOORD.y - c.y);
 
     // Determine if this paintball is actively textured
     int texture_limit = is_babyz_mode ? 230 : 150;
@@ -307,7 +310,9 @@ void fragment() {
     }
 
     // DRAWING
-    vec2 vector_from_base_center = st - b;
+    vec2 base_st = FRAGCOORD.xy;
+    base_st.x -= circle_fuzz_shift(int(base_ball_size), base_ball_fuzz, FRAGCOORD.y - b.y);
+    vec2 vector_from_base_center = base_st - b;
     vec2 vector_from_center = st - c;
     
     float base_pct = step(length(vector_from_base_center), (float(base_ball_size) / 2.0));
@@ -417,6 +422,7 @@ shader_param/palette_size = 256
 shader_param/render_flat_colors = false
 shader_param/base_world_position = null
 shader_param/base_ball_size = 1
+shader_param/base_ball_fuzz = 0
 shader_param/transparency_on = true
 shader_param/is_atlas = false
 shader_param/atlas_rect = null
@@ -426,3 +432,4 @@ shader_param/texture_size_raw = null
 shader_param/z_center_pet_world = Vector3( 0, 0, 0 )
 shader_param/rotation = Vector3( 0, 0, 0 )
 shader_param/tiling_unit = 128.0
+shader_param/surface_mode = true

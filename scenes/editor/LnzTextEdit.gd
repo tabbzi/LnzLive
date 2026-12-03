@@ -2375,6 +2375,53 @@ func _remap_ball_reference_row(row: Dictionary, deleted_ids: Array):
 		return null
 	return line
 
+func _addball_deletion_text_batch(ball_ids: Array, first_addball: int):
+	var token_pattern = RegEx.new()
+	token_pattern.compile("[^\\s,]+")
+	var rows = []
+	var addball_lines = []
+	var variant_addballs = []
+	var section = ""
+	var in_variant = false
+	for line in text.split("\n"):
+		var content = line.split(";", true, 1)[0].split("//", true, 1)[0]
+		var data = content.strip_edges()
+		if data.begins_with("[") and data.find("]") != -1:
+			section = data.substr(1, data.find("]") - 1)
+			in_variant = false
+		elif data.begins_with("#"):
+			in_variant = data != "##"
+		var fields = []
+		if not data.empty() and not data.begins_with("#") and not data.begins_with("["):
+			if BALL_REFERENCE_COLUMNS.has(section) or section in ["Fur Markings", "Fur Pattern Balls"]:
+				fields = token_pattern.search_all(content)
+		if section == "Add Ball" and fields.size() >= 12 and fields[0].get_string().is_valid_integer():
+			if in_variant:
+				variant_addballs.append({"row": rows.size(), "base": int(fields[0].get_string())})
+			else:
+				addball_lines.append(rows.size())
+		rows.append({"line": line, "section": section, "fields": fields})
+
+	var deleted_ids = Array(ball_ids)
+	deleted_ids.sort()
+	var last_deleted_line = addball_lines[deleted_ids.back() - first_addball]
+	for variant in variant_addballs:
+		if variant.row < last_deleted_line or deleted_ids.has(variant.base):
+			return null
+	var deleted_rows = {}
+	for id in deleted_ids:
+		deleted_rows[addball_lines[id - first_addball]] = true
+
+	var result = PoolStringArray()
+	for i in range(rows.size()):
+		if deleted_rows.has(i):
+			continue
+		var row = rows[i]
+		var rewritten = _remap_ball_reference_row(row, deleted_ids)
+		if rewritten != null:
+			result.append(rewritten)
+	return result.join("\n")
+
 func update_lnz_section_one_value(section_name, val1):
 	var bounds = get_section_bounds(section_name)
 	if bounds.empty():
@@ -3997,9 +4044,10 @@ func move_ball(ball_no: int, new_pos: Vector3):
 	var section = "[Add Ball]" if is_addball else "[Move]"
 	var bounds = get_section_bounds(section)
 	var line_index = -1
+	var section_tag = "[Move]"
 	if is_addball:
 		section_tag = "[Add Ball]"
-	var bounds = _ensure_section_exists(section_tag)
+	bounds = _ensure_section_exists(section_tag)
 	if bounds.empty():
 		if section_tag == "[Move]":
 			bounds = _ensure_section_exists("[Move]")
@@ -4471,42 +4519,25 @@ func batch_unomit_balls(ball_ids: Array) -> void:
 			i += 1
 	commit_full_snapshot("Unomitted Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
-func batch_delete_balls(ball_ids: Array) -> void:
+func batch_delete_addballs(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
-	save_backup()
-	var deleted = []
+	var addball_ids: Array = []
 	for ball_no in ball_ids:
 		if ball_no < 0:
 			continue
-		var is_addball = ball_no >= KeyBallsData.max_base_ball_num
-		if is_addball:
-			var line_no = find_line_in_addball_section(ball_no - KeyBallsData.max_base_ball_num)
-			if line_no != -1:
-				select(line_no, 0, line_no + 1, 0)
-				cut()
-				deleted.append(ball_no)
-	_update_all_references(0) if not deleted.empty() else null
-	if not deleted.empty():
-		save_file(true)
-		commit_full_snapshot("Deleted Addballz %s" % LnzLiveUtils.format_ball_ranges(deleted))
-
-func batch_delete_base_balls(ball_ids: Array) -> void:
-	if ball_ids.empty():
+		if ball_no >= KeyBallsData.max_base_ball_num:
+			addball_ids.append(ball_no)
+	if addball_ids.empty():
 		return
 	save_backup()
-	var deleted = []
-	for ball_no in ball_ids:
-		if ball_no < 0 or ball_no >= KeyBallsData.max_base_ball_num:
-			continue
-		var line_no = find_line_in_ball_section(ball_no)
-		if line_no != -1:
-			select(line_no, 0, line_no + 1, 0)
-			cut()
-			deleted.append(ball_no)
-	if not deleted.empty():
-		save_file(true)
-		commit_full_snapshot("Deleted Ballz %s" % LnzLiveUtils.format_ball_ranges(deleted))
+	commit_full_snapshot("Before deleting Add Ballz %s" % LnzLiveUtils.format_ball_ranges(addball_ids))
+	var updated_text = _addball_deletion_text_batch(addball_ids, KeyBallsData.max_base_ball_num)
+	if updated_text == null:
+		return
+	_set_text_preserve(updated_text)
+	save_file(true)
+	commit_full_snapshot("Deleted Addballz %s" % LnzLiveUtils.format_ball_ranges(addball_ids))
 
 func batch_comment_linez_for_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
