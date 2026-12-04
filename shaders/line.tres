@@ -24,11 +24,11 @@ uniform int l_color_index = 0;
 uniform int r_color_index = 0;
 uniform int full_outline = 0;
 uniform int draw_order = 0;
-varying flat vec2 center_of_line;
-varying flat vec2 center_of_line_screen_uv;
+varying vec2 center_of_line;
+varying vec2 center_of_line_screen_uv;
 varying float line_width_in_pixels;
-varying flat vec2 uv_to_flat;
-varying flat vec2 normal_v;
+varying vec2 uv_to_flat;
+varying vec2 normal_v;
 uniform vec3 ball_world_pos1 = vec3(0.0);
 uniform vec3 ball_world_pos2 = vec3(0.0);
 uniform sampler2D line_texture: hint_white;
@@ -44,8 +44,8 @@ uniform vec2 texture_size_raw;                    // actual texture image size f
 varying vec2 uv_mod;
 varying vec2 max_x;
 uniform bool has_texture = false;
-varying flat float z_center_line;
-varying flat float z_center_pet;
+varying float z_center_line;
+varying float z_center_pet;
 uniform vec3 z_center = vec3(0.0);
 uniform bool highlight = false;
 
@@ -68,11 +68,11 @@ vec3 get_shifted_color(int palette_index) {
     } else if (transparent_index == 1 && (palette_index <= 9 || palette_index >= 150)) {
         if (palette_index == 0) {
             // For color 0, drop 2 ramps -21 from base decade and true modulo wrap by 120 for positive index
-            new_palette_index = ((base_decade - 21) % 120 + 120) % 120;
+            new_palette_index = int(mod(mod(float(base_decade - 21), 120.0) + 120.0, 120.0));
         } else {
             // For colors 1-9 and 150-255, apply raw offset and wrap around 256
             int offset = base_decade - 10;
-            new_palette_index = (palette_index + offset) % 256;
+            new_palette_index = int(mod(float(palette_index + offset), 256.0));
             
             // Handle negative wrap in case base decade is 0
             if (new_palette_index < 0) {
@@ -214,7 +214,7 @@ void fragment() {
     } else {
         if (!render_flat_colors && has_texture && color_index >= 10 && color_index < texture_limit) {
             float raw_val = texture(line_texture, tex_coords).r;
-            int palette_index = int(round(raw_val * 255.0));
+            int palette_index = int(floor(raw_val * 255.0 + 0.5));
 
             is_transparent = (palette_index == TRANSPARENT_COLOR_INDEX);
 

@@ -62,22 +62,23 @@ uniform int highlight_color_index = -1;           // -1 for none
 uniform bool hide_fill = false;
 uniform bool hide_outline = false;
 
-varying flat vec2 center_fragcoord;               // coordinate of ball center
-varying flat vec4 center_view;                    // view angle for billboarding textures
-varying flat float z_center_ball;                 // depth at ball center for z-shading
-varying flat float z_center_pet;                  // depth at pet origin for z-shading
+varying vec2 center_fragcoord;               // coordinate of ball center
+varying vec4 center_view;                    // view angle for billboarding textures
+varying float z_center_ball;                 // depth at ball center for z-shading
+varying float z_center_pet;                  // depth at pet origin for z-shading
 
 varying vec2 mesh_pos;                            // pet‐local XY
 
-varying flat vec3 view_forward;
+varying vec3 view_forward;
 
 // Petz uses one deterministic sideways shift per circle row and fuzz variant.
 float circle_fuzz_shift(int diameter, int fuzz, float row_offset) {
     float d = clamp(float(diameter), 1.0, 129.0);
     float row = clamp(floor((d - 1.0) / 2.0 - row_offset), 0.0, d - 1.0);
-    float index = float(clamp(fuzz, 0, 7)) * 8385.0 + d * (d - 1.0) / 2.0 + row;
+    float clamped_fuzz = clamp(float(fuzz), 0.0, 7.0);
+    float index = clamped_fuzz * 8385.0 + d * (d - 1.0) / 2.0 + row;
     vec2 uv = (vec2(mod(index, 512.0), floor(index / 512.0)) + vec2(0.5)) / vec2(512.0, 256.0);
-    return round(texture(fuzz_offsets, uv).r * 255.0) - 7.0;
+    return floor(texture(fuzz_offsets, uv).r * 255.0 + 0.5) - 7.0;
 }
 
 // Apply z-based palette shifts (z-shading)
@@ -93,11 +94,11 @@ vec3 get_shifted_color(int palette_index) {
     } else if (transparent_index == 1 && (palette_index <= 9 || palette_index >= 150)) {
         if (palette_index == 0) {
             // For color 0, drop 2 ramps -21 from base decade and true modulo wrap by 120 for positive index
-            new_palette_index = ((base_decade - 21) % 120 + 120) % 120;
+            new_palette_index = int(mod(mod(float(base_decade - 21), 120.0) + 120.0, 120.0));
         } else {
             // For colors 1-9 and 150-255, apply raw offset and wrap around 256
             int offset = base_decade - 10;
-            new_palette_index = (palette_index + offset) % 256;
+            new_palette_index = int(mod(float(palette_index + offset), 256.0));
             
             // Handle negative wrap in case base decade is 0
             if (new_palette_index < 0) {
@@ -405,7 +406,7 @@ void fragment() {
         vec2 tex_coords = calculate_uvs(offset);
 
         float raw_val = texture(ball_texture, tex_coords).r;
-        int palette_index = int(round(raw_val * 255.0));
+        int palette_index = int(floor(raw_val * 255.0 + 0.5));
 
         is_transparent = (palette_index == TRANSPARENT_COLOR_INDEX);
 
@@ -560,8 +561,16 @@ void vertex() {
     mat4 original_mv = INV_CAMERA_MATRIX * WORLD_MATRIX;
     view_forward = normalize(original_mv[2].xyz);
     
-    // Billboarding textures aligned to camera view
-    MODELVIEW_MATRIX = INV_CAMERA_MATRIX * mat4(CAMERA_MATRIX[0],CAMERA_MATRIX[1],CAMERA_MATRIX[2],WORLD_MATRIX[3]);
+    // Billboarding: keep view-space translation, reset rotation to identity
+    // INV_CAMERA_MATRIX * mat4(CAMERA_MATRIX[0..2], WORLD_MATRIX[3]) simplifies to
+    // mat4(eye basis, (INV_CAMERA_MATRIX * WORLD_MATRIX)[3])
+    // because INV_CAMERA_MATRIX * CAMERA_MATRIX = I (identity) for the rotation part
+    MODELVIEW_MATRIX = mat4(
+        vec4(1.0, 0.0, 0.0, 0.0),
+        vec4(0.0, 1.0, 0.0, 0.0),
+        vec4(0.0, 0.0, 1.0, 0.0),
+        original_mv[3]
+    );
     
     // Computes Z-depth of the object center compared to pet root for dynamic palette shifts
     z_center_ball = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).z;

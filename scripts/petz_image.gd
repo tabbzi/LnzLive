@@ -130,7 +130,7 @@ static func _load_palette(image: Image) -> int:
 	if not texture is Texture:
 		return ERR_CANT_OPEN
 	var source: Image = texture.get_data()
-	if source == null or source.empty():
+	if source == null or source.get_width() <= 0 or source.get_height() <= 0:
 		return ERR_CANT_OPEN
 	image.copy_from(source)
 	return OK
