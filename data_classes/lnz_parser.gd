@@ -65,7 +65,7 @@ var eyelid_color: int = 244
 var leg_extensions: Vector2 = Vector2(0, 0)
 var body_extension: int = 0
 var face_extension: int = 0
-var ear_extension: int = 0
+var ear_extension: int = 100
 var head_enlargement: Vector2 = Vector2(100, 0)
 var foot_enlargement: Vector2 = Vector2(100, 0)
 var moves: Array = []
@@ -122,7 +122,7 @@ func reset_parsed_data() -> void:
 	leg_extensions = Vector2(0, 0)
 	body_extension = 0
 	face_extension = 0
-	ear_extension = 0
+	ear_extension = 100
 	head_enlargement = Vector2(100, 0)
 	foot_enlargement = Vector2(100, 0)
 	palette = null
@@ -598,8 +598,7 @@ func get_project_balls(reader: VirtualFileLineReader) -> void:
 		project_ball.append({
 			"fixed_ball": line.fixed_ball,
 			"project_ball": line.project_ball,
-			"min_projection": amount - 50,
-			"max_projection": amount + 50,
+			"amount": amount,
 			"comment": ""
 		})
 
