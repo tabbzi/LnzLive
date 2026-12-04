@@ -17,6 +17,7 @@ export var texture_id = -1
 export var outline_color_index = 0
 export var add_group = 0
 export var anchor_ball = -1
+export var rot_bytes: Vector3 = Vector3.ZERO
 
 
 func _init(
@@ -49,3 +50,4 @@ func _init(
 	self.outline_color_index = outline_color_index
 	self.add_group = add_group
 	self.anchor_ball = anchor_ball
+	self.rot_bytes = Vector3.ZERO

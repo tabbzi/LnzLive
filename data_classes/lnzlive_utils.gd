@@ -1394,6 +1394,115 @@ static func find_closest_color(colors: Array, target: Color) -> Color:
 	var idx = find_closest_color_index(colors, target)
 	return colors[idx]
 
+static func visual_size_to_lnz_size_snapped(target_visual: float, engine_scale: float) -> float:
+	if engine_scale <= 0.0:
+		return 0.0
+	var raw: int = int(((target_visual / engine_scale) + 2.0) * 256.0)
+	var s: int = raw if raw > 0 else 1
+	s -= 1 - (s & 1)
+	return float(s if s > 0 else 1)
+
+static func lnz_to_visual_size_fixedpoint(lnz_size: float, engine_scale: float) -> float:
+	if engine_scale <= 0.0:
+		return 0.0
+	return (lnz_size * engine_scale) / 256.0
+
+static func radius_from_lnz_size(lnz_size: float, engine_scale: float) -> float:
+	if engine_scale <= 0.0:
+		return 0.0
+	return (lnz_size * engine_scale) / 512.0
+
+static func s16(v: int) -> int:
+	v = v & 0xFFFF
+	if v >= 32768:
+		return v - 65536
+	return v
+
+static func s32(v: int) -> int:
+	v = v & 0xFFFFFFFF
+	if v >= 2147483648:
+		return v - 4294967296
+	return v
+
+static func trunc_div(a: int, b: int) -> int:
+	# truncating integer division that rounds towards zero (game behavior)
+	if b == 0:
+		return 0
+	var sgn: int = -1 if ((a < 0) != (b < 0)) else 1
+	var qa: int = abs(a)
+	var qb: int = abs(b)
+	var q: int = int(qa / qb)
+	return sgn * q
+
+static func _build_cos_table() -> Array:
+	# 256-entry cosine table scaled by 256 (half-away-from-zero rounding)
+	# cos_table[i] = round(cos(2*PI*i/256) * 256)
+	var table: Array = []
+	table.resize(256)
+	for i in range(256):
+		var angle: float = 2.0 * 3.14159265358979 / 256.0 * float(i)
+		var raw: float = cos(angle) * 256.0
+		# Half-away-from-zero rounding
+		table[i] = int(raw + 0.5) if raw >= 0.0 else int(raw - 0.5)
+	return table
+
+static func _build_sin_table() -> Array:
+	# 256-entry sine table (quarter-cycle shift)
+	# sin(x) = cos(x - 64)
+	var cos_table: Array = _build_cos_table()
+	var table: Array = []
+	table.resize(256)
+	for i in range(256):
+		table[i] = cos_table[(i - 64) & 255]
+	return table
+
+static func _get_cos_table() -> Array:
+	if Engine.has_meta("cos_table"):
+		return Engine.get_meta("cos_table")
+	var table: Array = _build_cos_table()
+	Engine.set_meta("cos_table", table)
+	return table
+
+static func _get_sin_table() -> Array:
+	if Engine.has_meta("sin_table"):
+		return Engine.get_meta("sin_table")
+	var table: Array = _build_sin_table()
+	Engine.set_meta("sin_table", table)
+	return table
+
+static func s_rotate_point(pos: Vector3, rot_bytes: Vector3) -> Vector3:
+	var cos_table: Array = _get_cos_table()
+	var sin_table: Array = _get_sin_table()
+	var x: int = int(pos.x)
+	var y: int = int(pos.y)
+	var z: int = int(pos.z)
+	
+	# XZ rotation using byte 7 (rot_bytes.y)
+	var c1: int = cos_table[int(rot_bytes.y) & 255]
+	var s1: int = sin_table[int(rot_bytes.y) & 255]
+	var nx1: int = s32(s32(x * c1) + s32(z * s1)) >> 8
+	var nz1: int = s32(s32(z * c1) - s32(x * s1)) >> 8
+	x = nx1
+	z = nz1
+	
+	# XY rotation using byte 8 (rot_bytes.z)
+	var c2: int = cos_table[int(rot_bytes.z) & 255]
+	var s2: int = sin_table[int(rot_bytes.z) & 255]
+	var nx2: int = s32(s32(x * c2) - s32(y * s2)) >> 8
+	var ny2: int = s32(s32(y * c2) + s32(x * s2)) >> 8
+	x = nx2
+	y = ny2
+	
+	# YZ rotation using byte 6 (rot_bytes.x)
+	var c3: int = cos_table[int(rot_bytes.x) & 255]
+	var s3: int = sin_table[int(rot_bytes.x) & 255]
+	var ny3: int = s32(s32(y * c3) + s32(z * s3)) >> 8
+	var nz3: int = s32(s32(z * c3) - s32(y * s3)) >> 8
+	y = ny3
+	z = nz3
+	
+	return Vector3(float(x), float(y), float(z))
+
 static func sanitize_filename(name: String) -> String:
 	var sanitized := ""
 	var regex := RegEx.new()

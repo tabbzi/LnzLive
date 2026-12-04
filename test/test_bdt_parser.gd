@@ -39,8 +39,10 @@ func test_bundled_species_animation_frames():
 		for frame in [0, offsets.size() - 1]:
 			stream.seek(offsets[frame] + 12)
 			var tag: int = stream.get_u16()
-			assert_eq(parser.frames[frame].size(), header.num_balls)
-			for ball in parser.frames[frame]:
+			var frame_data = parser.frames[frame]
+			var frame_balls = frame_data["balls"] if typeof(frame_data) == TYPE_DICTIONARY else frame_data
+			assert_eq(frame_balls.size(), header.num_balls)
+			for ball in frame_balls:
 				var position: Vector3 = Vector3(stream.get_16(), stream.get_16(), stream.get_16())
 				var rotation: Vector3 = Vector3(stream.get_8(), stream.get_8(), stream.get_8())
 				stream.get_8()
