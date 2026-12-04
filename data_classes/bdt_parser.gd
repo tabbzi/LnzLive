@@ -108,7 +108,23 @@ func _init(filename: String, frame_indexes: Array, balls_num: int):
 			)
 
 		if balls.size() == balls_num:
-			frames.append(balls)
+			var size_delta_count: int = _read_s16(file)
+			if file.eof_reached():
+				print("[WARNING] BdtParser: EOF reading size_delta count at frame ", frame_offset)
+				break
+			var size_deltas: Array = []
+			for _i in range(size_delta_count):
+				var delta_ball: int = _read_s16(file)
+				var delta_value: int = _read_s16(file)
+				if file.eof_reached():
+					print("[WARNING] BdtParser: EOF reading size_delta pair at frame ", frame_offset)
+					break
+				size_deltas.append({"ball": delta_ball, "delta": delta_value})
+			
+			frames.append({
+				"balls": balls,
+				"size_deltas": size_deltas
+			})
 		else:
 			print("[WARNING] BdtParser: incomplete frame at offset ", frame_offset, " (got ", balls.size(), " of ", balls_num, " balls)")
 

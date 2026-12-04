@@ -1394,6 +1394,42 @@ static func find_closest_color(colors: Array, target: Color) -> Color:
 	var idx = find_closest_color_index(colors, target)
 	return colors[idx]
 
+static func visual_size_to_lnz_size_snapped(target_visual: float, engine_scale: float) -> float:
+	if engine_scale <= 0.0:
+		return 0.0
+	var raw: int = int(((target_visual / engine_scale) + 2.0) * 256.0)
+	var s: int = raw if raw > 0 else 1
+	s -= 1 - (s & 1)
+	return float(s if s > 0 else 1)
+
+static func lnz_to_visual_size_fixedpoint(lnz_size: float, engine_scale: float) -> float:
+	if engine_scale <= 0.0:
+		return 0.0
+	return (lnz_size * engine_scale) / 256.0
+
+static func radius_from_lnz_size(lnz_size: float, engine_scale: float) -> float:
+	if engine_scale <= 0.0:
+		return 0.0
+	return (lnz_size * engine_scale) / 512.0
+
+static func s_rotate_point(pos: Vector3, rot_bytes: Vector3) -> Vector3:
+	var x: int = int(pos.x * 256.0)
+	var y: int = int(pos.y * 256.0)
+	var z: int = int(pos.z * 256.0)
+	
+	var stage1: int = int(z * rot_bytes.y / 256.0)
+	x = (x + stage1) >> 8
+	
+	var stage2: int = int(y * rot_bytes.z / 256.0)
+	x = (x + stage2) >> 8
+	y = (y - stage2) >> 8
+	
+	var stage3: int = int(z * rot_bytes.x / 256.0)
+	y = (y + stage3) >> 8
+	z = (z - stage3) >> 8
+	
+	return Vector3(float(x) / 256.0, float(y) / 256.0, float(z) / 256.0)
+
 static func sanitize_filename(name: String) -> String:
 	var sanitized := ""
 	var regex := RegEx.new()

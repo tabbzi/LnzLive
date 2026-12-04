@@ -691,8 +691,10 @@ func init_ball_data(species, keep_visuals: bool = false, custom_bhd_path: String
 	emit_signal("animation_loaded", first_anim_frames.size())
 
 	var temp_balls = []
+	var frame_data = new_bdt.frames[frame_to_use]
+	var frame_balls = frame_data["balls"] if typeof(frame_data) == TYPE_DICTIONARY else frame_data
 	for n in bhd.num_balls:
-		var x = new_bdt.frames[frame_to_use][n]
+		var x = frame_balls[n]
 		temp_balls.append(BallData.new(bhd.ball_sizes[n], x.position, n, x.rotation))
 
 	current_bdt = new_bdt
@@ -2419,13 +2421,16 @@ func set_frame(frame: int):
 
 	current_frame = clamp(frame, 0, current_bdt.frames.size() - 1)
 
+	var frame_data = current_bdt.frames[current_frame]
+	var frame_balls = frame_data["balls"] if typeof(frame_data) == TYPE_DICTIONARY else frame_data
+
 	if balls.empty():
 		for n in bhd.num_balls:
-			var x = current_bdt.frames[current_frame][n]
+			var x = frame_balls[n]
 			balls.append(BallData.new(bhd.ball_sizes[n], x.position, n, x.rotation))
 	else:
 		for n in bhd.num_balls:
-			var x = current_bdt.frames[current_frame][n]
+			var x = frame_balls[n]
 			var b = balls[n]
 			b.position = x.position
 			b.rotation = x.rotation

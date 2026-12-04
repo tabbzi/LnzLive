@@ -3580,11 +3580,17 @@ func test_all_bdt_files_parse():
 		if species in ["DOG", "CAT", "BABY"]:
 			assert_gt(bdt.frames.size(), 0, "%s: should have produced parsed frames." % file_name)
 			if bdt.frames.size() > 0:
-				assert_eq(bdt.frames[0].size(), expected_balls, "%s: ball count mismatch in frame 0." % file_name)
+				var fd = bdt.frames[0]
+				var fb = fd["balls"] if typeof(fd) == TYPE_DICTIONARY else fd
+				assert_eq(fb.size(), expected_balls, "%s: ball count mismatch in frame 0." % file_name)
 		else:
+			var fd0 = bdt.frames[0] if bdt.frames.size() > 0 else null
+			var balls_per_frame: int = 0
+			if fd0 != null:
+				balls_per_frame = fd0["balls"].size() if typeof(fd0) == TYPE_DICTIONARY else fd0.size()
 			asset_metrics["BDT"][file_name] = {
 				"species": species,
 				"offsets_tested": test_offsets,
 				"frames_parsed": bdt.frames.size(),
-				"balls_per_frame": bdt.frames[0].size() if bdt.frames.size() > 0 else 0
+				"balls_per_frame": balls_per_frame
 			}

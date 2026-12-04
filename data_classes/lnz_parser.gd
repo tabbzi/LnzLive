@@ -59,7 +59,8 @@ class VirtualFileLineReader:
 		return -1
 
 var species: int = 0
-var scales: Vector2 = Vector2(255, 255)
+var scales: Vector2 = Vector2(100, 130)
+var draw_small_balls: int = 1
 var eyelid_color: int = 244
 var leg_extensions: Vector2 = Vector2(0, 0)
 var body_extension: int = 0
@@ -115,7 +116,8 @@ func reset_parsed_data() -> void:
 	quadrant_balls.clear()
 	addball_raw_to_ball_map.clear()
 
-	scales = Vector2(255, 255)
+	scales = Vector2(100, 130)
+	draw_small_balls = 1
 	eyelid_color = 244
 	leg_extensions = Vector2(0, 0)
 	body_extension = 0
@@ -764,6 +766,11 @@ func get_default_scales(reader: VirtualFileLineReader) -> void:
 	var parsed_lines: Array = get_parsed_lines(reader, ["scale"])
 	if parsed_lines.size() > 0:
 		scales = Vector2(parsed_lines[0].scale, parsed_lines[1].scale)
+
+func get_draw_small_balls(reader: VirtualFileLineReader) -> void:
+	var parsed_lines: Array = get_parsed_lines(reader, ["draw_small_balls"])
+	if parsed_lines.size() > 0:
+		draw_small_balls = parsed_lines[0].draw_small_balls
 	
 func get_leg_extensions(reader: VirtualFileLineReader) -> void:
 	var parsed_lines: Array = get_parsed_lines(reader, ["extension"])
