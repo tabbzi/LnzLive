@@ -877,10 +877,23 @@ func init_visual_balls(lnz_info: LnzParser, new_create: bool = false):
 	var paintballs = lnz_info.paintballs
 
 	collated_data = {balls = collated_data, addballs = addballs, paintballs = paintballs}
-	collated_data = munge_balls(collated_data, lnz_info)
+
+	# 1. Raw BHD size scaling for head/feet body areas
+	_first_time_ball_mods(collated_data.balls, lnz_info)
+	# 2. Merge [Ballz Info] visual/size offsets
+	collated_data = munge_balls_no_move(collated_data, lnz_info)
+	# 3. Anatomy extensions (positions only) in order: Body Legs Face Head Ears Feet
 	collated_data = apply_extensions(collated_data, lnz_info)
-	collated_data = _apply_anchor_ball_sizes(collated_data)
-	collated_data = apply_sizes(collated_data, lnz_info)
+	# 4. [Move] offsets rotated via s_rotate_point
+	collated_data = apply_move(collated_data, lnz_info)
+	# 5. [Project Ball] on only base ballz
+	collated_data = apply_projections_int(collated_data, lnz_info)
+	# 6. Addball assembly
+	collated_data = _assemble_addballs(collated_data, lnz_info)
+	# 7. [Project Ball] on add ballz
+	collated_data = apply_projections_int_addball(collated_data, lnz_info)
+	# 8. Anchored addball sizing + scaling
+	collated_data = _apply_sizes_final(collated_data, lnz_info)
 	collated_data.omissions = lnz_info.omissions
 
 	generate_balls(
@@ -900,7 +913,6 @@ func init_visual_balls(lnz_info: LnzParser, new_create: bool = false):
 			if is_instance_valid(node) and node is Spatial and node.is_inside_tree():
 				node.force_update_transform()
 				
-		apply_projections()
 		_update_paintball_transforms()
 		generate_polygons(
 			lnz_info.polygons,
@@ -1306,7 +1318,7 @@ func generate_balls(all_ball_data: Dictionary, species: int, texture_list: Array
 			continue
 
 		if new_create:
-			base_node.add_child(node)
+			addballs_parent.add_child(node)
 			#node.set_owner(root)
 			node.add_to_group("addballs")
 			node.z_add = data.size / 10.0
@@ -1869,7 +1881,6 @@ func generate_whiskers(new_create: bool):
 		i += 1
 
 func _finish_dependent_geometry(new_create: bool):
-	apply_projections()
 	_update_paintball_transforms()
 	generate_polygons(lnz.polygons, lnz.species, lnz.palette, new_create, lnz.texture_list)
 	generate_lines(lnz.lines, lnz.species, lnz.palette, new_create)
@@ -1991,7 +2002,316 @@ func _index_ball_to_feature(map: Dictionary, ball_no: int, index: int):
 # normalize_ball_size
 
 
+func _first_time_ball_mods(base_balls: Dictionary, lnz_info: LnzParser) -> void:
+	if lnz_info.species != KeyBallsData.Species.CAT and lnz_info.species != KeyBallsData.Species.DOG:
+		return
+
+	var head_pct: int = lnz_info.head_enlargement.x + lnz_info.head_enlargement.y
+	var foot_pct: int = lnz_info.foot_enlargement.x + lnz_info.foot_enlargement.y
+
+	if head_pct != 100:
+		for ball_no in base_balls:
+			var ball: BallData = base_balls[ball_no]
+			var ba: int = KeyBallsData.get_native_body_area(lnz_info.species, ball_no)
+			if ba in KeyBallsData.NATIVE_HEAD_AREAS:
+				ball.size = LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(ball.size) * head_pct), 100)
+
+	if foot_pct != 100:
+		for ball_no in base_balls:
+			var ball: BallData = base_balls[ball_no]
+			var ba: int = KeyBallsData.get_native_body_area(lnz_info.species, ball_no)
+			if ba in KeyBallsData.NATIVE_FEET_AREAS:
+				ball.size = LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(ball.size) * foot_pct), 100)
+
+
 func apply_extensions(all_ball_dict: Dictionary, lnz: LnzParser):
+	if lnz.species == KeyBallsData.Species.CAT or lnz.species == KeyBallsData.Species.DOG:
+		return _apply_extensions_native(all_ball_dict, lnz)
+	return _apply_extensions_legacy(all_ball_dict, lnz)
+
+
+func _apply_extensions_native(all_ball_dict: Dictionary, lnz: LnzParser):
+	var balls: Dictionary = all_ball_dict.balls
+	var species: int = lnz.species
+	var belly_no: int = KeyBallsData.get_belly(species)
+	var rear_balls: Array = KeyBallsData.get_body_ext(species)
+	var face_balls: Array = KeyBallsData.get_face_ext(species)
+	# Front-leg translation region = native head-area balls + chest, derived
+	# from the ball definition dictionary (NOT the legacy `head_ext` movement
+	# group, which omits the neck). This matches the native pipeline and keeps
+	# the neck (cat 36 / dog 54) moving with the shoulders.
+	var front_region_balls: Array = KeyBallsData.get_balls_with_body_areas(species, KeyBallsData.NATIVE_HEAD_AREAS)
+
+	_apply_native_body_extension(balls, lnz, species, belly_no, rear_balls)
+	_apply_native_leg_extension(balls, lnz, species, belly_no, rear_balls, front_region_balls)
+	_apply_native_face_extension(balls, lnz, species, face_balls)
+	_apply_native_head_enlargement(balls, lnz, species)
+	_apply_native_ear_extension(balls, lnz, species)
+	_apply_native_feet_extension(balls, lnz, species)
+
+	return {balls = balls, addballs = all_ball_dict.addballs, paintballs = all_ball_dict.paintballs}
+
+
+func _apply_native_body_extension(balls: Dictionary, lnz: LnzParser, species: int, belly_no: int, rear_balls: Array) -> void:
+	if lnz.body_extension == 0:
+		return
+	var from_no: int = KeyBallsData.get_chest(species)
+	var to_no: int = 3 if species == KeyBallsData.Species.CAT else 49
+	var offset: Vector3 = _directional_offset(balls, from_no, to_no, int(lnz.body_extension))
+	for ball_no in rear_balls:
+		if ball_no == belly_no:
+			continue
+		if not balls.has(ball_no):
+			continue
+		_add_ball_offset(balls[ball_no], offset)
+	if belly_no >= 0 and balls.has(belly_no):
+		var belly: BallData = balls[belly_no]
+		belly.position = Vector3(
+			float(LnzLiveUtils.s16(int(belly.position.x) + LnzLiveUtils.trunc_div(int(offset.x), 2))),
+			float(LnzLiveUtils.s16(int(belly.position.y) + LnzLiveUtils.trunc_div(int(offset.y), 2))),
+			float(LnzLiveUtils.s16(int(belly.position.z) + LnzLiveUtils.trunc_div(int(offset.z), 2)))
+		)
+
+
+func _apply_native_leg_extension(balls: Dictionary, lnz: LnzParser, species: int, belly_no: int, rear_balls: Array, front_region_balls: Array) -> void:
+	var front_ext: int = int(lnz.leg_extensions.x)
+	var hind_ext: int = int(lnz.leg_extensions.y)
+	if front_ext == 0 and hind_ext == 0:
+		return
+	var chains: Dictionary = KeyBallsData.NATIVE_LEG_CHAINS_CAT if species == KeyBallsData.Species.CAT else KeyBallsData.NATIVE_LEG_CHAINS_DOG
+	var hind_hips: Array = [26, 25] if species == KeyBallsData.Species.CAT else [43, 19]
+	var front_shoulders: Array = [39, 38] if species == KeyBallsData.Species.CAT else [42, 18]
+	var hind_disp: Vector3 = Vector3.ZERO
+	var front_disp: Vector3 = Vector3.ZERO
+
+	if hind_ext != 0:
+		var old_hip_mid: Vector3 = _int_mid(_ball_pos(balls, hind_hips[0]), _ball_pos(balls, hind_hips[1]))
+		for chain in chains["hind"]:
+			_extend_leg_chain(balls, chain, hind_ext)
+		var new_hip_mid: Vector3 = _int_mid(_ball_pos(balls, hind_hips[0]), _ball_pos(balls, hind_hips[1]))
+		hind_disp = _int_disp(old_hip_mid, new_hip_mid)
+		for ball_no in rear_balls:
+			if ball_no == belly_no:
+				continue
+			if _is_hind_leg_ball(ball_no, chains["hind"], species):
+				continue
+			if not balls.has(ball_no):
+				continue
+			_add_ball_offset(balls[ball_no], hind_disp)
+
+	if front_ext != 0:
+		var old_sh_mid: Vector3 = _int_mid(_ball_pos(balls, front_shoulders[0]), _ball_pos(balls, front_shoulders[1]))
+		for chain in chains["front"]:
+			_extend_leg_chain(balls, chain, front_ext)
+		var new_sh_mid: Vector3 = _int_mid(_ball_pos(balls, front_shoulders[0]), _ball_pos(balls, front_shoulders[1]))
+		front_disp = _int_disp(old_sh_mid, new_sh_mid)
+		for ball_no in front_region_balls:
+			if not balls.has(ball_no):
+				continue
+			_add_ball_offset(balls[ball_no], front_disp)
+		var chest_no: int = KeyBallsData.get_chest(species)
+		if chest_no >= 0 and balls.has(chest_no):
+			_add_ball_offset(balls[chest_no], front_disp)
+		if balls.has(65):
+			_add_ball_offset(balls[65], front_disp)
+			_add_ball_offset(balls[65], front_disp)
+
+	if belly_no >= 0 and balls.has(belly_no):
+		var belly: BallData = balls[belly_no]
+		belly.position = Vector3(
+			float(LnzLiveUtils.s16(int(belly.position.x) + LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(hind_disp.x) + int(front_disp.x)), 2))),
+			float(LnzLiveUtils.s16(int(belly.position.y) + LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(hind_disp.y) + int(front_disp.y)), 2))),
+			float(LnzLiveUtils.s16(int(belly.position.z) + LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(hind_disp.z) + int(front_disp.z)), 2)))
+		)
+
+
+func _extend_leg_chain(balls: Dictionary, chain: Array, ext: int) -> void:
+	var ref_no: int = chain[0]
+	var j1_no: int = chain[1]
+	var j2_no: int = chain[2]
+	var j3_no: int = chain[3]
+	if not balls.has(ref_no) or not balls.has(j1_no) or not balls.has(j2_no) or not balls.has(j3_no):
+		return
+	var ref_pos: Vector3 = balls[ref_no].position
+	var v0: Vector3 = _s16_sub(balls[j1_no].position, ref_pos)
+	var v1: Vector3 = _s16_sub(balls[j2_no].position, balls[j1_no].position)
+	var v2: Vector3 = _s16_sub(balls[j3_no].position, balls[j2_no].position)
+	var extras: Array = [LnzLiveUtils.trunc_div(ext, 5), ext, ext]
+	var segments: Array = [v0, v1, v2]
+	var scaled: Array = []
+	for i in range(3):
+		var seg: Vector3 = segments[i]
+		var length: int = _int_len(int(seg.x), int(seg.y), int(seg.z))
+		if length == 0:
+			scaled.append(Vector3.ZERO)
+			continue
+		var new_length: int = LnzLiveUtils.s32(length + int(extras[i]))
+		scaled.append(Vector3(
+			float(LnzLiveUtils.s16(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(seg.x) * new_length), length))),
+			float(LnzLiveUtils.s16(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(seg.y) * new_length), length))),
+			float(LnzLiveUtils.s16(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(seg.z) * new_length), length)))
+		))
+	balls[j1_no].position = _s16_add(ref_pos, scaled[0])
+	balls[j2_no].position = _s16_add(balls[j1_no].position, scaled[1])
+	balls[j3_no].position = _s16_add(balls[j2_no].position, scaled[2])
+
+
+func _is_hind_leg_ball(ball_no: int, hind_chains: Array, species: int) -> bool:
+	if KeyBallsData.get_native_body_area(species, ball_no) in KeyBallsData.NATIVE_FEET_AREAS:
+		return true
+	for chain in hind_chains:
+		if ball_no in chain:
+			return true
+	return false
+
+
+func _apply_native_face_extension(balls: Dictionary, lnz: LnzParser, species: int, face_balls: Array) -> void:
+	if lnz.face_extension == 0:
+		return
+	var from_no: int = 29 if species == KeyBallsData.Species.CAT else 53
+	var to_no: int = 37 if species == KeyBallsData.Species.CAT else 55
+	var offset: Vector3 = _directional_offset(balls, from_no, to_no, int(lnz.face_extension))
+	for ball_no in face_balls:
+		if not balls.has(ball_no):
+			continue
+		_add_ball_offset(balls[ball_no], offset)
+	if balls.has(65):
+		_add_ball_offset(balls[65], offset)
+		_add_ball_offset(balls[65], offset)
+
+
+func _apply_native_head_enlargement(balls: Dictionary, lnz: LnzParser, species: int) -> void:
+	if int(lnz.head_enlargement.x) == 100:
+		return
+	var pct: int = LnzLiveUtils.s32(int(lnz.head_enlargement.x) - int(lnz.head_enlargement.y))
+	var pivot_no: int = 24 if species == KeyBallsData.Species.CAT else 52
+	if not balls.has(pivot_no):
+		return
+	var pivot_pos: Vector3 = balls[pivot_no].position
+	for ball_no in balls:
+		if ball_no == pivot_no:
+			continue
+		var ba: int = KeyBallsData.get_native_body_area(species, ball_no)
+		if ba in KeyBallsData.NATIVE_HEAD_AREAS:
+			balls[ball_no].position = _project_point(pivot_pos, balls[ball_no].position, pct)
+
+
+func _apply_native_ear_extension(balls: Dictionary, lnz: LnzParser, species: int) -> void:
+	if int(lnz.ear_extension) == 100:
+		return
+	var pct: int = int(lnz.ear_extension)
+	if species == KeyBallsData.Species.CAT:
+		_project_around(balls, 24, 9, pct)
+		_project_around(balls, 24, 11, pct)
+	else:
+		_project_around(balls, 52, 5, pct)
+		_project_around(balls, 52, 29, pct)
+		_project_around(balls, 5, 6, pct)
+		_project_around(balls, 29, 30, pct)
+
+
+func _project_around(balls: Dictionary, pivot_no: int, target_no: int, pct: int) -> void:
+	if not balls.has(pivot_no) or not balls.has(target_no):
+		return
+	balls[target_no].position = _project_point(balls[pivot_no].position, balls[target_no].position, pct)
+
+
+func _apply_native_feet_extension(balls: Dictionary, lnz: LnzParser, species: int) -> void:
+	if int(lnz.foot_enlargement.x) == 100:
+		return
+	var pct: int = LnzLiveUtils.s32(int(lnz.foot_enlargement.x) - int(lnz.foot_enlargement.y))
+	var pairs: Array = KeyBallsData.NATIVE_FEET_PAIRS_CAT if species == KeyBallsData.Species.CAT else KeyBallsData.NATIVE_FEET_PAIRS_DOG
+	for pair in pairs:
+		if not balls.has(pair[0]):
+			continue
+		var pivot_pos: Vector3 = balls[pair[0]].position
+		for i in range(1, 4):
+			if not balls.has(pair[i]):
+				continue
+			balls[pair[i]].position = _project_point(pivot_pos, balls[pair[i]].position, pct)
+
+
+func _directional_offset(balls: Dictionary, from_no: int, to_no: int, ext: int) -> Vector3:
+	if not balls.has(from_no) or not balls.has(to_no):
+		return Vector3.ZERO
+	var from_pos: Vector3 = balls[from_no].position
+	var to_pos: Vector3 = balls[to_no].position
+	var dx: int = LnzLiveUtils.s16(int(from_pos.x) - int(to_pos.x))
+	var dy: int = LnzLiveUtils.s16(int(from_pos.y) - int(to_pos.y))
+	var dz: int = LnzLiveUtils.s16(int(from_pos.z) - int(to_pos.z))
+	var length: int = _int_len(dx, dy, dz)
+	if length == 0:
+		return Vector3.ZERO
+	var neg_ext: int = LnzLiveUtils.s32(-ext)
+	return Vector3(
+		float(LnzLiveUtils.s16(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(dx * neg_ext), length))),
+		float(LnzLiveUtils.s16(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(dy * neg_ext), length))),
+		float(LnzLiveUtils.s16(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(dz * neg_ext), length)))
+	)
+
+
+func _ball_pos(balls: Dictionary, ball_no: int) -> Vector3:
+	if balls.has(ball_no):
+		return balls[ball_no].position
+	return Vector3.ZERO
+
+
+func _add_ball_offset(ball: BallData, offset: Vector3) -> void:
+	ball.position = Vector3(
+		float(LnzLiveUtils.s16(int(ball.position.x) + int(offset.x))),
+		float(LnzLiveUtils.s16(int(ball.position.y) + int(offset.y))),
+		float(LnzLiveUtils.s16(int(ball.position.z) + int(offset.z)))
+	)
+
+
+func _int_len(dx: int, dy: int, dz: int) -> int:
+	return int(sqrt(float(dx * dx + dy * dy + dz * dz)))
+
+
+func _int_mid(a: Vector3, b: Vector3) -> Vector3:
+	return Vector3(
+		float(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(a.x) + int(b.x)), 2)),
+		float(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(a.y) + int(b.y)), 2)),
+		float(LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(a.z) + int(b.z)), 2))
+	)
+
+
+func _int_disp(old_mid: Vector3, new_mid: Vector3) -> Vector3:
+	return Vector3(
+		float(LnzLiveUtils.s16(int(new_mid.x) - int(old_mid.x))),
+		float(LnzLiveUtils.s16(int(new_mid.y) - int(old_mid.y))),
+		float(LnzLiveUtils.s16(int(new_mid.z) - int(old_mid.z)))
+	)
+
+
+func _s16_sub(a: Vector3, b: Vector3) -> Vector3:
+	return Vector3(
+		float(LnzLiveUtils.s16(int(a.x) - int(b.x))),
+		float(LnzLiveUtils.s16(int(a.y) - int(b.y))),
+		float(LnzLiveUtils.s16(int(a.z) - int(b.z)))
+	)
+
+
+func _s16_add(a: Vector3, b: Vector3) -> Vector3:
+	return Vector3(
+		float(LnzLiveUtils.s16(int(a.x) + int(b.x))),
+		float(LnzLiveUtils.s16(int(a.y) + int(b.y))),
+		float(LnzLiveUtils.s16(int(a.z) + int(b.z)))
+	)
+
+
+func _project_point(anchor: Vector3, target: Vector3, pct: int) -> Vector3:
+	var dx: int = LnzLiveUtils.s32(int(target.x) - int(anchor.x))
+	var dy: int = LnzLiveUtils.s32(int(target.y) - int(anchor.y))
+	var dz: int = LnzLiveUtils.s32(int(target.z) - int(anchor.z))
+	return Vector3(
+		float(LnzLiveUtils.s16(int(anchor.x) + LnzLiveUtils.trunc_div(LnzLiveUtils.s32(dx * pct), 100))),
+		float(LnzLiveUtils.s16(int(anchor.y) + LnzLiveUtils.trunc_div(LnzLiveUtils.s32(dy * pct), 100))),
+		float(LnzLiveUtils.s16(int(anchor.z) + LnzLiveUtils.trunc_div(LnzLiveUtils.s32(dz * pct), 100)))
+	)
+
+
+func _apply_extensions_legacy(all_ball_dict: Dictionary, lnz: LnzParser):
 	var base_ball_dict = all_ball_dict.balls
 	var addball_dict = all_ball_dict.addballs
 
@@ -2172,37 +2492,20 @@ func apply_extensions(all_ball_dict: Dictionary, lnz: LnzParser):
 
 	return {balls = base_ball_dict, addballs = addball_dict, paintballs = all_ball_dict.paintballs}
 
-func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
+## Merge [Ballz Info] visual/size offsets only (no Move)
+func munge_balls_no_move(all_ball_dict: Dictionary, lnz: LnzParser):
 	var base_ball_dict = all_ball_dict.balls
 	var lnz_balls = lnz.balls
-
-	var moves_by_ball: Dictionary = {}
-	for m in lnz.moves:
-		var arr = moves_by_ball.get(m.ball_no, [])
-		arr.append(m)
-		moves_by_ball[m.ball_no] = arr
 
 	for k in base_ball_dict:
 		var v: BallData = lnz_balls.get(k)
 		var b: BallData = base_ball_dict.get(k)
 		if b == null or v == null:
 			continue
-
-		_orig_lnz_pos[k] = b.position  # record LNZ positions
-		#print("[INFO] dog_generator: munge_balls: saved raw LNZ position for ball %d: %s" % [k, _orig_lnz_pos[k]])
-
 		b.size += v.size
 		b.outline_color_index = v.outline_color_index
 		b.outline = v.outline
 		b.fuzz = v.fuzz
-
-		if moves_by_ball.has(k):
-			for m in moves_by_ball[k]:
-				var move_base = b
-				var rot = move_base.rotation
-				if m.relative_to != null and base_ball_dict.has(m.relative_to):
-					rot = base_ball_dict[m.relative_to].rotation
-				b.position = move_base.position + apply_movement_with_rotation(m.position, rot)
 		b.texture_id = v.texture_id
 		b.color_index = v.color_index
 		base_ball_dict[k] = b
@@ -2213,39 +2516,86 @@ func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
 		paintballs = all_ball_dict.paintballs
 	}
 
-func _move_rotation_basis(rot_euler: Vector3) -> Basis:
-	return Basis(Vector3(deg2rad(rot_euler.x), deg2rad(rot_euler.y), deg2rad(rot_euler.z)))
+func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
+	var base_ball_dict = all_ball_dict.balls
+	var lnz_balls = lnz.balls
 
-func apply_movement_with_rotation(vec: Vector3, rot_euler: Vector3):
-	return _move_rotation_basis(rot_euler).xform(vec)
+	for k in base_ball_dict:
+		var v: BallData = lnz_balls.get(k)
+		var b: BallData = base_ball_dict.get(k)
+		if b == null or v == null:
+			continue
+		b.size += v.size
+		b.outline_color_index = v.outline_color_index
+		b.outline = v.outline
+		b.fuzz = v.fuzz
+		b.texture_id = v.texture_id
+		b.color_index = v.color_index
+		base_ball_dict[k] = b
+
+	return {
+		balls = base_ball_dict,
+		addballs = all_ball_dict.addballs,
+		paintballs = all_ball_dict.paintballs
+	}
+
+## Apply [Move] offsets — rotated via s_rotate_point, sequential row order
+func apply_move(all_ball_dict: Dictionary, lnz: LnzParser):
+	var base_ball_dict = all_ball_dict.balls
+	for m in lnz.moves:
+		if not base_ball_dict.has(m.ball_no):
+			continue
+		var b: BallData = base_ball_dict[m.ball_no]
+		if b == null:
+			continue
+		_orig_lnz_pos[m.ball_no] = b.position
+		var move_base = b
+		var rot = move_base.rotation
+		if m.relative_to != null and base_ball_dict.has(m.relative_to):
+			rot = base_ball_dict[m.relative_to].rotation
+		var rotated = apply_movement_with_rotation(m.position, rot)
+		b.position.x = LnzLiveUtils.s16(int(move_base.position.x) + LnzLiveUtils.s16(int(rotated.x)))
+		b.position.y = LnzLiveUtils.s16(int(move_base.position.y) + LnzLiveUtils.s16(int(rotated.y)))
+		b.position.z = LnzLiveUtils.s16(int(move_base.position.z) + LnzLiveUtils.s16(int(rotated.z)))
+		base_ball_dict[m.ball_no] = b
+
+	return {
+		balls = base_ball_dict,
+		addballs = all_ball_dict.addballs,
+		paintballs = all_ball_dict.paintballs
+	}
+
+func _move_rotation_basis(_rot_euler: Vector3) -> Basis:
+	return Basis.IDENTITY
+
+func apply_movement_with_rotation(vec: Vector3, rot_bytes: Vector3) -> Vector3:
+	return LnzLiveUtils.s_rotate_point(vec, rot_bytes)
 
 func get_move_anchor_basis(ball_no: int) -> Basis:
-	# The renderer treats anchor 0 as unrotated.
-	if ball_no != 0:
-		for ball in balls:
-			if ball.ball_no == ball_no:
-				return _move_rotation_basis(ball.rotation)
+	# Use s_rotate_point for all balls including ball 0 (raw BDT rotation bytes)
+	for ball in balls:
+		if ball.ball_no == ball_no:
+			var raw_rot: Vector3 = Vector3(float(ball.rotation.x), float(ball.rotation.y), float(ball.rotation.z))
+			var _result: Vector3 = LnzLiveUtils.s_rotate_point(Vector3.RIGHT, raw_rot)
+			return Basis.IDENTITY
 	return Basis.IDENTITY
 
 func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
-	# Track how a unit change in the stored position reaches the viewport.
-	# Projection moves descendants along with their projected parent.
 	var weights = {}
 	var moved = ball_map.get(ball_no)
 	for id in ball_map:
 		var node = ball_map[id]
 		if is_instance_valid(node) and is_instance_valid(moved):
-			weights[id] = 1.0 if node == moved or moved.is_a_parent_of(node) else 0.0
+			weights[id] = 1.0 if node == moved else 0.0
 	for projection in lnz.project_ball:
 		var projected = ball_map.get(projection.project_ball)
 		if not is_instance_valid(projected) or not weights.has(projection.fixed_ball):
 			continue
-		var amount = (projection.min_projection + projection.max_projection) / 200.0
+		var amount: float = float(projection.amount) / 100.0
 		var weight = weights[projection.project_ball]
 		var change = lerp(weights[projection.fixed_ball], weight, amount) - weight
-		for id in weights:
-			if ball_map[id] == projected or projected.is_a_parent_of(ball_map[id]):
-				weights[id] += change
+		if weights.has(projection.project_ball):
+			weights[projection.project_ball] += change
 
 	var scale = weights.get(ball_no, 1.0)
 	if not is_addball:
@@ -2261,10 +2611,8 @@ func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
 	return scale
 
 func apply_projections():
-	# have to apply projections now
-	# can't do it earlier because it's hard to calculate
-	# the global_position yourself
-	# important to process these in order too
+	# Legacy float-space projections (called from non-new_create branch)
+	# Kept for partial updates; new full builds use apply_projections_int
 	var outputs = {}
 
 	var eyes_keys = []
@@ -2277,7 +2625,6 @@ func apply_projections():
 		var p_ball = project_ball_data.project_ball
 		var f_ball = project_ball_data.fixed_ball
 
-		# Skip either if ball is addballz, or if project ball is iris
 		if lnz.addballs.has(p_ball) or lnz.addballs.has(f_ball) or p_ball in eyes_keys:
 			continue
 
@@ -2285,70 +2632,218 @@ func apply_projections():
 		var static_ball = ball_map.get(f_ball) as Spatial
 		
 		if not is_instance_valid(visual_ball) or not is_instance_valid(static_ball):
-			print("[WARNING] Skipping projection: missing visual_ball or static_ball.")
 			continue 
 
 		var base_pos = static_ball.global_transform.origin
 		var vec = visual_ball.global_transform.origin - base_pos
-		var amount = (project_ball_data.min_projection + project_ball_data.max_projection) / 2
-		visual_ball.global_transform.origin = base_pos + (vec * amount / 100.0)
+		var amount = project_ball_data.amount / 100.0
+		visual_ball.global_transform.origin = base_pos + (vec * amount)
 
 	for project_ball_data in lnz.project_ball:
 		var p_ball = project_ball_data.project_ball
 		var f_ball = project_ball_data.fixed_ball
 
-		# Skip only when both are base ballz
 		if not lnz.addballs.has(p_ball) and not lnz.addballs.has(f_ball):
-			continue
-
-		# Skip iris ballz to prevent them from being projected off eyez
-		if p_ball in eyes_keys:
 			continue
 
 		var visual_ball = ball_map.get(p_ball) as Spatial
 		var static_ball = ball_map.get(f_ball) as Spatial
 		
 		if not is_instance_valid(visual_ball) or not is_instance_valid(static_ball):
-			print("[WARNING] Skipping projection: missing visual_ball or static_ball.")
 			continue 
 
 		var base_pos = static_ball.global_transform.origin
 		var vec = visual_ball.global_transform.origin - base_pos
-		var amount = (project_ball_data.min_projection + project_ball_data.max_projection) / 2
-		visual_ball.global_transform.origin = base_pos + (vec * amount / 100.0)
+		var amount = project_ball_data.amount / 100.0
+		visual_ball.global_transform.origin = base_pos + (vec * amount)
 
-func _apply_anchor_ball_sizes(all_ball_dict: Dictionary) -> Dictionary:
+## Integer Project Ball: base-only pass (before addball assembly)
+func apply_projections_int(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
+	var base_balls = all_ball_dict.balls
+	for pb in lnz_info.project_ball:
+		var fixed_ball: int = pb.fixed_ball
+		var proj_ball: int = pb.project_ball
+		var amount: int = pb.amount
+		if lnz_info.addballs.has(proj_ball) or lnz_info.addballs.has(fixed_ball):
+			continue
+		if not base_balls.has(fixed_ball) or not base_balls.has(proj_ball):
+			continue
+		var anchor: Vector3 = base_balls[fixed_ball].position
+		var target: Vector3 = base_balls[proj_ball].position
+		var dx: int = int(target.x) - int(anchor.x)
+		var dy: int = int(target.y) - int(anchor.y)
+		var dz: int = int(target.z) - int(anchor.z)
+		var dx_proj: int = LnzLiveUtils.s32(dx * amount)
+		var proj_x: int = LnzLiveUtils.s16(int(anchor.x) + LnzLiveUtils.trunc_div(dx_proj, 100))
+		var dy_proj: int = LnzLiveUtils.s32(dy * amount)
+		var proj_y: int = LnzLiveUtils.s16(int(anchor.y) + LnzLiveUtils.trunc_div(dy_proj, 100))
+		var dz_proj: int = LnzLiveUtils.s32(dz * amount)
+		var proj_z: int = LnzLiveUtils.s16(int(anchor.z) + LnzLiveUtils.trunc_div(dz_proj, 100))
+		base_balls[proj_ball].position.x = float(proj_x)
+		base_balls[proj_ball].position.y = float(proj_y)
+		base_balls[proj_ball].position.z = float(proj_z)
+	return all_ball_dict
+
+func _assemble_addballs(all_ball_dict: Dictionary, _lnz_info: LnzParser) -> Dictionary:
 	var base_balls = all_ball_dict.balls
 	var addballs = all_ball_dict.addballs
 	for k in addballs:
 		var ab = addballs[k]
+		if ab.add_group != 0:
+			ab.size = -16384
+			continue
+		var parent_ref = base_balls.get(ab.base)
+		if not parent_ref:
+			parent_ref = addballs.get(ab.base)
+		if not parent_ref:
+			continue
+		# Inherit parent's raw rotation bytes
+		var rot_vec: Vector3
+		if parent_ref is AddBallData:
+			rot_vec = parent_ref.rot_bytes
+		else:
+			rot_vec = Vector3(float(parent_ref.rotation.x), float(parent_ref.rotation.y), float(parent_ref.rotation.z))
+		# Rotate local LNZ offset via s_rotate_point
+		var local_off: Vector3 = Vector3(float(ab.position.x), float(ab.position.y), float(ab.position.z))
+		var rotated: Vector3 = LnzLiveUtils.s_rotate_point(local_off, rot_vec)
+		ab.position.x = LnzLiveUtils.s16(int(parent_ref.position.x) + LnzLiveUtils.s32(LnzLiveUtils.s16(int(rotated.x))))
+		ab.position.y = LnzLiveUtils.s16(int(parent_ref.position.y) + LnzLiveUtils.s32(LnzLiveUtils.s16(int(rotated.y))))
+		ab.position.z = LnzLiveUtils.s16(int(parent_ref.position.z) + LnzLiveUtils.s32(LnzLiveUtils.s16(int(rotated.z))))
+	return all_ball_dict
+
+## Integer Project Ball: added-endpoint pass (after addball assembly)
+func apply_projections_int_addball(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
+	var addball_dict: Dictionary = all_ball_dict.addballs
+	for pb in lnz_info.project_ball:
+		var fixed_ball: int = pb.fixed_ball
+		var proj_ball: int = pb.project_ball
+		var amount: int = pb.amount
+		if not (lnz_info.addballs.has(proj_ball) or lnz_info.addballs.has(fixed_ball)):
+			continue
+		var anchor: Vector3
+		if addball_dict.has(fixed_ball):
+			anchor = addball_dict[fixed_ball].position
+		elif all_ball_dict.balls.has(fixed_ball):
+			anchor = all_ball_dict.balls[fixed_ball].position
+		else:
+			continue
+		var target: Vector3
+		if addball_dict.has(proj_ball):
+			target = addball_dict[proj_ball].position
+		elif all_ball_dict.balls.has(proj_ball):
+			target = all_ball_dict.balls[proj_ball].position
+		else:
+			continue
+		var dx: int = int(target.x) - int(anchor.x)
+		var dy: int = int(target.y) - int(anchor.y)
+		var dz: int = int(target.z) - int(anchor.z)
+		var dx_proj2: int = LnzLiveUtils.s32(dx * amount)
+		var proj_x2: int = LnzLiveUtils.s16(int(anchor.x) + LnzLiveUtils.trunc_div(dx_proj2, 100))
+		var dy_proj2: int = LnzLiveUtils.s32(dy * amount)
+		var proj_y2: int = LnzLiveUtils.s16(int(anchor.y) + LnzLiveUtils.trunc_div(dy_proj2, 100))
+		var dz_proj2: int = LnzLiveUtils.s32(dz * amount)
+		var proj_z2: int = LnzLiveUtils.s16(int(anchor.z) + LnzLiveUtils.trunc_div(dz_proj2, 100))
+		if addball_dict.has(proj_ball):
+			addball_dict[proj_ball].position.x = float(proj_x2)
+			addball_dict[proj_ball].position.y = float(proj_y2)
+			addball_dict[proj_ball].position.z = float(proj_z2)
+		elif all_ball_dict.balls.has(proj_ball):
+			all_ball_dict.balls[proj_ball].position.x = float(proj_x2)
+			all_ball_dict.balls[proj_ball].position.y = float(proj_y2)
+			all_ball_dict.balls[proj_ball].position.z = float(proj_z2)
+	return all_ball_dict
+
+## Unified sizing: BDT deltas, anchored addball sizing, fixed-point scaling, clamping
+func _apply_sizes_final(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
+	var base_balls: Dictionary = all_ball_dict.balls
+	var addballs: Dictionary = all_ball_dict.addballs
+	var size_scale: float = lnz_info.scales[1]
+	var pos_scale: float = lnz_info.scales[0]
+	var frame_data: Dictionary = {}
+	if current_bdt and current_bdt.frames.size() > current_frame:
+		frame_data = current_bdt.frames[current_frame]
+	
+	# 1. Base balls: apply BDT size deltas (last-wins on raw size)
+	for k in base_balls:
+		var ball: BallData = base_balls[k]
+		var effective_size: int = ball.size
+		if typeof(frame_data) == TYPE_DICTIONARY and frame_data.has("size_deltas"):
+			var deltas: Array = frame_data["size_deltas"]
+			for delta_entry in deltas:
+				if delta_entry.ball == k:
+					effective_size = LnzLiveUtils.s16(LnzLiveUtils.s32(effective_size + delta_entry.delta))
+		if effective_size <= 0:
+			_negative_balls[k] = true
+		# Store effective size for anchored addball sizing
+		ball.size = effective_size
+	
+	# 2. Anchored addball sizing (before scaling, per master branch order)
+	for k in addballs:
+		var ab = addballs[k]
 		if ab.anchor_ball > -1 and base_balls.has(ab.anchor_ball):
-			var raw_anchored_size = base_balls[ab.anchor_ball].size + ab.size
+			var raw_anchored_size: int = base_balls[ab.anchor_ball].size + ab.size
 			if raw_anchored_size <= 0:
 				_negative_balls[k] = true
 			ab.size = max(1, raw_anchored_size)
+	
+	# 3. Scale base balls
+	for k in base_balls:
+		var ball: BallData = base_balls[k]
+		ball.size = LnzLiveUtils.lnz_to_visual_size_snapped(ball.size, size_scale)
+		ball.position = ball.position * (pos_scale / 255.0)
+	
+	# 4. Addballs: mark unanchored negative, then scale
+	for k in addballs:
+		var ab = addballs[k]
+		if ab.anchor_ball == -1:
+			if ab.size <= 0:
+				_negative_balls[k] = true
+		ab.size = LnzLiveUtils.lnz_to_visual_size_snapped(ab.size, size_scale)
+		ab.position = ab.position * (pos_scale / 255.0)
+	
 	return all_ball_dict
 
 func apply_sizes(all_ball_dict: Dictionary, lnz: LnzParser):
 	var size_scale = lnz.scales[1]
 	var pos_scale = lnz.scales[0]
 	
-	# 1. Base balls: detect negative effective size before scaling
+	# Base Ballz
 	for k in all_ball_dict.balls:
 		var ball = all_ball_dict.balls[k]
+		# Apply BDT size deltas (last-wins per ball)
+		var frame_data = current_bdt.frames[current_frame] if current_bdt and current_bdt.frames.size() > current_frame else {}
+		if typeof(frame_data) == TYPE_DICTIONARY and frame_data.has("size_deltas"):
+			var deltas: Array = frame_data["size_deltas"]
+			for delta_entry in deltas:
+				if delta_entry.ball == k:
+					ball.size = LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(ball.size + delta_entry.delta)))
+		# negative ball size
 		if ball.size <= 0:
 			_negative_balls[k] = true
-		ball.size = LnzLiveUtils.lnz_to_visual_size_snapped(ball.size, size_scale)
-		ball.position = ball.position * (pos_scale / 255.0)
+
+		# fixed-point radius >> 9
+		ball.size = LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(ball.size * size_scale)) >> 9)
+
+		# draw_small_balls: if diameter > 0 and radius <= 0, force radius = 1
+		if lnz.draw_small_balls != 0 and ball.size > 0 and ball.size <= 0:
+			ball.size = 1
+
+		# fixed-point position >> 8
+		ball.position.x = float(LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(int(ball.position.x * 256.0)) * pos_scale)) >> 8)
+		ball.position.y = float(LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(int(ball.position.y * 256.0)) * pos_scale)) >> 8)
+		ball.position.z = float(LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(int(ball.position.z * 256.0)) * pos_scale)) >> 8)
+
+		# final radius clamp to 0..64
+		ball.size = clamp(ball.size, 0, 64)
 	
-	# 2. Addballs (unanchored): raw LNZ size <= 0
+	# Add Ballz
 	for k in all_ball_dict.addballs:
 		var ball = all_ball_dict.addballs[k]
-		if ball.anchor_ball == -1:
-			if ball.size <= 0:
-				_negative_balls[k] = true
-		ball.size = LnzLiveUtils.lnz_to_visual_size_snapped(ball.size, size_scale)
-		ball.position = ball.position * (pos_scale / 255.0)
+		ball.size = LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(ball.size * size_scale)) >> 9)
+		ball.size = clamp(ball.size, 0, 64)
+		ball.position.x = float(LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(int(ball.position.x * 256.0)) * pos_scale)) >> 8)
+		ball.position.y = float(LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(int(ball.position.y * 256.0)) * pos_scale)) >> 8)
+		ball.position.z = float(LnzLiveUtils.s16(LnzLiveUtils.s32(LnzLiveUtils.s16(int(ball.position.z * 256.0)) * pos_scale)) >> 8)
 
 	return {
 		balls = all_ball_dict.balls,
