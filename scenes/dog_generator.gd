@@ -2492,7 +2492,7 @@ func _apply_extensions_legacy(all_ball_dict: Dictionary, lnz: LnzParser):
 
 	return {balls = base_ball_dict, addballs = addball_dict, paintballs = all_ball_dict.paintballs}
 
-## Merge [Ballz Info] visual/size offsets only (no Move)
+
 func munge_balls_no_move(all_ball_dict: Dictionary, lnz: LnzParser):
 	var base_ball_dict = all_ball_dict.balls
 	var lnz_balls = lnz.balls
@@ -2539,7 +2539,7 @@ func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
 		paintballs = all_ball_dict.paintballs
 	}
 
-## Apply [Move] offsets — rotated via s_rotate_point, sequential row order
+
 func apply_move(all_ball_dict: Dictionary, lnz: LnzParser):
 	var base_ball_dict = all_ball_dict.balls
 	for m in lnz.moves:
@@ -2657,7 +2657,7 @@ func apply_projections():
 		var amount = project_ball_data.amount / 100.0
 		visual_ball.global_transform.origin = base_pos + (vec * amount)
 
-## Integer Project Ball: base-only pass (before addball assembly)
+
 func apply_projections_int(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
 	var base_balls = all_ball_dict.balls
 	for pb in lnz_info.project_ball:
@@ -2711,7 +2711,7 @@ func _assemble_addballs(all_ball_dict: Dictionary, _lnz_info: LnzParser) -> Dict
 		ab.position.z = LnzLiveUtils.s16(int(parent_ref.position.z) + LnzLiveUtils.s32(LnzLiveUtils.s16(int(rotated.z))))
 	return all_ball_dict
 
-## Integer Project Ball: added-endpoint pass (after addball assembly)
+
 func apply_projections_int_addball(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
 	var addball_dict: Dictionary = all_ball_dict.addballs
 	for pb in lnz_info.project_ball:
@@ -2753,7 +2753,7 @@ func apply_projections_int_addball(all_ball_dict: Dictionary, lnz_info: LnzParse
 			all_ball_dict.balls[proj_ball].position.z = float(proj_z2)
 	return all_ball_dict
 
-## Unified sizing: BDT deltas, anchored addball sizing, fixed-point scaling, clamping
+
 func _apply_sizes_final(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
 	var base_balls: Dictionary = all_ball_dict.balls
 	var addballs: Dictionary = all_ball_dict.addballs
