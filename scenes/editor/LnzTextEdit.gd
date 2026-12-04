@@ -788,8 +788,12 @@ func _apply_logical_line(section: String, id: int, line_content: String, cached_
 # 	get_tree().set_input_as_handled()
 
 func _unhandled_key_input(event):
-	if HotkeyManager and HotkeyManager.is_action_pressed("text_save_file") and LnzLiveUtils.shortcut_modifier(event):
+	if not event.pressed or event.echo:
+		return
+
+	if HotkeyManager and HotkeyManager.is_action_pressed("text_save") and LnzLiveUtils.shortcut_modifier(event):
 		save_file(false)
+		get_tree().set_input_as_handled()
 		return
 
 	if HotkeyManager:
