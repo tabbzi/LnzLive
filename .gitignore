@@ -23,12 +23,10 @@ export/index.js
 export/index.pck
 export/favicon.png
 export/favicon.png.import
-export/index.audio.worklet.js
-export/index.png
-export/index.png.import
-export/index.wasm
 export/LnzLive*.exe
 export/LnzLive*.zip
+export/LnzLive*.x86_64
+export/index.*
 
 # Ignore databases and sessions for ChromaDB LLM-RAG (too large for GitHub)
 docs/llm-rag-sessions/
