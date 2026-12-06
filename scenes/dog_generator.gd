@@ -2580,12 +2580,15 @@ func get_move_anchor_basis(ball_no: int) -> Basis:
 			return Basis.IDENTITY
 	return Basis.IDENTITY
 
-func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
+func get_projection_scale(ball_no: int) -> float:
+	# Summarize [Project Ball] effects on target ballz
 	var weights = {}
 	var moved = ball_map.get(ball_no)
+	if not is_instance_valid(moved):
+		return 1.0
 	for id in ball_map:
 		var node = ball_map[id]
-		if is_instance_valid(node) and is_instance_valid(moved):
+		if is_instance_valid(node):
 			weights[id] = 1.0 if node == moved else 0.0
 	for projection in lnz.project_ball:
 		var projected = ball_map.get(projection.project_ball)
@@ -2596,8 +2599,11 @@ func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
 		var change = lerp(weights[projection.fixed_ball], weight, amount) - weight
 		if weights.has(projection.project_ball):
 			weights[projection.project_ball] += change
+	return weights.get(ball_no, 1.0)
 
-	var scale = weights.get(ball_no, 1.0)
+func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
+	# Track xyz delta for target ballz after [Project Ball] effects
+	var scale = get_projection_scale(ball_no)
 	if not is_addball:
 		var extensions = KeyBallsData.get_extensions(lnz.species)
 		if not extensions.empty():
@@ -2609,6 +2615,13 @@ func get_drag_position_scale(ball_no: int, is_addball: bool) -> float:
 					scale *= lnz.ear_extension / 100.0
 					break
 	return scale
+
+func get_ball_rotation_bytes(ball_no: int) -> Vector3:
+	# Get frame rotation bytes for target ballz
+	for b in balls:
+		if b.ball_no == ball_no:
+			return b.rotation
+	return Vector3.ZERO
 
 func apply_projections():
 	# Legacy float-space projections (called from non-new_create branch)
@@ -3282,8 +3295,9 @@ func inject_single_addball(props: Dictionary, ball_no: int, reference_ball: Spat
 		node.get_node("MeshInstance").material_override = source_node.get_node("MeshInstance").material_override.duplicate()
 		node.get_node("MeshInstance").material_override.set_shader_param("ball_size", addball_data.size)
 	
-	var world_pos = base_node.global_transform.origin
-	var local_pos = addball_data.position
+	var parent_rot := get_ball_rotation_bytes(addball_data.base)
+	var raw_offset := Vector3(props.position.x, props.position.y, props.position.z)
+	var local_pos := LnzLiveUtils.s_rotate_point(raw_offset, parent_rot) * (lnz.scales[0] / 255.0)
 	local_pos.y *= -1.0
 	node.transform.origin = local_pos * pixel_world_size
 	
