@@ -34,8 +34,8 @@ docs/llm-rag-chromadb/
 docs/llm-rag-chromadb/godot/chroma.sqlite3
 docs/llm-rag-chromadb/main/chroma.sqlite3
 
-# Ignore Godot 3.2 docs .rst files (keep local)
-docs/godot/
+# Ignore Godot 3.5.x docs .rst files (keep local)
+docs/godot-docs/
 
 # MacOS
 .DS_Store
