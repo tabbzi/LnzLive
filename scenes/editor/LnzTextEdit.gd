@@ -3233,6 +3233,27 @@ func apply_batch_moves(pending_moves: Dictionary):
 	var head_id = KeyBallsData.get_ball_id_by_name("head")
 	var head_group = KeyBallsData.get_group_balls("Head")
 	
+	# Compensate xyz delta for target ballz due to [Project Ball] effects
+	var move_deltas = {}
+	for ball_no in pending_moves.keys():
+		var data = pending_moves[ball_no]
+		var world_delta = data.new_pos - data.orig_pos
+		var lnz_delta = LnzLiveUtils.world_to_lnz_delta(world_delta, pet_node.pixel_world_size, pet_node.lnz.scales.x)
+		var proj_scale = pet_node.get_projection_scale(ball_no)
+		if is_zero_approx(proj_scale):
+			move_deltas[ball_no] = lnz_delta
+		elif ball_no < KeyBallsData.max_base_ball_num:
+			move_deltas[ball_no] = Vector3(int(round(lnz_delta.x / proj_scale)), int(round(lnz_delta.y / proj_scale)), int(round(lnz_delta.z / proj_scale)))
+		else:
+			var parent_rot = Vector3.ZERO
+			var node = pet_node.ball_map.get(ball_no)
+			if is_instance_valid(node) and "base_ball_no" in node:
+				parent_rot = pet_node.get_ball_rotation_bytes(node.base_ball_no)
+			move_deltas[ball_no] = LnzLiveUtils.s_rotate_point_inverse(
+				Vector3(int(round(lnz_delta.x / proj_scale)), int(round(lnz_delta.y / proj_scale)), int(round(lnz_delta.z / proj_scale))),
+				parent_rot
+			)
+	
 	var size_changes = {}
 	var paintball_transforms = {}
 
@@ -3282,9 +3303,7 @@ func apply_batch_moves(pending_moves: Dictionary):
 			continue
 		if not head_group.has(ball_no):
 			continue
-		var data = pending_moves[ball_no]
-		var world_delta = data.new_pos - data.orig_pos
-		var lnz_delta = LnzLiveUtils.world_to_lnz_delta(world_delta, pet_node.pixel_world_size, pet_node.lnz.scales.x)
+		var lnz_delta = move_deltas[ball_no]
 		for i in range(move_start, move_end):
 			var raw = get_line(i).strip_edges()
 			if raw == "" or raw.begins_with(";"): continue
@@ -3307,9 +3326,7 @@ func apply_batch_moves(pending_moves: Dictionary):
 		move_end += comment_lines
 	
 	for ball_no in pending_moves.keys():
-		var data = pending_moves[ball_no]
-		var world_delta = data.new_pos - data.orig_pos
-		var lnz_delta = LnzLiveUtils.world_to_lnz_delta(world_delta, pet_node.pixel_world_size, pet_node.lnz.scales.x)
+		var lnz_delta = move_deltas[ball_no]
 		
 		if ball_no < KeyBallsData.max_base_ball_num:
 			var delim = _detect_delimiter(move_start, move_end)
@@ -3400,29 +3417,11 @@ func apply_batch_moves(pending_moves: Dictionary):
 				if line_idx != -1:
 					var parts = split_line(get_line(line_idx))
 					if parts.size() >= 4:
-						var applied_rel = false
-						var moved_ball_node = pet_node.ball_map.get(ball_no)
-						
-						if is_instance_valid(moved_ball_node) and "base_ball_no" in moved_ball_node:
-							var base_ball_node = pet_node.ball_map.get(moved_ball_node.base_ball_no)
-							if is_instance_valid(base_ball_node):
-								var local_rel: Vector3 = base_ball_node.to_local(moved_ball_node.global_transform.origin)
-								var new_lnz_pos: Vector3 = LnzLiveUtils.world_to_lnz_delta(
-									local_rel,
-									pet_node.pixel_world_size,
-									pet_node.lnz.scales.x
-								)
-								parts[1] = str(int(round(new_lnz_pos.x)))
-								parts[2] = str(int(round(new_lnz_pos.y)))
-								parts[3] = str(int(round(new_lnz_pos.z)))
-								applied_rel = true
-
-						if not applied_rel:
-							parts[1] = str(int(round(parts[1].to_float() + lnz_delta.x)))
-							parts[2] = str(int(round(parts[2].to_float() + lnz_delta.y)))
-							parts[3] = str(int(round(parts[3].to_float() + lnz_delta.z)))
-							
-						var updates = {1: parts[1], 2: parts[2], 3: parts[3]}
+						var updates = {
+							1: str(int(round(parts[1].to_float() + lnz_delta.x))),
+							2: str(int(round(parts[2].to_float() + lnz_delta.y))),
+							3: str(int(round(parts[3].to_float() + lnz_delta.z)))
+						}
 						_modify_line_parts(line_idx, add_start, add_end, updates)
 	
 	save_file(true)
@@ -4044,7 +4043,10 @@ func move_ball(ball_no: int, new_pos: Vector3):
 		return
 	save_backup()
 
-	var delta = new_pos / position_scale
+	var proj_scale = pet_node.get_projection_scale(ball_no)
+	var delta = new_pos
+	if not is_zero_approx(proj_scale) and not is_equal_approx(proj_scale, 1.0):
+		delta = Vector3(int(round(new_pos.x / proj_scale)), int(round(new_pos.y / proj_scale)), int(round(new_pos.z / proj_scale)))
 	var section = "[Add Ball]" if is_addball else "[Move]"
 	var bounds = get_section_bounds(section)
 	var line_index = -1
@@ -4077,33 +4079,37 @@ func move_ball(ball_no: int, new_pos: Vector3):
 
 		moved_ball_node = pet_node.ball_map.get(ball_no)
 		if moved_ball_node:
-			var base_ball_no = moved_ball_node.base_ball_no
-			var base_ball_node_ref = pet_node.ball_map.get(base_ball_no)
-			if base_ball_node_ref:
-				var world_rel = moved_ball_node.global_transform.origin - base_ball_node_ref.global_transform.origin
-				var new_relative_pos = LnzLiveUtils.world_to_lnz_delta(world_rel, pet_node.pixel_world_size, pet_node.lnz.scales.x)
+			var parent_rot = pet_node.get_ball_rotation_bytes(moved_ball_node.base_ball_no)
+			var local_delta = LnzLiveUtils.s_rotate_point_inverse(delta, parent_rot)
 
-				if target_line != -1:
-					var old_line = get_line(target_line)
-					_modify_line_parts(target_line, start_line, end_line, {1: str(round(new_relative_pos.x)), 2: str(round(new_relative_pos.y)), 3: str(round(new_relative_pos.z))})
-					save_file(true)
-					_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(target_line), target_line)
-					return
+			if target_line != -1:
+				var old_line = get_line(target_line)
+				var parts = split_line(old_line)
+				var lx = int(round((parts[1].to_float() if parts.size() > 1 else 0.0) + local_delta.x))
+				var ly = int(round((parts[2].to_float() if parts.size() > 2 else 0.0) + local_delta.y))
+				var lz = int(round((parts[3].to_float() if parts.size() > 3 else 0.0) + local_delta.z))
+				_modify_line_parts(target_line, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
+				save_file(true)
+				_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(target_line), target_line)
+				return
 					
-				var idx = ball_no - KeyBallsData.max_base_ball_num
-				var count = 0
-				for i in range(start_line, end_line):
-					var raw = get_line(i).strip_edges()
-					if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-					if count == idx:
-						var old_line = get_line(i)
-						var parts = split_line(raw)
-						if parts.size() >= 4:
-							_modify_line_parts(i, start_line, end_line, {1: str(round(new_relative_pos.x)), 2: str(round(new_relative_pos.y)), 3: str(round(new_relative_pos.z))})
-							save_file(true)
-							_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(i), i)
-						break
-					count += 1
+			var idx = ball_no - KeyBallsData.max_base_ball_num
+			var count = 0
+			for i in range(start_line, end_line):
+				var raw = get_line(i).strip_edges()
+				if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
+				if count == idx:
+					var old_line = get_line(i)
+					var parts = split_line(raw)
+					if parts.size() >= 4:
+						var lx = int(round(parts[1].to_float() + local_delta.x))
+						var ly = int(round(parts[2].to_float() + local_delta.y))
+						var lz = int(round(parts[3].to_float() + local_delta.z))
+						_modify_line_parts(i, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
+						save_file(true)
+						_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(i), i)
+					break
+				count += 1
 	else:
 		var updated = false
 		var head_id = KeyBallsData.get_ball_id_by_name("head")
@@ -4116,9 +4122,9 @@ func move_ball(ball_no: int, new_pos: Vector3):
 			if parts.size() >= 4 and parts[0].is_valid_integer() and parts[0].to_int() == ball_no:
 				var old_line = get_line(i)
 				
-				var nx = parts[1].to_int() + new_pos.x
-				var ny = parts[2].to_int() + new_pos.y
-				var nz = parts[3].to_int() + new_pos.z
+				var nx = parts[1].to_int() + delta.x
+				var ny = parts[2].to_int() + delta.y
+				var nz = parts[3].to_int() + delta.z
 				
 				var updates = {1: str(nx), 2: str(ny), 3: str(nz)}
 				
@@ -4136,9 +4142,9 @@ func move_ball(ball_no: int, new_pos: Vector3):
 				break
 
 		if not updated:
-			var nx = int(new_pos.x)
-			var ny = int(new_pos.y)
-			var nz = int(new_pos.z)
+			var nx = int(delta.x)
+			var ny = int(delta.y)
+			var nz = int(delta.z)
 			var parts = [str(ball_no), str(nx), str(ny), str(nz)]
 			
 			if KeyBallsData.get_group_balls("Head").has(ball_no):

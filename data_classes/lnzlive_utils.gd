@@ -1503,6 +1503,38 @@ static func s_rotate_point(pos: Vector3, rot_bytes: Vector3) -> Vector3:
 	
 	return Vector3(float(x), float(y), float(z))
 
+static func s_rotate_point_inverse(pos: Vector3, rot_bytes: Vector3) -> Vector3:
+	# Compensate delta xyz for [Project Ball] effects
+	var cos_table: Array = _get_cos_table()
+	var sin_table: Array = _get_sin_table()
+	var x: float = float(pos.x)
+	var y: float = float(pos.y)
+	var z: float = float(pos.z)
+	
+	# Undo YZ rotation
+	var c3: float = float(cos_table[int(rot_bytes.x) & 255])
+	var s3: float = float(sin_table[int(rot_bytes.x) & 255])
+	var ny: float = (y * c3 - z * s3) / 256.0
+	var nz: float = (z * c3 + y * s3) / 256.0
+	y = ny
+	z = nz
+	
+	# Undo XY rotation
+	var c2: float = float(cos_table[int(rot_bytes.z) & 255])
+	var s2: float = float(sin_table[int(rot_bytes.z) & 255])
+	var nx: float = (x * c2 + y * s2) / 256.0
+	var ny2: float = (y * c2 - x * s2) / 256.0
+	x = nx
+	y = ny2
+	
+	# Undo XZ rotation
+	var c1: float = float(cos_table[int(rot_bytes.y) & 255])
+	var s1: float = float(sin_table[int(rot_bytes.y) & 255])
+	var ox: float = (x * c1 - z * s1) / 256.0
+	var oz: float = (z * c1 + x * s1) / 256.0
+	
+	return Vector3(int(round(ox)), int(round(y)), int(round(oz)))
+
 static func sanitize_filename(name: String) -> String:
 	var sanitized := ""
 	var regex := RegEx.new()
