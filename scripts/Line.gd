@@ -61,8 +61,8 @@ func set_line_width(new_value):
 	$MeshInstance.material_override.set_shader_param("line_width_in_pixels_end", new_value.y)
 
 func set_fuzz_amount(new_value):
-	fuzz_amount = new_value
-	$MeshInstance.material_override.set_shader_param("fuzz_amount", new_value)
+	fuzz_amount = clamp(int(new_value), 0, 7)
+	$MeshInstance.material_override.set_shader_param("fuzz_amount", fuzz_amount)
 
 func set_r_color_index(new_value):
 	r_color_index = new_value
