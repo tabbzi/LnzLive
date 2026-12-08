@@ -2516,28 +2516,29 @@ func munge_balls_no_move(all_ball_dict: Dictionary, lnz: LnzParser):
 		paintballs = all_ball_dict.paintballs
 	}
 
-func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
-	var base_ball_dict = all_ball_dict.balls
-	var lnz_balls = lnz.balls
-
-	for k in base_ball_dict:
-		var v: BallData = lnz_balls.get(k)
-		var b: BallData = base_ball_dict.get(k)
-		if b == null or v == null:
-			continue
-		b.size += v.size
-		b.outline_color_index = v.outline_color_index
-		b.outline = v.outline
-		b.fuzz = v.fuzz
-		b.texture_id = v.texture_id
-		b.color_index = v.color_index
-		base_ball_dict[k] = b
-
-	return {
-		balls = base_ball_dict,
-		addballs = all_ball_dict.addballs,
-		paintballs = all_ball_dict.paintballs
-	}
+# TBD: Delete old function later
+# func munge_balls(all_ball_dict: Dictionary, lnz: LnzParser):
+# 	var base_ball_dict = all_ball_dict.balls
+# 	var lnz_balls = lnz.balls
+#
+# 	for k in base_ball_dict:
+# 		var v: BallData = lnz_balls.get(k)
+# 		var b: BallData = base_ball_dict.get(k)
+# 		if b == null or v == null:
+# 			continue
+# 		b.size += v.size
+# 		b.outline_color_index = v.outline_color_index
+# 		b.outline = v.outline
+# 		b.fuzz = v.fuzz
+# 		b.texture_id = v.texture_id
+# 		b.color_index = v.color_index
+# 		base_ball_dict[k] = b
+#
+# 	return {
+# 		balls = base_ball_dict,
+# 		addballs = all_ball_dict.addballs,
+# 		paintballs = all_ball_dict.paintballs
+# 	}
 
 
 func apply_move(all_ball_dict: Dictionary, lnz: LnzParser):
@@ -2623,52 +2624,53 @@ func get_ball_rotation_bytes(ball_no: int) -> Vector3:
 			return b.rotation
 	return Vector3.ZERO
 
-func apply_projections():
-	# Legacy float-space projections (called from non-new_create branch)
-	# Kept for partial updates; new full builds use apply_projections_int
-	var outputs = {}
-
-	var eyes_keys = []
-	if lnz != null and not lnz.custom_eyes.empty():
-		eyes_keys = lnz.custom_eyes.keys()
-	else:
-		eyes_keys = KeyBallsData.get_eyes(lnz.species).keys()
-
-	for project_ball_data in lnz.project_ball:
-		var p_ball = project_ball_data.project_ball
-		var f_ball = project_ball_data.fixed_ball
-
-		if lnz.addballs.has(p_ball) or lnz.addballs.has(f_ball) or p_ball in eyes_keys:
-			continue
-
-		var visual_ball = ball_map.get(p_ball) as Spatial
-		var static_ball = ball_map.get(f_ball) as Spatial
-		
-		if not is_instance_valid(visual_ball) or not is_instance_valid(static_ball):
-			continue 
-
-		var base_pos = static_ball.global_transform.origin
-		var vec = visual_ball.global_transform.origin - base_pos
-		var amount = project_ball_data.amount / 100.0
-		visual_ball.global_transform.origin = base_pos + (vec * amount)
-
-	for project_ball_data in lnz.project_ball:
-		var p_ball = project_ball_data.project_ball
-		var f_ball = project_ball_data.fixed_ball
-
-		if not lnz.addballs.has(p_ball) and not lnz.addballs.has(f_ball):
-			continue
-
-		var visual_ball = ball_map.get(p_ball) as Spatial
-		var static_ball = ball_map.get(f_ball) as Spatial
-		
-		if not is_instance_valid(visual_ball) or not is_instance_valid(static_ball):
-			continue 
-
-		var base_pos = static_ball.global_transform.origin
-		var vec = visual_ball.global_transform.origin - base_pos
-		var amount = project_ball_data.amount / 100.0
-		visual_ball.global_transform.origin = base_pos + (vec * amount)
+# TBD: Delete old function later
+# func apply_projections():
+# 	# Legacy float-space projections (called from non-new_create branch)
+# 	# Kept for partial updates; new full builds use apply_projections_int
+# 	var outputs = {}
+#
+# 	var eyes_keys = []
+# 	if lnz != null and not lnz.custom_eyes.empty():
+# 		eyes_keys = lnz.custom_eyes.keys()
+# 	else:
+# 		eyes_keys = KeyBallsData.get_eyes(lnz.species).keys()
+#
+# 	for project_ball_data in lnz.project_ball:
+# 		var p_ball = project_ball_data.project_ball
+# 		var f_ball = project_ball_data.fixed_ball
+#
+# 		if lnz.addballs.has(p_ball) or lnz.addballs.has(f_ball) or p_ball in eyes_keys:
+# 			continue
+#
+# 		var visual_ball = ball_map.get(p_ball) as Spatial
+# 		var static_ball = ball_map.get(f_ball) as Spatial
+# 		
+# 		if not is_instance_valid(visual_ball) or not is_instance_valid(static_ball):
+# 			continue 
+#
+# 		var base_pos = static_ball.global_transform.origin
+# 		var vec = visual_ball.global_transform.origin - base_pos
+# 		var amount = project_ball_data.amount / 100.0
+# 		visual_ball.global_transform.origin = base_pos + (vec * amount)
+#
+# 	for project_ball_data in lnz.project_ball:
+# 		var p_ball = project_ball_data.project_ball
+# 		var f_ball = project_ball_data.fixed_ball
+#
+# 		if not lnz.addballs.has(p_ball) and not lnz.addballs.has(f_ball):
+# 			continue
+#
+# 		var visual_ball = ball_map.get(p_ball) as Spatial
+# 		var static_ball = ball_map.get(f_ball) as Spatial
+# 		
+# 		if not is_instance_valid(visual_ball) or not is_instance_valid(static_ball):
+# 			continue 
+#
+# 		var base_pos = static_ball.global_transform.origin
+# 		var vec = visual_ball.global_transform.origin - base_pos
+# 		var amount = project_ball_data.amount / 100.0
+# 		visual_ball.global_transform.origin = base_pos + (vec * amount)
 
 
 func apply_projections_int(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
