@@ -73,6 +73,7 @@ var _auto_paintballs_data = []
 var _auto_paintball_nodes = []
 
 var render_flat_colors_global = false
+var petza_noses_global = true
 
 var _shader_rotation_mode = 1
 var _shader_rotation_input = Vector2.ZERO
@@ -1167,6 +1168,7 @@ func apply_shader_settings(node):
 			mat.set_shader_param("texture_affected_by_size", _shader_affected_by_size)
 			mat.set_shader_param("texture_affected_by_rotation", _shader_affected_by_rotation)
 			mat.set_shader_param("render_flat_colors", render_flat_colors_global)
+			mat.set_shader_param("petza_noses", petza_noses_global)
 
 func apply_visual_properties(node, data, texture_list, palette, fallback_texture = null, custom_lnz_palette: Array = []):
 	apply_shader_settings(node)

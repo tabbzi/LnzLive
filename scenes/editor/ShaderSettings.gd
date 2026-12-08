@@ -18,7 +18,7 @@ var _pending_input_vec: Vector2 = Vector2.ZERO
 var _pending_affected_by_size: bool = true
 var _pending_affected_by_rotation: bool = false
 var _pending_render_flat_colors: bool = false
-var _pending_petza_noses: bool = false
+var _pending_petza_noses: bool = true
 
 onready var mode_option: OptionButton = $MarginContainer/VBoxContainer/ModeOptionButton
 onready var input_x_spinbox: SpinBox = $MarginContainer/VBoxContainer/HBoxContainer/InputX
@@ -128,5 +128,5 @@ func _load_settings() -> void:
 	size_checkbox.pressed = data.get("affected_by_size", true)
 	rotation_checkbox.pressed = data.get("affected_by_rotation", false)
 	flat_colors_checkbox.pressed = data.get("flat_colors", false)
-	petza_noses_checkbox.pressed = data.get("petza_noses", false)
+	petza_noses_checkbox.pressed = data.get("petza_noses", true)
 	_is_loading_settings = false

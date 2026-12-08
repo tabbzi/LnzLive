@@ -406,6 +406,7 @@ func _ready() -> void:
 		shader_settings_instance.connect("texture_affected_by_size_changed", self, "_on_texture_affected_by_size_changed")
 		shader_settings_instance.connect("texture_affected_by_rotation_changed", self, "_on_texture_affected_by_rotation_changed")
 		shader_settings_instance.connect("texture_flat_colors_changed", self, "_on_texture_flat_colors_changed")
+		shader_settings_instance.connect("petza_noses_changed", self, "_on_petza_noses_changed")
 		# shader_settings_instance.connect("texture_use_quadrants_changed", self, "_on_texture_use_quadrants_changed")
 
 		if is_instance_valid(pet_node):
@@ -3098,6 +3099,15 @@ func _on_texture_flat_colors_changed(is_flat: bool) -> void:
 
 	if is_instance_valid(pet_node):
 		pet_node.render_flat_colors_global = is_flat
+
+func _on_petza_noses_changed(is_on: bool) -> void:
+	var all_balls: Array = _get_all_visual_balls()
+	for b in all_balls:
+		if is_instance_valid(b) and b.has_method("set_petza_noses"):
+			b.set_petza_noses(is_on)
+
+	if is_instance_valid(pet_node):
+		pet_node.petza_noses_global = is_on
 
 
 # MODES

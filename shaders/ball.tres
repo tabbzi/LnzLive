@@ -56,6 +56,7 @@ uniform bool texture_affected_by_rotation = false;
 
 uniform bool use_quadrants = false;
 uniform bool render_flat_colors = false;
+uniform bool petza_noses = false;                 // PetzA-style layered nose highlight ramps
 
 uniform int highlight_color_index = -1;           // -1 for none
 
@@ -325,6 +326,51 @@ vec3 apply_palette_shift(int palette_index) {
     return texture(palette, vec2(float(effective_index) / 255.0, 0.5)).rgb;
 }
 
+vec3 petza_ramp_color(float palette_idx) {
+    return texture(palette, vec2(palette_idx / 255.0, 0.0)).rgb;
+}
+
+void petza_nose_step(inout float w, inout float off) {
+    off += floor(w / 12.0);
+    w = w - 2.0 * floor(w / 6.0);
+}
+
+vec3 petza_nose_layer(vec3 col, vec2 st, vec2 c, inout float w, inout float off, float palette_idx) {
+    petza_nose_step(w, off);
+    if (w > 1.0) {
+        col = mix(col, petza_ramp_color(palette_idx), step(length(st - (c + vec2(-off, off))), w / 2.0));
+    }
+    return col;
+}
+
+vec3 petza_nose_color(vec2 st, vec2 c) {
+    float ci = float(color_index);
+    bool ramp_nose = ci >= 10.0 && ci <= 199.0;
+    float base = floor(ci / 10.0) * 10.0 + 5.0;
+
+    float i0 = ramp_nose ? base : 244.0;
+    float i1 = ramp_nose ? base - 1.0 : 27.0;
+    float i2 = ramp_nose ? base - 2.0 : 20.0;
+    float i3 = ramp_nose ? base - 3.0 : 19.0;
+    float i4 = ramp_nose ? base - 4.0 : 17.0;
+
+    vec3 col = petza_ramp_color(i0);
+
+    float w = float(ball_size);
+    float off = floor(w / 10.0);
+    w = w - 2.0 * floor(w / 5.0);
+
+    col = petza_nose_layer(col, st, c, w, off, i1);
+    col = petza_nose_layer(col, st, c, w, off, i2);
+    col = petza_nose_layer(col, st, c, w, off, i3);
+    col = petza_nose_layer(col, st, c, w, off, i4);
+    col = petza_nose_layer(col, st, c, w, off, 14.0);
+    col = petza_nose_layer(col, st, c, w, off, 12.0);
+    col = petza_nose_layer(col, st, c, w, off, 10.0);
+
+    return col;
+}
+
 void fragment() {
     vec2 c = center_fragcoord;
     vec2 st = FRAGCOORD.xy;
@@ -423,21 +469,19 @@ void fragment() {
     }
 
     // DRAW NOSE
-    if (outline == -3) {
-        ALBEDO = vec3(pct * vec3(1.0) + pct2 * vec3(0.0));
+    vec3 nose_color;
+    if (outline == -3 && petza_noses) {
+        nose_color = petza_nose_color(st, c);
+    } else if (outline == -3) {
+        nose_color = vec3(pct * vec3(1.0) + pct2 * vec3(0.0));
     } else {
         vec3 outline_color = texture(palette, vec2(float(outline_color_index == 0 ? 244 : outline_color_index) / 255.0, 0.0)).rgb;
-        ALBEDO = vec3(pct * texture_color.rgb + pct2 * outline_color.rgb);
+        nose_color = vec3(pct * texture_color.rgb + pct2 * outline_color.rgb);
     }
+    ALBEDO = nose_color;
 
     // DRAW HIGHLIGHT
-    vec3 final_color;
-    if (outline == -3) {
-        final_color = vec3(pct * vec3(1.0) + pct2 * vec3(0.0));
-    } else {
-        vec3 outline_color = texture(palette, vec2(float(outline_color_index == 0 ? 244 : outline_color_index) / 255.0, 0.0)).rgb;
-        final_color = vec3(pct * texture_color.rgb + pct2 * outline_color.rgb);
-    }
+    vec3 final_color = nose_color;
 
     // COLOR APPLICATION
     // Applies final albedo, blending base color with outline color
@@ -638,6 +682,7 @@ shader_param/texture_affected_by_size = true
 shader_param/texture_affected_by_rotation = false
 shader_param/use_quadrants = false
 shader_param/render_flat_colors = false
+shader_param/petza_noses = false
 shader_param/highlight_color_index = -1
 shader_param/hide_fill = false
 shader_param/hide_outline = false

@@ -31,6 +31,7 @@ export var texture_size_raw       = Vector2.ZERO
 
 export var use_quadrants          = false              setget set_use_quadrants
 export var render_flat_colors     = false              setget set_render_flat_colors
+export var petza_noses            = false              setget set_petza_noses
 
 export var transparent_color      = 0                  setget set_transparent_color
 export var transparency_on        = true               setget set_transparency
@@ -97,6 +98,7 @@ func _ready() -> void:
 	$MeshInstance.material_override.set_shader_param("tile_texture", tile_texture)
 	$MeshInstance.material_override.set_shader_param("use_quadrants", use_quadrants)
 	$MeshInstance.material_override.set_shader_param("render_flat_colors", render_flat_colors)
+	$MeshInstance.material_override.set_shader_param("petza_noses", petza_noses)
 	$MeshInstance.material_override.set_shader_param("eyelid_rotation", eyelid_rotation)
 	$MeshInstance.material_override.set_shader_param("eyelid_color",    eyelid_color)
 	
@@ -125,6 +127,11 @@ func set_render_flat_colors(new_value: bool) -> void:
 	render_flat_colors = new_value
 	if has_node("MeshInstance") and $MeshInstance.material_override != null:
 		$MeshInstance.material_override.set_shader_param("render_flat_colors", new_value)
+
+func set_petza_noses(new_value: bool) -> void:
+	petza_noses = new_value
+	if has_node("MeshInstance") and $MeshInstance.material_override != null:
+		$MeshInstance.material_override.set_shader_param("petza_noses", new_value)
 
 func set_tile_texture(new_value: bool) -> void:
 	tile_texture = new_value
