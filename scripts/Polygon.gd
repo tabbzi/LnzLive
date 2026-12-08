@@ -18,6 +18,7 @@ export var texture: Texture                            setget set_texture
 export var texture_size           = Vector2(256, 256)  setget set_texture_size
 export var texture_size_raw       = Vector2.ZERO
 export var transparent_color      = 0                  setget set_transparent_color
+export var transparency_on        = true               setget set_transparency
 
 export var render_flat_colors     = false              setget set_render_flat_colors
 
@@ -35,6 +36,7 @@ var is_highlighted = false
 func _ready():
 	# Duplicate material so each ball can have unique shader params
 	$MeshInstance.material_override = $MeshInstance.material_override.duplicate()
+	$MeshInstance.material_override.set_shader_param("transparency_on", transparency_on)
 	$MeshInstance.material_override.set_shader_param("render_flat_colors", render_flat_colors)
 
 	# Pass the original texture to the shader
@@ -52,8 +54,8 @@ func update_palette_after_added(new_palette):
 	#set_palette(new_palette)
 
 func set_fuzz_amount(new_value):
-	fuzz_amount = new_value
-	$MeshInstance.material_override.set_shader_param("fuzz_amount", new_value)
+	fuzz_amount = clamp(int(new_value), 0, 7)
+	$MeshInstance.material_override.set_shader_param("fuzz_amount", fuzz_amount)
 
 func set_r_edge_color(new_value):
 	r_edge_color = new_value
@@ -163,6 +165,10 @@ func set_species(new_value: int, is_babyz_mode: bool = false) -> void:
 func set_transparent_color(new_value):
 	transparent_color = new_value
 	$MeshInstance.material_override.set_shader_param("transparent_index", new_value)
+
+func set_transparency(new_value: bool) -> void:
+	transparency_on = new_value
+	$MeshInstance.material_override.set_shader_param("transparency_on", new_value)
 
 func flash():
 	if is_highlighted:

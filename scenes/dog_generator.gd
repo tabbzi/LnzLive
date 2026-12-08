@@ -2867,7 +2867,7 @@ func apply_sizes(all_ball_dict: Dictionary, lnz: LnzParser):
 	}
 
 func fuzz_to_amount(fuzz: float) -> float:
-	return clamp(fuzz / 2, 0, 5)
+	return clamp(int(fuzz), 0, 7)
 
 func snap_ball_size(size: float) -> float:
 	# return size - 1 - fmod(size, 2)
@@ -3108,6 +3108,10 @@ func _on_TransparencyCheckBox_toggled(button_pressed):
 	for line in lines:
 		if line is Spatial:
 			line.set_transparency(button_pressed)
+	var polygons = get_tree().get_nodes_in_group("polygons")
+	for polygon in polygons:
+		if polygon is Spatial:
+			polygon.set_transparency(button_pressed)
 	var paintballs = get_tree().get_nodes_in_group("paintballs")
 	for paintball in paintballs:
 		if paintball.has_method("set_transparency"):

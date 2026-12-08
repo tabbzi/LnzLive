@@ -21,6 +21,7 @@ uniform int l_edge_color = 0;
 uniform int r_edge_color = 0;
 uniform int fuzz_amount = 0;
 uniform int transparent_index = 0;
+uniform bool transparency_on = true;               // boolean flag to render palette index 253 alpha = 0
 uniform sampler2D palette: hint_white;            // 256-color palette lookup
 uniform sampler2D petz_palette: hint_white;       // 256-color palette lookup (base Petz palette)
 uniform vec2 texture_size = vec2(256,256);        // declared texture mask size from LNZ
@@ -204,7 +205,13 @@ void fragment() {
     }
 
     ALBEDO = texture_color * (1.0 - fuzz_factor);
-    ALPHA = 1.0;
+
+    float alpha_value = 1.0;
+    if (is_transparent && transparency_on) {
+        alpha_value = 0.0;
+    }
+    ALPHA = alpha_value;
+    ALPHA_SCISSOR = 1.0;
 
     if (highlight) {
         ALBEDO = vec3(1.0, 1.0, 0.0);
@@ -239,6 +246,7 @@ shader_param/l_edge_color = 0
 shader_param/r_edge_color = 0
 shader_param/fuzz_amount = 0
 shader_param/transparent_index = 0
+shader_param/transparency_on = true
 shader_param/texture_size = Vector2( 256, 256 )
 shader_param/texture_size_raw = null
 shader_param/is_atlas = false
