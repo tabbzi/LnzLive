@@ -11,6 +11,7 @@ var bodyarea_map: Dictionary = {}
 
 const NATIVE_HEAD_AREAS: Array = [8, 11, 12, 14, 15, 16, 17, 18, 20]
 const NATIVE_FEET_AREAS: Array = [4, 5, 6, 7]
+const NATIVE_HANDS_AREAS: Array = [4, 5]
 
 var legs_dog: Array = [
 	[7, 31, 9, 10, 11, 13, 23, 33, 34, 35, 37, 47], # front legs 
@@ -48,6 +49,13 @@ const NATIVE_FEET_PAIRS_DOG: Array = [
 	[36, 44, 45, 46],
 	[12, 20, 21, 22]
 ]
+
+const NATIVE_FEET_PAIRS_BAB: Array = [
+	[88, 90, 92, 98, 100, 47, 49, 51, 53, 55, 57], # left hand, palm1 pivot
+	[89, 91, 93, 99, 101, 48, 50, 52, 54, 56, 58], # right hand
+]
+
+const NATIVE_HEAD_PIVOT_BAB: int = 63  # head enlargement pivot
 
 var body_ext_dog: Array = [ 49, 0, 12, 16, 20, 21, 22, 24, 36, 44, 45, 46, 43, 19, 40, 57, 58, 59, 60, 61, 62 ]
 var body_ext_cat: Array = [ 2, 3, 0, 1, 32, 33, 34, 35, 41, 42, 49, 50, 51, 52, 53, 54, 25, 26, 43, 44, 45, 46, 47, 48 ]

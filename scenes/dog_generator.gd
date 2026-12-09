@@ -2005,7 +2005,7 @@ func _index_ball_to_feature(map: Dictionary, ball_no: int, index: int):
 
 
 func _first_time_ball_mods(base_balls: Dictionary, lnz_info: LnzParser) -> void:
-	if lnz_info.species != KeyBallsData.Species.CAT and lnz_info.species != KeyBallsData.Species.DOG:
+	if not KeyBallsData.is_known_species(lnz_info.species):
 		return
 
 	var head_pct: int = lnz_info.head_enlargement.x + lnz_info.head_enlargement.y
@@ -2018,16 +2018,20 @@ func _first_time_ball_mods(base_balls: Dictionary, lnz_info: LnzParser) -> void:
 			if ba in KeyBallsData.NATIVE_HEAD_AREAS:
 				ball.size = LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(ball.size) * head_pct), 100)
 
+	var foot_areas: Array = KeyBallsData.NATIVE_FEET_AREAS
+	if lnz_info.species == KeyBallsData.Species.BABY:
+		foot_areas = KeyBallsData.NATIVE_HANDS_AREAS
+
 	if foot_pct != 100:
 		for ball_no in base_balls:
 			var ball: BallData = base_balls[ball_no]
 			var ba: int = KeyBallsData.get_native_body_area(lnz_info.species, ball_no)
-			if ba in KeyBallsData.NATIVE_FEET_AREAS:
+			if ba in foot_areas:
 				ball.size = LnzLiveUtils.trunc_div(LnzLiveUtils.s32(int(ball.size) * foot_pct), 100)
 
 
 func apply_extensions(all_ball_dict: Dictionary, lnz: LnzParser):
-	if lnz.species == KeyBallsData.Species.CAT or lnz.species == KeyBallsData.Species.DOG:
+	if KeyBallsData.is_known_species(lnz.species):
 		return _apply_extensions_native(all_ball_dict, lnz)
 	return _apply_extensions_legacy(all_ball_dict, lnz)
 
@@ -2044,11 +2048,13 @@ func _apply_extensions_native(all_ball_dict: Dictionary, lnz: LnzParser):
 	# the neck (cat 36 / dog 54) moving with the shoulders.
 	var front_region_balls: Array = KeyBallsData.get_balls_with_body_areas(species, KeyBallsData.NATIVE_HEAD_AREAS)
 
-	_apply_native_body_extension(balls, lnz, species, belly_no, rear_balls)
-	_apply_native_leg_extension(balls, lnz, species, belly_no, rear_balls, front_region_balls)
-	_apply_native_face_extension(balls, lnz, species, face_balls)
+	if species != KeyBallsData.Species.BABY:
+		_apply_native_body_extension(balls, lnz, species, belly_no, rear_balls)
+		_apply_native_leg_extension(balls, lnz, species, belly_no, rear_balls, front_region_balls)
+		_apply_native_face_extension(balls, lnz, species, face_balls)
 	_apply_native_head_enlargement(balls, lnz, species)
-	_apply_native_ear_extension(balls, lnz, species)
+	if species != KeyBallsData.Species.BABY:
+		_apply_native_ear_extension(balls, lnz, species)
 	_apply_native_feet_extension(balls, lnz, species)
 
 	return {balls = balls, addballs = all_ball_dict.addballs, paintballs = all_ball_dict.paintballs}
@@ -2080,9 +2086,17 @@ func _apply_native_leg_extension(balls: Dictionary, lnz: LnzParser, species: int
 	var hind_ext: int = int(lnz.leg_extensions.y)
 	if front_ext == 0 and hind_ext == 0:
 		return
-	var chains: Dictionary = KeyBallsData.NATIVE_LEG_CHAINS_CAT if species == KeyBallsData.Species.CAT else KeyBallsData.NATIVE_LEG_CHAINS_DOG
-	var hind_hips: Array = [26, 25] if species == KeyBallsData.Species.CAT else [43, 19]
-	var front_shoulders: Array = [39, 38] if species == KeyBallsData.Species.CAT else [42, 18]
+	var chains: Dictionary
+	var hind_hips: Array
+	var front_shoulders: Array
+	if species == KeyBallsData.Species.CAT:
+		chains = KeyBallsData.NATIVE_LEG_CHAINS_CAT
+		hind_hips = [26, 25]
+		front_shoulders = [39, 38]
+	else:
+		chains = KeyBallsData.NATIVE_LEG_CHAINS_DOG
+		hind_hips = [43, 19]
+		front_shoulders = [42, 18]
 	var hind_disp: Vector3 = Vector3.ZERO
 	var front_disp: Vector3 = Vector3.ZERO
 
@@ -2187,6 +2201,8 @@ func _apply_native_head_enlargement(balls: Dictionary, lnz: LnzParser, species: 
 		return
 	var pct: int = LnzLiveUtils.s32(int(lnz.head_enlargement.x) - int(lnz.head_enlargement.y))
 	var pivot_no: int = 24 if species == KeyBallsData.Species.CAT else 52
+	if species == KeyBallsData.Species.BABY:
+		pivot_no = KeyBallsData.NATIVE_HEAD_PIVOT_BAB
 	if not balls.has(pivot_no):
 		return
 	var pivot_pos: Vector3 = balls[pivot_no].position
@@ -2222,12 +2238,19 @@ func _apply_native_feet_extension(balls: Dictionary, lnz: LnzParser, species: in
 	if int(lnz.foot_enlargement.x) == 100:
 		return
 	var pct: int = LnzLiveUtils.s32(int(lnz.foot_enlargement.x) - int(lnz.foot_enlargement.y))
-	var pairs: Array = KeyBallsData.NATIVE_FEET_PAIRS_CAT if species == KeyBallsData.Species.CAT else KeyBallsData.NATIVE_FEET_PAIRS_DOG
+	var pairs: Array
+	match species:
+		KeyBallsData.Species.CAT:
+			pairs = KeyBallsData.NATIVE_FEET_PAIRS_CAT
+		KeyBallsData.Species.DOG:
+			pairs = KeyBallsData.NATIVE_FEET_PAIRS_DOG
+		_:
+			pairs = KeyBallsData.NATIVE_FEET_PAIRS_BAB
 	for pair in pairs:
 		if not balls.has(pair[0]):
 			continue
 		var pivot_pos: Vector3 = balls[pair[0]].position
-		for i in range(1, 4):
+		for i in range(1, pair.size()):
 			if not balls.has(pair[i]):
 				continue
 			balls[pair[i]].position = _project_point(pivot_pos, balls[pair[i]].position, pct)
