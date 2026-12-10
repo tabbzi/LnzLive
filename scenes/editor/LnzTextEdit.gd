@@ -62,6 +62,13 @@ var _last_replace_pattern: String = ""
 var set_column_popup: ConfirmationDialog
 var col_input
 var val_input
+var set_column_dropdown_box: VBoxContainer
+var col_label: Label
+var section_input: OptionButton
+var column_input: OptionButton
+var column_hint_label: Label
+var selection_sections: Array = []
+var last_column_by_section := {}
 
 var bookmarks: Array = []
 
@@ -116,6 +123,14 @@ enum FilterMode { EXCLUDE, INCLUDE }
 # _ready
 # _setup_context_menu
 # _setup_set_column_popup
+# _prepare_set_column_popup
+# _get_selection_section_info
+# _populate_column_dropdown
+# _get_max_column_count_in_selection
+# _update_column_hint
+# _on_set_column_section_selected
+# _on_set_column_item_selected
+# _build_set_column_undo_message
 # initialize_history
 # get_px_scale
 # get_lnz_scale
@@ -187,9 +202,31 @@ func _setup_set_column_popup():
 	var vbox = VBoxContainer.new()
 	set_column_popup.add_child(vbox)
 	
-	var label_col = Label.new()
-	label_col.text = "Column # (0-based):"
-	vbox.add_child(label_col)
+	set_column_dropdown_box = VBoxContainer.new()
+	vbox.add_child(set_column_dropdown_box)
+	
+	var label_section = Label.new()
+	label_section.text = "Section:"
+	set_column_dropdown_box.add_child(label_section)
+	
+	section_input = OptionButton.new()
+	section_input.connect("item_selected", self, "_on_set_column_section_selected")
+	set_column_dropdown_box.add_child(section_input)
+	
+	var label_column = Label.new()
+	label_column.text = "Column:"
+	set_column_dropdown_box.add_child(label_column)
+	
+	column_input = OptionButton.new()
+	column_input.connect("item_selected", self, "_on_set_column_item_selected")
+	set_column_dropdown_box.add_child(column_input)
+	
+	column_hint_label = Label.new()
+	set_column_dropdown_box.add_child(column_hint_label)
+	
+	col_label = Label.new()
+	col_label.text = "Column # (0-based):"
+	vbox.add_child(col_label)
 	
 	col_input = LineEdit.new()
 	col_input.placeholder_text = "e.g., 0 is 1st column"
@@ -204,6 +241,106 @@ func _setup_set_column_popup():
 	vbox.add_child(val_input)
 	
 	set_column_popup.connect("confirmed", self, "_on_set_column_confirmed")
+
+func _prepare_set_column_popup():
+	var info = _get_selection_section_info()
+	var all_sections: Array = info["sections"]
+	val_input.text = ""
+
+	var real_sections: Array = []
+	for tag in all_sections:
+		if tag != "":
+			real_sections.append(tag)
+
+	if real_sections.empty():
+		selection_sections = []
+		print("[STATUS] LnzTextEdit: _prepare_set_column_popup: no section in selection, using numeric column entry")
+		set_column_dropdown_box.hide()
+		col_label.show()
+		col_input.show()
+		col_input.text = ""
+		return
+
+	selection_sections = real_sections
+	print("[STATUS] LnzTextEdit: _prepare_set_column_popup: detected sections " + str(real_sections))
+	set_column_dropdown_box.show()
+	col_label.hide()
+	col_input.hide()
+
+	section_input.clear()
+	for i in range(real_sections.size()):
+		section_input.add_item(real_sections[i], i)
+	section_input.select(0)
+
+	_populate_column_dropdown(real_sections[0])
+
+func _get_selection_section_info() -> Dictionary:
+	var bounds = _get_active_line_range()
+	var start_line: int = bounds[0]
+	var end_line: int = bounds[1]
+	var current_section := ""
+	var sections: Array = []
+	var line_sections := {}
+	for i in range(0, get_line_count()):
+		var stripped = get_line(i).strip_edges()
+		if stripped.begins_with("["):
+			current_section = stripped.split(";")[0].strip_edges()
+		if i >= start_line and i <= end_line:
+			line_sections[i] = current_section
+			if not sections.has(current_section):
+				sections.append(current_section)
+	return {"sections": sections, "line_sections": line_sections}
+
+func _populate_column_dropdown(section_tag: String) -> bool:
+	column_input.clear()
+	var columns: Array = ColumnHelperData.get_columns(section_tag)
+	if columns.empty():
+		var count := _get_max_column_count_in_selection()
+		if count <= 0:
+			return false
+		columns = ColumnHelperData.get_generic_columns(count)
+	for i in range(columns.size()):
+		column_input.add_item(columns[i], i)
+	var remembered = last_column_by_section.get(section_tag, -1)
+	if remembered >= 0 and remembered < columns.size():
+		column_input.select(remembered)
+	else:
+		column_input.select(0)
+	_update_column_hint()
+	return true
+
+func _get_max_column_count_in_selection() -> int:
+	var bounds = _get_active_line_range()
+	var max_count := 0
+	for i in range(bounds[0], bounds[1] + 1):
+		var stripped = get_line(i).strip_edges()
+		if stripped.empty() or stripped.begins_with("[") or stripped.begins_with(";") or stripped.begins_with("#"):
+			continue
+		var data_count := split_line(get_line(i)).size() - 1
+		if data_count > max_count:
+			max_count = data_count
+	return max_count
+
+func _update_column_hint(col_id: int = -1):
+	if col_id < 0:
+		col_id = column_input.get_selected_id()
+	if col_id < 0:
+		column_hint_label.text = ""
+		return
+	column_hint_label.text = "column " + str(col_id) + " (0-based)"
+
+func _on_set_column_section_selected(index: int):
+	if index < 0 or index >= selection_sections.size():
+		return
+	_populate_column_dropdown(selection_sections[index])
+
+func _on_set_column_item_selected(index: int):
+	_update_column_hint(index)
+
+func _build_set_column_undo_message(col_idx: int, col_display: String, section_tag: String, new_value: String) -> String:
+	if section_tag != "":
+		return "Set " + section_tag + " column " + str(col_idx) + " " + col_display + " to '" + new_value + "' in selection"
+	return "Set column " + str(col_idx) + " to '" + new_value + "' in LNZ selection"
 
 func initialize_history():
 	history_stack.clear()
@@ -286,6 +423,7 @@ func _load_file(filepath: String, user_flag: bool):
 	active_edit._set_text_preserve(contents)
 	active_edit._last_saved_text = active_edit.text
 	active_edit._has_unsaved_changes = false
+	active_edit.last_column_by_section = {}
 	active_edit.initialize_history()
 	if is_instance_valid(active_edit.pet_view) and active_edit.pet_view.has_method("_update_unapplied_changes_label"):
 		active_edit.pet_view._update_unapplied_changes_label()
@@ -1090,8 +1228,12 @@ func _on_menu_id_pressed(id):
 	elif id == 102: # Set Delimiter
 		_set_delimiter()
 	elif id == 103: # Set Column in Selection
-		set_column_popup.popup_centered(Vector2(250, 150))
-		col_input.grab_focus()
+		_prepare_set_column_popup()
+		set_column_popup.popup_centered(Vector2(340, 240))
+		if selection_sections.empty():
+			col_input.grab_focus()
+		else:
+			val_input.grab_focus()
 
 
 ### FIND & REPLACE ###
@@ -1928,37 +2070,68 @@ func replace_sections(sections: Dictionary):
 	_set_text_preserve(_join_array(result_lines, "\n"))
 
 func _on_set_column_confirmed():
-	var col_idx = col_input.text.to_int()
 	var new_value = val_input.text
-	
-	var range_bounds = _get_active_line_range()
+	var dropdown_mode := not selection_sections.empty()
+	var col_idx := -1
+	var col_display := ""
+	var section_tag := ""
 
-	save_backup()
-	
+	if dropdown_mode:
+		col_idx = column_input.get_selected_id()
+		var col_pos := column_input.get_selected()
+		if col_pos >= 0:
+			col_display = column_input.get_item_text(col_pos)
+		var sec_id := section_input.get_selected_id()
+		if sec_id >= 0 and sec_id < selection_sections.size():
+			section_tag = selection_sections[sec_id]
+		if col_idx < 0:
+			print("[STATUS] LnzTextEdit: set column: no column selected, nothing changed")
+			return
+	else:
+		col_idx = col_input.text.to_int()
+
+	var range_bounds = _get_active_line_range()
+	var line_sections := {}
+	if dropdown_mode and section_tag != "":
+		line_sections = _get_selection_section_info()["line_sections"]
+
+	var target_lines: Array = []
 	for i in range(range_bounds[0], range_bounds[1] + 1):
+		if dropdown_mode and section_tag != "":
+			if line_sections.get(i, "") != section_tag:
+				continue
 		var line_text = get_line(i)
 		var stripped = line_text.strip_edges()
-		
-		if stripped.empty() or stripped.begins_with("[") or stripped.begins_with(";"): continue
-			
-		var parts = split_line(line_text)
-		if parts.size() <= 1: continue
-			
+		if stripped.empty() or stripped.begins_with("[") or stripped.begins_with(";") or stripped.begins_with("#"):
+			continue
+		if split_line(line_text).size() <= 1:
+			continue
+		target_lines.append(i)
+
+	if target_lines.empty():
+		print("[STATUS] LnzTextEdit: set column: no matching lines in selection, nothing changed")
+		return
+
+	save_backup()
+
+	for i in target_lines:
+		var parts = split_line(get_line(i))
+		if parts.size() <= 1:
+			continue
 		var comment_part = parts.pop_back()
-			
 		if col_idx >= 0 and col_idx < parts.size():
 			parts[col_idx] = new_value
-			
-			var delim = _detect_delimiter(i, i + 1) 
-			var final_line = _join_array(parts, delim) 
-			
+			var delim = _detect_delimiter(i, i + 1)
+			var final_line = _join_array(parts, delim)
 			if not comment_part.empty():
 				final_line += " " + comment_part
-				
 			set_line(i, final_line)
 
+	if dropdown_mode and section_tag != "":
+		last_column_by_section[section_tag] = col_idx
+
 	save_file(true)
-	commit_full_snapshot("Set column " + str(col_idx) + " to '" + new_value + "' in LNZ selection")
+	commit_full_snapshot(_build_set_column_undo_message(col_idx, col_display, section_tag, new_value))
 
 
 ### LNZ DATA GETTERS ###

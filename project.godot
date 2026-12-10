@@ -29,6 +29,11 @@ _global_script_classes=[ {
 "language": "GDScript",
 "path": "res://data_classes/bhd_parser.gd"
 }, {
+"base": "Reference",
+"class": "ColumnHelperData",
+"language": "GDScript",
+"path": "res://data_classes/column_helper_data.gd"
+}, {
 "base": "Control",
 "class": "DesignCanvas",
 "language": "GDScript",
@@ -94,6 +99,7 @@ _global_script_class_icons={
 "BallData": "",
 "BdtParser": "",
 "BhdParser": "",
+"ColumnHelperData": "",
 "DesignCanvas": "",
 "DraggablePanel": "",
 "GutHookScript": "",
