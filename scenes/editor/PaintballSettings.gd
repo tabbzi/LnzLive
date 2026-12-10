@@ -25,6 +25,10 @@ onready var _diameter_min: SpinBox = find_node("DiameterMin")
 onready var _diameter_max: SpinBox = find_node("DiameterMax")
 onready var _tapered: CheckBox = find_node("Tapered")
 onready var _pixel_mode: CheckBox = find_node("PixelMode")
+onready var _mirror_ballz_pair: CheckBox = find_node("MirrorBallzPair")
+onready var _mirror_axis_x: CheckBox = find_node("MirrorAxisX")
+onready var _mirror_axis_y: CheckBox = find_node("MirrorAxisY")
+onready var _mirror_axis_z: CheckBox = find_node("MirrorAxisZ")
 
 onready var _color: Control = find_node("Color")
 var _color_preview: Control = null
@@ -244,6 +248,10 @@ func _connect_settings_signals() -> void:
 	_diameter_max.connect("value_changed", self, "_on_setting_changed")
 	_tapered.connect("toggled", self, "_on_setting_changed")
 	_pixel_mode.connect("toggled", self, "_on_setting_changed")
+	_mirror_ballz_pair.connect("toggled", self, "_on_setting_changed")
+	_mirror_axis_x.connect("toggled", self, "_on_setting_changed")
+	_mirror_axis_y.connect("toggled", self, "_on_setting_changed")
+	_mirror_axis_z.connect("toggled", self, "_on_setting_changed")
 	
 	if _color: _color.connect("text_changed", self, "_on_setting_changed")
 	if _outline_color: _outline_color.connect("text_changed", self, "_on_setting_changed")
@@ -558,6 +566,10 @@ func get_properties() -> Dictionary:
 	properties["diameter_max"] = _diameter_max.value
 	properties["tapered"] = _tapered.pressed
 	properties["pixel_mode"] = _pixel_mode.pressed
+	properties["mirror_ballz_pair"] = _mirror_ballz_pair.pressed
+	properties["mirror_axis_x"] = _mirror_axis_x.pressed
+	properties["mirror_axis_y"] = _mirror_axis_y.pressed
+	properties["mirror_axis_z"] = _mirror_axis_z.pressed
 	properties["color"] = _color.text if _color else ""
 	properties["outline_color"] = _outline_color.text if _outline_color else ""
 	properties["outline_type_min"] = _outline_type_min.value
@@ -597,6 +609,10 @@ func save_settings() -> void:
 	values["diameter_max"] = _diameter_max.value
 	values["tapered"] = _tapered.pressed
 	values["pixel_mode"] = _pixel_mode.pressed
+	values["mirror_ballz_pair"] = _mirror_ballz_pair.pressed
+	values["mirror_axis_x"] = _mirror_axis_x.pressed
+	values["mirror_axis_y"] = _mirror_axis_y.pressed
+	values["mirror_axis_z"] = _mirror_axis_z.pressed
 	if _color: values["color"] = _color.text
 	if _outline_color: values["outline_color"] = _outline_color.text
 	values["outline_type_min"] = _outline_type_min.value
@@ -653,6 +669,10 @@ func load_settings() -> void:
 	_diameter_max.value = data.get("diameter_max", 20.0)
 	_tapered.pressed = data.get("tapered", false)
 	_pixel_mode.pressed = data.get("pixel_mode", false)
+	_mirror_ballz_pair.pressed = data.get("mirror_ballz_pair", false)
+	_mirror_axis_x.pressed = data.get("mirror_axis_x", false)
+	_mirror_axis_y.pressed = data.get("mirror_axis_y", false)
+	_mirror_axis_z.pressed = data.get("mirror_axis_z", false)
 	if _color: _color.text = data.get("color", "")
 	if _outline_color: _outline_color.text = data.get("outline_color", "244")
 	_outline_type_min.value = data.get("outline_type_min", -1.0)
@@ -734,6 +754,10 @@ func _apply_settings_dict(data: Dictionary) -> void:
 	if data.has("diameter_max"): _diameter_max.value = data["diameter_max"]
 	if data.has("tapered"): _tapered.pressed = data["tapered"]
 	if data.has("pixel_mode"): _pixel_mode.pressed = data["pixel_mode"]
+	if data.has("mirror_ballz_pair"): _mirror_ballz_pair.pressed = data["mirror_ballz_pair"]
+	if data.has("mirror_axis_x"): _mirror_axis_x.pressed = data["mirror_axis_x"]
+	if data.has("mirror_axis_y"): _mirror_axis_y.pressed = data["mirror_axis_y"]
+	if data.has("mirror_axis_z"): _mirror_axis_z.pressed = data["mirror_axis_z"]
 	if data.has("color"): _color.text = str(data["color"])
 	if data.has("outline_color"): _outline_color.text = str(data["outline_color"])
 	if data.has("outline_type_min"): _outline_type_min.value = data["outline_type_min"]
@@ -772,6 +796,10 @@ func _on_reset_defaults_pressed() -> void:
 	_diameter_max.value = 20.0
 	_tapered.pressed = false
 	_pixel_mode.pressed = false
+	_mirror_ballz_pair.pressed = false
+	_mirror_axis_x.pressed = false
+	_mirror_axis_y.pressed = false
+	_mirror_axis_z.pressed = false
 	
 	if _color: _color.text = ""
 	if _outline_color: _outline_color.text = "244"

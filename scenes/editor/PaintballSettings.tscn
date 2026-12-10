@@ -286,6 +286,42 @@ size_flags_horizontal = 3
 custom_fonts/font = SubResource( 3 )
 text = "Pixel Size"
 
+[node name="MirrorPaintContainer" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 61.0
+margin_right = 495.0
+margin_bottom = 90.0
+
+[node name="MirrorBallzPair" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorPaintContainer"]
+margin_right = 175.0
+margin_bottom = 29.0
+hint_tooltip = "Also paint each paintball on its mirror-pair ballz (e.g. left ear also paints on right ear)"
+custom_fonts/font = SubResource( 3 )
+text = "Mirror Ballz Pair"
+
+[node name="MirrorAxisX" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorPaintContainer"]
+margin_left = 179.0
+margin_right = 240.0
+margin_bottom = 29.0
+hint_tooltip = "Also paint each paintball mirrored on the same ballz, flipped left-right (X axis)"
+custom_fonts/font = SubResource( 3 )
+text = "Mir X"
+
+[node name="MirrorAxisY" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorPaintContainer"]
+margin_left = 244.0
+margin_right = 305.0
+margin_bottom = 29.0
+hint_tooltip = "Also paint each paintball mirrored on the same ballz, flipped up-down (Y axis)"
+custom_fonts/font = SubResource( 3 )
+text = "Mir Y"
+
+[node name="MirrorAxisZ" type="CheckBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/MirrorPaintContainer"]
+margin_left = 309.0
+margin_right = 370.0
+margin_bottom = 29.0
+hint_tooltip = "Also paint each paintball mirrored on the same ballz, flipped front-back (Z axis)"
+custom_fonts/font = SubResource( 3 )
+text = "Mir Z"
+
 [node name="LayerSection" type="VBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 visible = false
 margin_top = 61.0
