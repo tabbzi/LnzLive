@@ -18,7 +18,8 @@ static func populate_grid(
 	v_separation: int = 0,
 	on_color_selected: String = "",
 	on_color_right_selected: String = "",
-	callback_target: Object = null
+	callback_target: Object = null,
+	display_indices: Array = []
 ) -> GridContainer:
 
 	for child in grid_container.get_children():
@@ -35,11 +36,12 @@ static func populate_grid(
 	
 	for i in range(colors.size()):
 		var c: Color = colors[i]
+		var cell_index: int = display_indices[i] if i < display_indices.size() else i
 		
 		if cell_type == CellType.BUTTON:
 			var btn: Button = Button.new()
 			btn.rect_min_size = Vector2(cell_size, cell_size)
-			btn.hint_tooltip = "Color index " + str(i)
+			btn.hint_tooltip = "Color index " + str(cell_index)
 			
 			var style: StyleBoxFlat = StyleBoxFlat.new()
 			style.bg_color = c
@@ -58,10 +60,10 @@ static func populate_grid(
 			btn.add_stylebox_override("focus", focus_style)
 			
 			if on_color_selected != "":
-				btn.connect("pressed", target, on_color_selected, [i])
+				btn.connect("pressed", target, on_color_selected, [cell_index])
 			
 			if on_color_right_selected != "":
-				btn.connect("gui_input", target, on_color_right_selected, [i])
+				btn.connect("gui_input", target, on_color_right_selected, [cell_index])
 			
 			grid_container.add_child(btn)
 		
@@ -69,10 +71,10 @@ static func populate_grid(
 			var color_rect: ColorRect = ColorRect.new()
 			color_rect.color = c
 			color_rect.rect_min_size = Vector2(cell_size, cell_size)
-			color_rect.hint_tooltip = "Color index " + str(i)
+			color_rect.hint_tooltip = "Color index " + str(cell_index)
 			
 			var label: Label = Label.new()
-			label.text = str(i)
+			label.text = str(cell_index)
 			label.align = Label.ALIGN_CENTER
 			label.valign = Label.VALIGN_CENTER
 			

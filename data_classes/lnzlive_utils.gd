@@ -1345,17 +1345,25 @@ static func color_distance_rgb(a: Color, b: Color) -> float:
 	return sqrt(dr * dr + dg * dg + db * db)
 
 class ColorSorter:
-	static func cmp_hue(a: Color, b: Color) -> bool:
-		return a.h < b.h
+	static func cmp_hue(a: Array, b: Array) -> bool:
+		var ca: Color = a[1]
+		var cb: Color = b[1]
+		return ca.h < cb.h
 
-	static func cmp_sat(a: Color, b: Color) -> bool:
-		return a.s < b.s
+	static func cmp_sat(a: Array, b: Array) -> bool:
+		var ca: Color = a[1]
+		var cb: Color = b[1]
+		return ca.s < cb.s
 
-	static func cmp_val(a: Color, b: Color) -> bool:
-		return a.v < b.v
+	static func cmp_val(a: Array, b: Array) -> bool:
+		var ca: Color = a[1]
+		var cb: Color = b[1]
+		return ca.v < cb.v
 
-	static func cmp_lum(a: Color, b: Color) -> bool:
-		return 0.2126 * a.r + 0.7152 * a.g + 0.0722 * a.b < 0.2126 * b.r + 0.7152 * b.g + 0.0722 * b.b
+	static func cmp_lum(a: Array, b: Array) -> bool:
+		var ca: Color = a[1]
+		var cb: Color = b[1]
+		return 0.2126 * ca.r + 0.7152 * ca.g + 0.0722 * ca.b < 0.2126 * cb.r + 0.7152 * cb.g + 0.0722 * cb.b
 
 static func get_sorted_palette_indices(colors: Array, sort_mode: String) -> Array:
 	var indexed: Array = []
