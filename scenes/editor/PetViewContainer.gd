@@ -1676,7 +1676,7 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 					if point_target_ball:
 						var result = _create_paintball_at_position(click_pos, point_target_ball)
 						if result:
-							_record_paint_action([result])
+							_record_paint_action(result)
 					print("[STATUS] PetViewContainer: SHIFT single-click placed paintball")
 				freeline_active = false
 				if freeline_path.size() > 1:
@@ -1814,7 +1814,7 @@ func _handle_paint_mode_gui_input(event: InputEvent) -> bool:
 			var screen_pos: Vector2 = _get_viewport_pos_from_screen_pos(event.position)
 			var result = _create_paintball_at_position(screen_pos, target_ball)
 			if result:
-				_record_paint_action([result])
+				_record_paint_action(result)
 		return true
 
 	return false
@@ -4213,6 +4213,7 @@ func _on_variation_visibility_changed() -> void:
 # close_paintball_mode
 # _finalize_freeline
 # _create_paintball_at_position
+# _get_mirrored_paintball_copies
 # _restore_auto_paintballer_selection
 
 func _update_paintball_mode_ui() -> void:
@@ -4333,7 +4334,7 @@ func _finalize_freeline(end_position = null) -> void:
 	for data in stroke:
 		var result = _create_paintball_at_position(data.pos, data.ball, data.diam)
 		if result:
-			added_paintballs.append(result)
+			added_paintballs.append_array(result)
 
 	print("[STATUS] PetViewContainer: freeline generated %d valid paintballs" % added_paintballs.size())
 	_record_paint_action(added_paintballs)
@@ -4433,6 +4434,8 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 				print("[WARNING] PetViewContainer: Design pattern produced 0 paintballs")
 				return null
 
+			var mirror_props: Dictionary = paintball_settings_instance.get_properties()
+
 			for i in range(count):
 				var pos_normalized: Vector3 = pos_arr[i]
 				var spot_world_rel: Vector3 = pos_normalized * (lnz_diam * 0.5 * px_scale * lnz_scale)
@@ -4456,7 +4459,10 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 					"relative_pos_lnz": relative_pos_lnz
 				}
 
+				var design_mirrored: Array = _get_mirrored_paintball_copies(pb_data, mirror_props)
 				pet_node.add_pending_paintball(pb_data)
+				for design_copy in design_mirrored:
+					pet_node.add_pending_paintball(design_copy)
 			
 			print("[STATUS] PetViewContainer: successfully created %d paintballs from design onto ball #%d" % [count, target_ball.ball_no])
 			
@@ -4571,7 +4577,10 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 			"anchored": props.anchored,
 		}
 
+		var mirrored: Array = _get_mirrored_paintball_copies(paintball_info, props)
 		pet_node.add_pending_paintball(paintball_info)
+		for copy in mirrored:
+			pet_node.add_pending_paintball(copy)
 		_update_unapplied_changes_label()
 		# print("[STATUS] PetViewContainer: successfully created paintball on ball #%d" % target_ball.ball_no)
 		
@@ -4585,7 +4594,9 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 		# 	_perf_orphans
 		# ])
 
-		return paintball_info
+		var created: Array = [paintball_info]
+		created.append_array(mirrored)
+		return created
 
 	# var _perf_dyn_end: int = OS.get_dynamic_memory_usage()
 	# var _perf_stat_end: int = OS.get_static_memory_usage()
@@ -4598,6 +4609,48 @@ func _create_paintball_at_position(screen_pos: Vector2, target_ball: Spatial, di
 	# ])
 
 	return null
+
+func _get_mirrored_paintball_copies(paintball_info: Dictionary, props: Dictionary) -> Array:
+	# Two independent mirror features for queued paintballz:
+	# 1. mirror_ballz_pair: duplicate onto the paired mirror ballz (X flipped across the body)
+	# 2. mirror_axis_x/y/z: duplicate onto the same ballz, flipped across each selected axis
+	var copies: Array = []
+	var mirror_pair_enabled: bool = props.get("mirror_ballz_pair", false)
+	var mirror_x: bool = props.get("mirror_axis_x", false)
+	var mirror_y: bool = props.get("mirror_axis_y", false)
+	var mirror_z: bool = props.get("mirror_axis_z", false)
+	if not mirror_pair_enabled and not mirror_x and not mirror_y and not mirror_z:
+		return copies
+
+	var base_ball_no: int = int(paintball_info.get("base_ball_no", -1))
+	var local_pos: Vector3 = paintball_info.get("relative_pos_local", Vector3.ZERO)
+	var lnz_pos: Vector3 = paintball_info.get("relative_pos_lnz", Vector3.ZERO)
+
+	if mirror_pair_enabled and is_instance_valid(lnz_text_edit):
+		var mirror_ball_no: int = lnz_text_edit.find_mirrored_ball(base_ball_no)
+		if mirror_ball_no != base_ball_no and pet_node.ball_map.has(mirror_ball_no):
+			var pair_copy: Dictionary = paintball_info.duplicate(true)
+			pair_copy.erase("_pb_uid")
+			pair_copy["base_ball_no"] = mirror_ball_no
+			pair_copy["relative_pos_local"] = Vector3(-local_pos.x, local_pos.y, local_pos.z)
+			pair_copy["relative_pos_lnz"] = Vector3(-lnz_pos.x, lnz_pos.y, lnz_pos.z)
+			copies.append(pair_copy)
+
+	var flip_axes: Array = []
+	if mirror_x and lnz_pos.x != 0.0:
+		flip_axes.append(Vector3(-1, 1, 1))
+	if mirror_y and lnz_pos.y != 0.0:
+		flip_axes.append(Vector3(1, -1, 1))
+	if mirror_z and lnz_pos.z != 0.0:
+		flip_axes.append(Vector3(1, 1, -1))
+	for flip in flip_axes:
+		var axis_copy: Dictionary = paintball_info.duplicate(true)
+		axis_copy.erase("_pb_uid")
+		axis_copy["relative_pos_local"] = local_pos * flip
+		axis_copy["relative_pos_lnz"] = lnz_pos * flip
+		copies.append(axis_copy)
+
+	return copies
 
 func _on_auto_paintballer_clear() -> void:
 	_auto_paint_affected_cache.clear()
