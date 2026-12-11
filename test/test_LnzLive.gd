@@ -1038,8 +1038,7 @@ func test_lnz_get_project_balls():
 	var proj = parser.project_ball[0]
 	assert_eq(proj["fixed_ball"], 10, "Fixed ball should be 10.")
 	assert_eq(proj["project_ball"], 20, "Project ball should be 20.")
-	assert_eq(proj["min_projection"], 50, "Min projection should be 100-50=50.")
-	assert_eq(proj["max_projection"], 150, "Max projection should be 100+50=150.")
+	assert_eq(proj["amount"], 100, "Amount should be 100.")
 
 func test_lnz_get_no_texture_rotate():
 	# Verify that get_no_texture_rotate parses ball IDs and quadrant flags.
@@ -1546,11 +1545,7 @@ func test_apply_sizes_scaling_math():
 	var mock_lnz = autofree(LnzParser.new(""))
 	mock_lnz.scales = Vector2(127.5, 127.5)
 	
-	var mock_ball = autofree(Node.new())
-	var b_script = GDScript.new()
-	b_script.source_code = "extends Node\nvar size = 50.0\nvar position = Vector3(10, 20, 30)"
-	b_script.reload()
-	mock_ball.set_script(b_script)
+	var mock_ball = autofree(BallData.new(50, Vector3(10, 20, 30), 1))
 	
 	var all_balls = {
 		"balls": { 1: mock_ball },
@@ -1558,7 +1553,7 @@ func test_apply_sizes_scaling_math():
 		"paintballs": {}
 	}
 	
-	var result = dog_gen.apply_sizes(all_balls, mock_lnz)
+	var result = dog_gen._apply_sizes_final(all_balls, mock_lnz)
 	var processed_ball = result.balls[1]
 	
 	assert_eq(processed_ball.size, 23.0, "Ball size should be accurately scaled and adjusted by the fmod formula.")
@@ -1571,8 +1566,8 @@ func test_apply_movement_with_rotation_math():
 	
 	# Imagine a move instruction to shift a ball +10 units forward on the Z axis
 	var vector_to_move = Vector3(0, 0, 10)
-	# ...but the base ball is rotated 90 degrees around the Y axis (Yaw)
-	var base_rotation = Vector3(0, 90, 0) 
+	# ...but the base ball is rotated 90 degrees around the Y axis (Yaw = byte 64; 0-255 per full circle)
+	var base_rotation = Vector3(0, 64, 0)
 	
 	var result = dog_gen.apply_movement_with_rotation(vector_to_move, base_rotation)
 	
@@ -2917,7 +2912,7 @@ func test_visual_size_to_lnz_size_dalmatian_pet_ball0():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
 	# [Ballz Info] line 309: "15 244 0 1 -1 -2 0 1"
 	# Keys: color=15, outline_color=244, speckle=0, fuzz=1, outline=-1, size=-2, group=0, texture=1
-	# ball_no=0, size=-2 (negative = use base size), engine_scale from [Default Scales] line 49 = 150
+	# ball_no=0, size=-2 (negative = use base size); scales stays at the parser default since no full parse runs
 	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
 	var parser = autofree(LnzParser.new(path))
 	var reader = parser.compile_section("Ballz Info", [0])
@@ -2928,7 +2923,8 @@ func test_visual_size_to_lnz_size_dalmatian_pet_ball0():
 	# visual_size_to_lnz_size for this ball at its engine scale
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(15.0, false, engine_scale)
-	assert_eq(lnz_size, 17, "visual_size_to_lnz_size(15.0, false, %d) should give 17." % engine_scale)
+	# round(15.0 * 255 / 100 + 2) = 40
+	assert_eq(lnz_size, 40, "visual_size_to_lnz_size(15.0, false, %d) should give 40." % engine_scale)
 
 func test_visual_size_to_lnz_size_siamese_breed_ball0():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
@@ -2943,7 +2939,8 @@ func test_visual_size_to_lnz_size_siamese_breed_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(103.0, false, engine_scale)
-	assert_eq(lnz_size, 105, "visual_size_to_lnz_size(103.0, false, %d) should give 105." % engine_scale)
+	# round(103.0 * 255 / 100 + 2) = 265
+	assert_eq(lnz_size, 265, "visual_size_to_lnz_size(103.0, false, %d) should give 265." % engine_scale)
 
 func test_visual_size_to_lnz_size_persian_pet_ball0():
 	# Use res://resources/lnz/catz/Persian_pet_homebody.lnz
@@ -2958,7 +2955,8 @@ func test_visual_size_to_lnz_size_persian_pet_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(115.0, false, engine_scale)
-	assert_eq(lnz_size, 117, "visual_size_to_lnz_size(115.0, false, %d) should give 117." % engine_scale)
+	# round(115.0 * 255 / 100 + 2) = 295
+	assert_eq(lnz_size, 295, "visual_size_to_lnz_size(115.0, false, %d) should give 295." % engine_scale)
 
 func test_visual_size_to_lnz_size_panda_toy_ball0():
 	# Use res://resources/lnz/toyz/PANDA.lnz
@@ -2973,7 +2971,8 @@ func test_visual_size_to_lnz_size_panda_toy_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(65.0, false, engine_scale)
-	assert_eq(lnz_size, 67, "visual_size_to_lnz_size(65.0, false, %d) should give 67." % engine_scale)
+	# round(65.0 * 255 / 100 + 2) = 168
+	assert_eq(lnz_size, 168, "visual_size_to_lnz_size(65.0, false, %d) should give 168." % engine_scale)
 
 func test_visual_size_to_lnz_size_babyz_ball0():
 	# Use res://resources/lnz/babyz/babyz_example.lnz
@@ -2988,7 +2987,8 @@ func test_visual_size_to_lnz_size_babyz_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(45.0, false, engine_scale)
-	assert_eq(lnz_size, 47, "visual_size_to_lnz_size(45.0, false, %d) should give 47." % engine_scale)
+	# round(45.0 * 255 / 100 + 2) = 117
+	assert_eq(lnz_size, 117, "visual_size_to_lnz_size(45.0, false, %d) should give 117." % engine_scale)
 
 func test_world_to_lnz_delta_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz

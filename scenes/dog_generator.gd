@@ -1055,10 +1055,10 @@ func _build_from_section(val, variation_id):
 
 
 func load_texture(texture_filename: String, preloader: ResourcePreloader, custom_lnz_palette: Array = []):
-	return _tex_mgr.load_texture(texture_filename, preloader, is_babyz_mode, custom_lnz_palette)
+	return _tex_mgr.load_texture(texture_filename, preloader, is_babyz_mode, custom_lnz_palette, last_loaded_filepath)
 
 func load_texture_from_list(texture_id: int, texture_list: Array, preloader: ResourcePreloader, custom_lnz_palette: Array = [], is_babyz_mode: bool = false):
-	return _tex_mgr.load_texture_from_list(texture_id, texture_list, preloader, custom_lnz_palette, is_babyz_mode)
+	return _tex_mgr.load_texture_from_list(texture_id, texture_list, preloader, custom_lnz_palette, is_babyz_mode, last_loaded_filepath)
 
 func clear_texture_cache_for(filename: String):
 	_tex_mgr.clear_texture_cache_for(filename)

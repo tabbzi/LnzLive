@@ -26,7 +26,7 @@ func _build_atlas_manifest_lookup():
 			_atlas_manifest_normalized[lower_key] = _atlas_manifest[key]
 
 
-func load_texture(texture_filename, preloader, is_babyz_mode: bool, custom_lnz_palette: Array = []) -> Texture:
+func load_texture(texture_filename, preloader, is_babyz_mode: bool, custom_lnz_palette: Array = [], lnz_path: String = "") -> Texture:
 	var t_start = OS.get_ticks_msec()
 	var cache_key = texture_filename.to_lower() + "_babyz" if is_babyz_mode else texture_filename.to_lower()
 	if custom_lnz_palette.size() > 0:
@@ -85,7 +85,11 @@ func load_texture(texture_filename, preloader, is_babyz_mode: bool, custom_lnz_p
 			_build_texture_path_cache("user://resources/textures")
 			_build_texture_path_cache("res://resources/textures")
 			
-		var loaded_path = _path_cache.get(texture_filename.to_lower(), "")
+		# Engine paths like \art\textures\foo.bmp resolve by bare filename
+		var clean_filename: String = LnzLiveUtils.texture_filename(texture_filename)
+		var loaded_path = _path_cache.get(clean_filename.to_lower(), "")
+		if loaded_path == "" and not lnz_path.empty():
+			loaded_path = LnzLiveUtils.resolve_user_texture(clean_filename, lnz_path)
 		if loaded_path != "":
 			var raw_bmp_data = LnzLiveUtils.load_raw_8bit_bmp(loaded_path, is_babyz_mode, false, custom_lnz_palette)
 			if raw_bmp_data.has("data"):
@@ -104,8 +108,8 @@ func load_texture(texture_filename, preloader, is_babyz_mode: bool, custom_lnz_p
 			if loaded_path != "":
 				candidates.append(loaded_path)
 			else:
-				candidates.append("user://resources/textures".plus_file(texture_filename))
-				candidates.append("res://resources/textures".plus_file(texture_filename))
+				candidates.append("user://resources/textures".plus_file(clean_filename))
+				candidates.append("res://resources/textures".plus_file(clean_filename))
 			for candidate in candidates:
 				if candidate == "":
 					continue
@@ -129,14 +133,14 @@ func load_texture(texture_filename, preloader, is_babyz_mode: bool, custom_lnz_p
 	return texture
 
 
-func load_texture_from_list(texture_id: int, texture_list: Array, preloader: ResourcePreloader, custom_lnz_palette: Array = [], is_babyz_mode: bool = false) -> Texture:
+func load_texture_from_list(texture_id: int, texture_list: Array, preloader: ResourcePreloader, custom_lnz_palette: Array = [], is_babyz_mode: bool = false, lnz_path: String = "") -> Texture:
 	if texture_id < 0 or texture_id >= texture_list.size():
 		return null
 
 	var tex_info = texture_list[texture_id]
 	if tex_info.has("filename"):
 		var texture_filename = tex_info.filename
-		return load_texture(texture_filename, preloader, is_babyz_mode, custom_lnz_palette)
+		return load_texture(texture_filename, preloader, is_babyz_mode, custom_lnz_palette, lnz_path)
 	return null
 
 
