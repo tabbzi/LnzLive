@@ -215,7 +215,7 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.control:
+	if event is InputEventKey and event.pressed and not event.echo and LnzLiveUtils.shortcut_modifier(event):
 		var mode: int = -1
 		if HotkeyManager:
 			if HotkeyManager.is_action_pressed("design_sync_brush"):
