@@ -691,12 +691,12 @@ func _process(_delta: float) -> void:
 			body = "Paintball Mode: Left-click to erase nearest paintball."
 		elif temp_eraser_active:
 			if is_design_mode:
-				body = "Design Mode: Ctrl+Scroll to Scale | Left-Click to Stamp."
+				body = HotkeyManager.with_command_labels("Design Mode: Ctrl+Scroll to Scale | Left-Click to Stamp.")
 			else:
 				body = "Paintball Mode: Left-click to erase nearest paintball."
 				Input.set_custom_mouse_cursor(eraser, 0, Vector2(30, 31))
 		elif is_design_mode:
-			body = "Design Mode: Stamp pattern onto ball.\nScroll to Rotate | Ctrl+Scroll to Scale."
+			body = HotkeyManager.with_command_labels("Design Mode: Stamp pattern onto ball.\nScroll to Rotate | Ctrl+Scroll to Scale.")
 			Input.set_custom_mouse_cursor(smallbrush, 0, Vector2(30, 31))
 		else:
 			var freeline_on: bool = (

@@ -34,7 +34,7 @@ If you encounter a bug or have a suggestion, please raise an issue in the GitHub
 
 ### Controls
 
-On macOS, Command can replace Ctrl for shortcuts and tool modifiers. Use Cmd+Z to undo and Cmd+Shift+Z (or Cmd+Y) to redo committed edits. Queued Paintball/Move undo remains Ctrl+Shift+Z; queued redo also accepts Cmd+Shift+X. Mouse wheel scrolling, two-finger vertical scrolling, and pinch gestures zoom the viewport.
+On macOS, Command replaces Ctrl for shortcuts and click modifiers (macOS turns Ctrl+click into a right-click), and the app shows them as Cmd. Use Cmd+Z to undo and Cmd+Y to redo committed edits, and Cmd+Shift+Z / Cmd+Shift+X for queued Paintball/Move undo and redo. Ctrl+Q, Ctrl+H, and Ctrl+Space keep Ctrl because macOS reserves those Command shortcuts. Mouse wheel scrolling, two-finger vertical scrolling, and pinch gestures zoom the viewport.
 
 | Context | Input / Hotkey | Action |
 | :--- | :--- | :--- |
