@@ -1040,7 +1040,6 @@ func _build_from_section(val, variation_id):
 ### TEXTURES & PALETTES ###
 # load_texture
 # load_texture_from_list
-# clear_texture_cache_for
 # clear_texture_cache
 # generate_color_icon
 # load_palette_resource
@@ -1059,9 +1058,6 @@ func load_texture(texture_filename: String, preloader: ResourcePreloader, custom
 
 func load_texture_from_list(texture_id: int, texture_list: Array, preloader: ResourcePreloader, custom_lnz_palette: Array = [], is_babyz_mode: bool = false):
 	return _tex_mgr.load_texture_from_list(texture_id, texture_list, preloader, custom_lnz_palette, is_babyz_mode)
-
-func clear_texture_cache_for(filename: String):
-	_tex_mgr.clear_texture_cache_for(filename)
 
 func clear_texture_cache():
 	_tex_mgr.clear_texture_cache()

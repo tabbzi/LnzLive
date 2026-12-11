@@ -762,13 +762,15 @@ static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: 
 	var max_possible_entries: int = (pixel_offset - (14 + _header_size)) / 4
 	var palette_limit: int = min(palette_entry_count, max_possible_entries)
 	
+	var palette_bytes: PoolByteArray = f.get_buffer(palette_limit * 4)
+	if palette_bytes.size() < palette_limit * 4:
+		palette_limit = palette_bytes.size() / 4
 	for i in range(palette_limit):
-		var b: int = f.get_8()
-		var g: int = f.get_8()
-		var r: int = f.get_8()
-		var _res: int = f.get_8()
-		var col: Color = Color(r/255.0, g/255.0, b/255.0)
-		bmp_palette.append(col)
+		var base: int = i * 4
+		var b: int = int(palette_bytes[base])
+		var g: int = int(palette_bytes[base + 1])
+		var r: int = int(palette_bytes[base + 2])
+		bmp_palette.append(Color(r/255.0, g/255.0, b/255.0))
 		
 		if debug and i < 5:
 			print("  Entry ", i, ": (R:", r, " G:", g, " B:", b, ")")
@@ -791,19 +793,22 @@ static func load_raw_8bit_bmp(path: String, is_babyz_mode: bool = false, debug: 
 	var raw_pixels: PoolByteArray = f.get_buffer(pixel_data_size)
 	f.close()
 	
-	var index_data: PoolByteArray = PoolByteArray()
-	index_data.resize(w * h)
+	if raw_pixels.size() < pixel_data_size:
+		print("[WARNING] load_raw_8bit_bmp: Truncated pixel data: ", path)
+		return {}
 	
-	if not is_bottom_up and row_size == w:
-		for i in range(pixel_data_size):
-			index_data[i] = raw_pixels[i]
+	var index_data: PoolByteArray = PoolByteArray()
+	if not is_bottom_up:
+		if row_size == w:
+			index_data = raw_pixels
+		else:
+			for i in range(h):
+				var start: int = i * row_size
+				index_data.append_array(raw_pixels.subarray(start, start + w - 1))
 	else:
-		for i in range(h):
-			var y: int = (h - 1 - i) if is_bottom_up else i
-			var src_start: int = i * row_size
-			for x in range(w):
-				if x < row_size:
-					index_data[y * w + x] = raw_pixels[src_start + x]
+		for i in range(h - 1, -1, -1):
+			var start: int = i * row_size
+			index_data.append_array(raw_pixels.subarray(start, start + w - 1))
 
 	var target_tex: Texture = BABYZ_PALETTE if is_babyz_mode else DEFAULT_PALETTE
 	var target_palette: Array = extract_palette_from_rampimg(target_tex)

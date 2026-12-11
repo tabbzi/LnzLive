@@ -38,6 +38,8 @@ enum RmbAction {
 
 const MAX_RECURSION_DEPTH: int = 3
 
+const ICON_CACHE_DIR: String = "user://texture_icons"
+
 const INDEX_EXAMPLE: int = 0
 const INDEX_BASE_LNZ: int = 1
 const INDEX_USER_LNZ: int = 2
@@ -83,7 +85,9 @@ onready var menu_open_user_folder: Button = get_tree().root.get_node("Root/Scene
 onready var file_dialog: FileDialog = get_node("../FileDialog")
 
 var saved_subfolder_states: Dictionary = {}
-var _thumbnail_cache: Dictionary = {}
+var _texture_icon_cache: Dictionary = {}
+var _valid_icon_keys: Dictionary = {}
+var _valid_icon_paths: Dictionary = {}
 
 func _ready() -> void:
 	var user_path: String = ProjectSettings.globalize_path("user://")
@@ -764,12 +768,100 @@ func _scan_dir_recursive(path: String, parent_item: TreeItem, selected_filepath:
 		if full_path == selected_filepath:
 			new_item.select(0)
 
-func _scan_local_textures_recursive(path: String, parent_item: TreeItem, depth: int = 0, visited_paths: Dictionary = {}) -> void:
-	if depth > MAX_RECURSION_DEPTH:
-		return
+func _load_texture_icon(full_path: String, mod_time: int, new_item: TreeItem) -> bool:
+	var cache_key: String = (full_path + "|" + str(mod_time)).md5_text()
+	var cache_path: String = ICON_CACHE_DIR.plus_file(cache_key + ".png")
+	_valid_icon_keys[cache_key + ".png"] = true
+
+	if _texture_icon_cache.has(full_path):
+		var cached: Dictionary = _texture_icon_cache[full_path]
+		if int(cached["time"]) == mod_time:
+			new_item.set_icon(0, cached["icon_tex"])
+			return true
 
 	var dir: Directory = Directory.new()
-	if dir.open(path) != OK:
+	var icon_img: Image = Image.new()
+	if dir.file_exists(cache_path) and icon_img.load(cache_path) == OK and icon_img.get_width() > 0:
+		var disk_tex: ImageTexture = ImageTexture.new()
+		disk_tex.create_from_image(icon_img, ImageTexture.FLAG_FILTER)
+		new_item.set_icon(0, disk_tex)
+		_texture_icon_cache[full_path] = {"time": mod_time, "icon_tex": disk_tex}
+		return true
+
+	icon_img = Image.new()
+	var ok: bool = icon_img.load(full_path) == OK and icon_img.get_width() > 0
+	if not ok:
+		var file: File = File.new()
+		if file.open(full_path, File.READ) == OK:
+			var buf: PoolByteArray = file.get_buffer(file.get_len())
+			file.close()
+			var fallback_img: Image = Image.new()
+			ok = preload("res://scripts/petz_image.gd").load_bmp(fallback_img, buf) == OK and fallback_img.get_width() > 0
+			if ok:
+				icon_img = fallback_img
+
+	if not ok:
+		return false
+
+	icon_img.resize(32, 32, Image.INTERPOLATE_NEAREST)
+
+	if not dir.dir_exists(ICON_CACHE_DIR):
+		dir.make_dir(ICON_CACHE_DIR)
+
+	var icon_tex: ImageTexture = ImageTexture.new()
+	icon_tex.create_from_image(icon_img, ImageTexture.FLAG_FILTER)
+	new_item.set_icon(0, icon_tex)
+	_texture_icon_cache[full_path] = {"time": mod_time, "icon_tex": icon_tex}
+
+	if icon_img.save_png(cache_path) != OK:
+		print("[WARNING] FileTree: could not write icon cache file: ", cache_path)
+
+	return true
+
+
+func scan_local_textures() -> void:
+	print("[STATUS] FileTree: scan_local_textures: running")
+	var t_start: int = OS.get_ticks_msec()
+
+	_valid_icon_keys.clear()
+	_valid_icon_paths.clear()
+	_scan_user_texture_directory(user_file_location.plus_file("textures"), local_storage_textures)
+	_sweep_icon_cache()
+	print("[STATUS] FileTree: scan_local_textures: complete")
+	print("[TIME] FileTree: scan_local_textures took " + str(OS.get_ticks_msec() - t_start) + "ms")
+
+## Removes icon cache files and memory entries that the scan which just
+## finished no longer references (deleted, renamed or replaced textures).
+## Self-healing: anything removed by mistake is simply re-decoded on the
+## next scan, so a failed sweep can never corrupt the tree.
+func _sweep_icon_cache() -> void:
+	var dir: Directory = Directory.new()
+	if dir.open(ICON_CACHE_DIR) == OK:
+		var removed: int = 0
+		dir.list_dir_begin(true, true)
+		var file_name: String = dir.get_next()
+		while file_name != "":
+			if not dir.current_is_dir() and file_name.ends_with(".png") and not _valid_icon_keys.has(file_name):
+				dir.remove(file_name)
+				removed += 1
+			file_name = dir.get_next()
+		dir.list_dir_end()
+		if removed > 0:
+			print("[INFO] FileTree: icon cache sweep removed " + str(removed) + " stale file(s)")
+
+	var stale_paths: Array = []
+	for path in _texture_icon_cache.keys():
+		if not _valid_icon_paths.has(path):
+			stale_paths.append(path)
+	for path in stale_paths:
+		_texture_icon_cache.erase(path)
+	if not stale_paths.is_empty():
+		print("[INFO] FileTree: icon cache sweep pruned " + str(stale_paths.size()) + " memory entries for missing files")
+
+func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, scoped: bool = false) -> void:
+	var dir: Directory = Directory.new()
+	if dir.open(textures_dir) != OK:
+		print("[WARNING] FileTree: scan_local_textures: directory not found, will create on texture import")
 		return
 
 	dir.list_dir_begin(true, true)
@@ -780,196 +872,51 @@ func _scan_local_textures_recursive(path: String, parent_item: TreeItem, depth: 
 	var file_checker: File = File.new()
 
 	while filename != "":
-		if dir.current_is_dir():
-			folders.append({"name": filename, "time": 0})
-		elif filename.to_lower().ends_with(".bmp"):
-			var full_path: String = path.plus_file(filename)
-			var mod_time: int = file_checker.get_modified_time(full_path)
-			files.append({"name": filename, "path": full_path, "time": mod_time})
-			visited_paths[full_path] = true
+		if dir.current_is_dir() and filename != "." and filename != ".." and not scoped:
+			folders.append({"name": filename})
+		elif not dir.current_is_dir() and filename.to_lower().ends_with(".bmp"):
+			var full_path: String = textures_dir.plus_file(filename)
+			_valid_icon_paths[full_path] = true
+			files.append({
+				"name": filename,
+				"path": full_path,
+				"time": file_checker.get_modified_time(full_path),
+			})
 		filename = dir.get_next()
 	dir.list_dir_end()
 
 	folders.sort_custom(self, "_sort_by_name")
-
-	if current_sort_mode == SortMode.ALPHABETICAL:
-		files.sort_custom(self, "_sort_by_name")
-	elif current_sort_mode == SortMode.MODIFIED_DATE:
+	if current_sort_mode == SortMode.MODIFIED_DATE:
 		files.sort_custom(self, "_sort_by_time")
+	else:
+		files.sort_custom(self, "_sort_by_name")
 
 	for folder_data in folders:
 		var f_name: String = folder_data["name"]
-		var sub_path: String = path.plus_file(f_name)
-		var sub_item: TreeItem = create_item(parent_item)
-		sub_item.set_text(0, f_name)
-
-		var meta_path: String = sub_path + "/"
-		sub_item.set_metadata(0, meta_path)
-
-		if saved_subfolder_states.has(meta_path):
-			sub_item.set_collapsed(saved_subfolder_states[meta_path])
-		else:
-			sub_item.set_collapsed(true)
-
-		if depth < 1:
-			_scan_local_textures_recursive(sub_path, sub_item, depth + 1, visited_paths)
+		var sub_path: String = textures_dir.plus_file(f_name)
+		var folder: TreeItem = create_item(parent_item)
+		folder.set_text(0, f_name)
+		folder.set_metadata(0, sub_path + "/")
+		_scan_user_texture_directory(sub_path, folder, true)
 
 	for file_data in files:
 		var f_name: String = file_data["name"]
 		var full_path: String = file_data["path"]
-		var mod_time: int = file_data["time"]
-
 		var new_item: TreeItem = create_item(parent_item)
 		new_item.set_text(0, f_name)
 		new_item.set_metadata(0, full_path)
 
-		if _thumbnail_cache.has(full_path) and _thumbnail_cache[full_path].time == mod_time:
-			var cached = _thumbnail_cache[full_path]
-			new_item.set_icon(0, cached.icon_tex)
-			new_item.set_text(0, cached.text)
+		var validation: Dictionary = LnzLiveUtils.validate_8bit_bmp(full_path)
+		if not validation["valid"]:
+			new_item.set_text(0, f_name + " (INVALID: " + validation["reason"] + ")")
 			continue
 
-		var file: File = File.new()
-		if file.open(full_path, File.READ) != OK:
-			new_item.set_text(0, f_name + " (OPEN FAILED)")
+		var dims: Dictionary = LnzLiveUtils.get_bmp_dimensions(full_path)
+		if not _load_texture_icon(full_path, file_data["time"], new_item):
+			new_item.set_text(0, f_name + " (LOAD FAILED)")
 			continue
 
-		var buf_size: int = file.get_len()
-		var buf: PoolByteArray = file.get_buffer(buf_size)
-		file.close()
-
-		if buf_size < 54:
-			new_item.set_text(0, f_name + " (TOO SMALL)")
-			continue
-
-		if buf[0] != 66 or buf[1] != 77:
-			new_item.set_text(0, f_name + " (NOT BMP)")
-			continue
-
-		var header_size_val: int = 0
-		var pixel_offset_val: int = 0
-		var raw_w: int = 0
-		var raw_h: int = 0
-		var bpp_val: int = 0
-
-		pixel_offset_val = buf[10] | (buf[11] << 8) | (buf[12] << 16) | (buf[13] << 24)
-		header_size_val = buf[14] | (buf[15] << 8) | (buf[16] << 16) | (buf[17] << 24)
-
-		if header_size_val == 12:
-			raw_w = buf[16] | (buf[17] << 8)
-			raw_h = buf[18] | (buf[19] << 8)
-			bpp_val = buf[24] | (buf[25] << 8)
-		elif header_size_val >= 40:
-			raw_w = buf[18] | (buf[19] << 8) | (buf[20] << 16) | (buf[21] << 24)
-			raw_h = buf[22] | (buf[23] << 8) | (buf[24] << 16) | (buf[25] << 24)
-			bpp_val = buf[28] | (buf[29] << 8)
-
-		if bpp_val != 8:
-			new_item.set_text(0, f_name + " (NOT 8BIT)")
-			continue
-
-		if raw_w <= 0 or abs(raw_h) <= 0:
-			new_item.set_text(0, f_name + " (BAD DIMS)")
-			continue
-
-		var icon_img: Image = Image.new()
-		var icon_err: int = preload("res://scripts/petz_image.gd").load_bmp(icon_img, buf, false, false)
-
-		var final_text = f_name + " (" + str(raw_w) + "x" + str(abs(raw_h)) + ")"
-		var icon_tex: ImageTexture = null
-
-		if icon_err == OK and icon_img.get_width() > 0:
-			icon_img.convert(Image.FORMAT_RGBA8)
-			icon_img.resize(32, 32, Image.INTERPOLATE_NEAREST)
-
-			icon_tex = ImageTexture.new()
-			icon_tex.create_from_image(icon_img, ImageTexture.FLAG_FILTER)
-			new_item.set_icon(0, icon_tex)
-
-		_thumbnail_cache[full_path] = {
-			"time": mod_time,
-			"icon_tex": icon_tex,
-			"text": final_text
-		}
-
-
-func scan_local_textures() -> void:
-	print("[STATUS] FileTree: scan_local_textures: running")
-	var t_start: int = OS.get_ticks_msec()
-
-	_scan_user_texture_directory(user_file_location.plus_file("textures"), local_storage_textures)
-	print("[STATUS] FileTree: scan_local_textures: complete")
-	print("[TIME] FileTree: scan_local_textures took " + str(OS.get_ticks_msec() - t_start) + "ms")
-
-func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, scoped: bool = false) -> void:
-	var dir: Directory = Directory.new()
-	if dir.open(textures_dir) != OK:
-		print("[WARNING] FileTree: scan_local_textures: directory not found, will create on texture import")
-		return
-
-	dir.list_dir_begin(true, true)
-	var filename: String = dir.get_next()
-	var file: File = File.new()
-
-	while filename != "":
-		if dir.current_is_dir() and filename != "." and filename != ".." and not scoped:
-			var folder: TreeItem = create_item(parent_item)
-			folder.set_text(0, filename)
-			folder.set_metadata(0, textures_dir.plus_file(filename) + "/")
-			_scan_user_texture_directory(textures_dir.plus_file(filename), folder, true)
-		elif not dir.current_is_dir() and filename.to_lower().ends_with(".bmp"):
-			var full_path: String = textures_dir.plus_file(filename)
-			var new_item: TreeItem = create_item(parent_item)
-			new_item.set_text(0, filename)
-			new_item.set_metadata(0, full_path)
-
-			# Validate texture BMP file
-			var validation: Dictionary = LnzLiveUtils.validate_8bit_bmp(full_path)
-			
-			if not validation["valid"]:
-				new_item.set_text(0, filename + " (INVALID: " + validation["reason"] + ")")
-			else:
-				# Load full texture for the UI
-				var img: Image = Image.new()
-				var err: int = preload("res://scripts/petz_image.gd").load_image(img, full_path, true, true)
-				
-				if err == OK and img.get_width() > 0:
-					# Create texture for model generation
-					var full_tex: ImageTexture = ImageTexture.new()
-					full_tex.create_from_image(img, ImageTexture.FLAG_REPEAT)
-					
-					var res_name: String = filename.to_lower()
-					if not scoped and preloader.has_resource(res_name):
-						preloader.remove_resource(res_name)
-					if not scoped: preloader.add_resource(res_name, full_tex)
-
-					# Load image for thumbnail
-					if file.open(full_path, File.READ) == OK:
-						var buf: PoolByteArray = file.get_buffer(file.get_len())
-						file.close()
-
-						var icon_img: Image = Image.new()
-						var icon_err: int = preload("res://scripts/petz_image.gd").load_bmp(icon_img, buf)
-						
-						if icon_err == OK and icon_img.get_width() > 0:
-							var w: int = icon_img.get_width()
-							var h: int = icon_img.get_height()
-
-							icon_img.convert(Image.FORMAT_RGBA8)
-							icon_img.resize(32, 32, Image.INTERPOLATE_NEAREST)
-
-							var icon_tex: ImageTexture = ImageTexture.new()
-							icon_tex.create_from_image(icon_img, ImageTexture.FLAG_FILTER)
-							new_item.set_icon(0, icon_tex)
-							
-						buf.resize(0)
-					
-					new_item.set_text(0, filename + " (" + str(img.get_width()) + "x" + str(img.get_height()) + ")")
-				else:
-					new_item.set_text(0, filename + " (LOAD FAILED)")
-
-		filename = dir.get_next()
-	dir.list_dir_end()
+		new_item.set_text(0, f_name + " (" + str(dims["width"]) + "x" + str(dims["height"]) + ")")
 
 func _scan_res_dir_recursive(path: String, parent_item: TreeItem, manifest: Dictionary, atlas_tex_cache: Dictionary = {}) -> void:
 	var dir: Directory = Directory.new()
