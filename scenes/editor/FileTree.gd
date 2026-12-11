@@ -830,10 +830,6 @@ func scan_local_textures() -> void:
 	print("[STATUS] FileTree: scan_local_textures: complete")
 	print("[TIME] FileTree: scan_local_textures took " + str(OS.get_ticks_msec() - t_start) + "ms")
 
-## Removes icon cache files and memory entries that the scan which just
-## finished no longer references (deleted, renamed or replaced textures).
-## Self-healing: anything removed by mistake is simply re-decoded on the
-## next scan, so a failed sweep can never corrupt the tree.
 func _sweep_icon_cache() -> void:
 	var dir: Directory = Directory.new()
 	if dir.open(ICON_CACHE_DIR) == OK:
