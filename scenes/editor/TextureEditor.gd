@@ -184,7 +184,7 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
-			if event.control:
+			if LnzLiveUtils.shortcut_modifier(event):
 				var tool_to_switch: int = -1
 				if HotkeyManager:
 					if HotkeyManager.is_action_pressed("texture_tool_line"):
