@@ -851,7 +851,7 @@ func _sweep_icon_cache() -> void:
 			stale_paths.append(path)
 	for path in stale_paths:
 		_texture_icon_cache.erase(path)
-	if not stale_paths.is_empty():
+	if not stale_paths.empty():
 		print("[INFO] FileTree: icon cache sweep pruned " + str(stale_paths.size()) + " memory entries for missing files")
 
 func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, scoped: bool = false) -> void:
