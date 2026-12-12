@@ -3780,6 +3780,8 @@ func remove_no_texture_rotate_batch(ball_nos: Array) -> void:
 			new_lines.append(text_lines[i])
 
 	text = _join_array(new_lines, "\n")
+	save_file(true)
+	commit_full_snapshot("Batch removed %d entries from No Texture Rotate" % lines_to_remove.size())
 
 
 func write_no_texture_rotate_batch(ball_nos: Array) -> void:
