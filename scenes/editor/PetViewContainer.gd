@@ -115,6 +115,9 @@ var _scale_group_pivot: Vector3 = Vector3.ZERO
 var _scale_group_initial_data: Dictionary = {}
 var _scale_mirror_initial_data: Dictionary = {}
 
+var _proj_preview_orig: Dictionary = {}
+var _proj_preview_lnz = null
+
 var _group_panning: bool = false
 var _group_pan_start_pos: Vector2 = Vector2.ZERO
 var _group_pan_start_origin: Vector3 = Vector3.ZERO
@@ -1078,6 +1081,8 @@ func _initialize_move_drag(drag_target_ball: Spatial, start_pos: Vector2, resizi
 	drag_start_pos = start_pos
 	is_resizing = resizing
 
+	_restore_preview_offsets_for_selection()
+
 	if resizing:
 		_scale_group_pivot = _get_rotation_pivot_origin(
 			int(pivot_ball_spinbox.value) if use_pivot_check_box.pressed else -1
@@ -1293,6 +1298,8 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 								pending_moves[partner_id]["new_pos"] = mb.global_transform.origin
 								pending_moves[partner_id]["new_size"] = mb.ball_size
 
+					# Sticky preview: stay up after release, derived from the queue
+					_refresh_projection_previews()
 					move_mode_settings_instance.set_queued_count(pending_moves.size())
 					_update_unapplied_changes_label()
 					_record_move_end_state("Drag Move")
@@ -1305,6 +1312,9 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 			is_dragging = false
 			is_resizing = false
 			drag_ball = null
+			# Queued entries for this gesture stay in the queue, so refresh
+			# rather than clear
+			_refresh_projection_previews()
 			Input.set_custom_mouse_cursor(hand_neutral, 0, Vector2(30, 31))
 			mark_ui_dirty()
 			return true
@@ -1391,6 +1401,7 @@ func _handle_move_mode_gui_input(event: InputEvent) -> bool:
 				var delta: Vector3 = drag_current_pos - prev_intersect
 				delta = _apply_axis_constraints(delta)
 				_apply_translation_to_selection(delta)
+				_refresh_projection_previews()
 
 		return true
 
@@ -1947,6 +1958,7 @@ func _gui_input(event: InputEvent) -> void:
 	# Update ball position or scale during moving or resizing:
 	if event is InputEventMouseMotion and is_dragging and drag_ball:
 		if not Input.is_mouse_button_pressed(BUTTON_LEFT) and not drag_started_via_code:
+			_clear_projection_previews()
 			if is_resizing:
 				var delta: Vector2 = event.position - drag_start_pos
 				var change: float = delta.dot(Vector2(1, -1).normalized()) * 0.5
@@ -2010,6 +2022,7 @@ func _gui_input(event: InputEvent) -> void:
 						new_pos.z = original_pos.z
 
 				drag_ball.global_transform.origin = new_pos
+				_refresh_projection_previews()
 				#print("Set drag_ball position to: ", new_pos)
 		return
 
@@ -2022,6 +2035,7 @@ func _gui_input(event: InputEvent) -> void:
 		and drag_ball
 		and not move_mode
 	):
+		_clear_projection_previews()
 		if is_resizing:
 			var delta: Vector2 = event.position - drag_start_pos
 			var change: float = delta.dot(Vector2(1, -1).normalized()) * 0.5
@@ -2148,6 +2162,8 @@ func _gui_input(event: InputEvent) -> void:
 			or (not drag_started_via_code and not event.pressed)
 		)
 		if commit_now:
+			# Legacy previews are transient; the commit + rebuild repositions ballz
+			_clear_projection_previews()
 			print("[STATUS] PetViewContainer: final world position:", drag_ball.global_transform.origin)
 			var lnz_pos: Vector3 = get_lnz_position_from_visual(drag_ball, pet_node)
 			print("[STATUS] PetViewContainer: dragged ball %d to %s (LNZ-space)" % [drag_ball.ball_no, lnz_pos])
@@ -2531,6 +2547,7 @@ func _exit_all_modes() -> void:
 	is_dragging = false
 	is_resizing = false
 	drag_started_via_code = false
+	_clear_projection_previews()
 
 	# Return to FileTree tab when explicitly exiting all modes (ESC)
 	if sidebar_controller:
@@ -2543,6 +2560,8 @@ func _exit_all_modes() -> void:
 func set_mode(new_mode: int) -> void:
 	if current_mode == new_mode:
 		return
+
+	_clear_projection_previews()
 
 	var old_mode = current_mode
 	current_mode = new_mode
@@ -3914,6 +3933,7 @@ func _undo_queued_move() -> void:
 	var entry: Dictionary = move_history.pop_back()
 	move_redo_stack.append(entry)
 	_restore_move_snapshot(entry.old)
+	_refresh_projection_previews()
 
 func _redo_queued_move() -> void:
 	if move_redo_stack.empty():
@@ -3921,6 +3941,7 @@ func _redo_queued_move() -> void:
 	var entry: Dictionary = move_redo_stack.pop_back()
 	move_history.append(entry)
 	_restore_move_snapshot(entry.new)
+	_refresh_projection_previews()
 
 func _record_paint_action(paintballs_added: Array) -> void:
 	if paintballs_added.empty():
@@ -3975,6 +3996,8 @@ func _record_move_end_state(action_name: String) -> void:
 	var current_state: Dictionary = _capture_pending_state_snapshot()
 	_record_move_history_entry(_pre_move_state, current_state)
 	_cap_history_arrays()
+
+	_refresh_projection_previews()
 
 	print("[TIME] PetViewContainer: _record_move_end_state took " + str(OS.get_ticks_msec() - t_start) + "ms")
 
@@ -5071,6 +5094,7 @@ func _on_move_mode_clear() -> void:
 				b.set_ball_size(move_data.orig_size)
 
 	pending_moves.clear()
+	_clear_projection_previews()
 	if is_instance_valid(move_mode_settings_instance):
 		move_mode_settings_instance.set_queued_count(0)
 
@@ -5096,6 +5120,10 @@ func _update_pivot_limit() -> void:
 		move_mode_settings_instance.update_pivot_max(total_balls)
 
 func _track_pending_move(ball: Spatial) -> void:
+	# Backstop: selection-time tracking (and any other path) must not bake a
+	# preview offset into a queued baseline
+	_restore_preview_offset(ball.ball_no, ball)
+
 	var current_size: float = ball.ball_size
 	if not pending_moves.has(ball.ball_no):
 		var orig_pos: Vector3 = ball.global_transform.origin
@@ -5123,6 +5151,8 @@ func _track_pending_move(ball: Spatial) -> void:
 func _on_move_mode_apply() -> void:
 	if pending_moves.empty():
 		return
+
+	_clear_projection_previews()
 
 	var needs_rebuild: bool = false
 	for b_no in pending_moves:
@@ -5342,6 +5372,92 @@ func _apply_translation_to_selection(delta: Vector3) -> void:
 	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
 		_apply_mirror_move(selected_balls, delta)
 
+func _get_preview_moved_deltas() -> Dictionary:
+	var moved: Dictionary = {}
+	if not is_instance_valid(pet_node) or pet_node.lnz == null:
+		return moved
+
+	for ball_no in pending_moves:
+		var data: Dictionary = pending_moves[ball_no]
+		var delta: Vector3 = data.new_pos - data.orig_pos
+		if delta != Vector3.ZERO:
+			moved[ball_no] = delta
+
+	if not move_mode and is_dragging and is_instance_valid(drag_ball) and ("ball_no" in drag_ball):
+		var orig: Vector3 = pet_node._orig_world_pos.get(drag_ball.ball_no, drag_ball.global_transform.origin)
+		var legacy_delta: Vector3 = drag_ball.global_transform.origin - orig
+		if legacy_delta != Vector3.ZERO:
+			moved[drag_ball.ball_no] = legacy_delta
+	return moved
+
+func _refresh_projection_previews() -> void:
+	if not is_instance_valid(pet_node) or pet_node.lnz == null:
+		return
+
+	if not _proj_preview_orig.empty() and (_proj_preview_lnz == null or pet_node.lnz != _proj_preview_lnz):
+		_proj_preview_orig.clear()
+		_proj_preview_lnz = null
+
+	var moved: Dictionary = _get_preview_moved_deltas()
+	var preview_deltas: Dictionary = {}
+	if not moved.empty():
+		preview_deltas = pet_node.get_projection_preview_deltas(moved)
+
+	var was_empty: bool = _proj_preview_orig.empty()
+
+	var stale_keys: Array = []
+	for ball_no in _proj_preview_orig.keys():
+		if not preview_deltas.has(ball_no):
+			var stale_ball: Spatial = find_visual_ball_by_no(ball_no)
+			if is_instance_valid(stale_ball):
+				stale_ball.global_transform.origin = _proj_preview_orig[ball_no]
+			stale_keys.append(ball_no)
+	for ball_no in stale_keys:
+		_proj_preview_orig.erase(ball_no)
+
+	for ball_no in preview_deltas:
+		var ball: Spatial = find_visual_ball_by_no(ball_no)
+		if not is_instance_valid(ball):
+			continue
+		if not _proj_preview_orig.has(ball_no):
+			_proj_preview_orig[ball_no] = ball.global_transform.origin
+		ball.global_transform.origin = _proj_preview_orig[ball_no] + preview_deltas[ball_no]
+
+	if was_empty and not _proj_preview_orig.empty():
+		_proj_preview_lnz = pet_node.lnz
+		print("[STATUS] PetViewContainer: projection preview affecting %d ballz" % _proj_preview_orig.size())
+
+func _restore_preview_offset(ball_no: int, ball: Spatial) -> void:
+	if not _proj_preview_orig.has(ball_no):
+		return
+
+	if is_instance_valid(pet_node) and pet_node.lnz != null and _proj_preview_lnz != null and pet_node.lnz != _proj_preview_lnz:
+		return
+
+	ball.global_transform.origin = _proj_preview_orig[ball_no]
+	_proj_preview_orig.erase(ball_no)
+	
+	if pending_moves.has(ball_no):
+		pending_moves[ball_no]["orig_pos"] = ball.global_transform.origin
+		pending_moves[ball_no]["new_pos"] = ball.global_transform.origin
+
+func _restore_preview_offsets_for_selection() -> void:
+	for b in selected_balls:
+		if not is_instance_valid(b) or not ("ball_no" in b):
+			continue
+		_restore_preview_offset(b.ball_no, b)
+
+func _clear_projection_previews() -> void:
+	if _proj_preview_orig.empty():
+		_proj_preview_lnz = null
+		return
+	for ball_no in _proj_preview_orig:
+		var ball: Spatial = find_visual_ball_by_no(ball_no)
+		if is_instance_valid(ball):
+			ball.global_transform.origin = _proj_preview_orig[ball_no]
+	_proj_preview_orig.clear()
+	_proj_preview_lnz = null
+
 func _on_nudge_selection(vector: Vector3) -> void:
 	if selected_balls.empty():
 		return
@@ -5413,6 +5529,7 @@ func _apply_mirror_move(balls_moved: Array, delta: Vector3) -> void:
 		if partner_id != -1 and partner_id != b.ball_no:
 			var partner_visual: Spatial = find_visual_ball_by_no(partner_id)
 			if partner_visual and not (partner_visual in selected_balls):
+				_restore_preview_offset(partner_id, partner_visual)
 				var mirrored_delta: Vector3 = delta * mirror_mult
 				partner_visual.global_transform.origin += mirrored_delta
 				_track_pending_move(partner_visual)
@@ -5783,6 +5900,7 @@ func _handle_group_pan_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed and Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_ALT):
 		_group_panning = true
 		_group_pan_start_pos = event.position
+		_restore_preview_offsets_for_selection()
 		_record_move_start_state()
 		if selected_balls.size() > 0 and is_instance_valid(selected_balls[0]):
 			_group_pan_start_origin = selected_balls[0].global_transform.origin
@@ -5816,6 +5934,7 @@ func _handle_group_pan_input(event: InputEvent) -> bool:
 			var delta: Vector3 = current_intersect - prev_intersect
 			delta = _apply_axis_constraints(delta)
 			_apply_translation_to_selection(delta)
+			_refresh_projection_previews()
 
 		return true
 

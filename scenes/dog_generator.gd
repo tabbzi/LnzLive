@@ -2775,6 +2775,57 @@ func apply_projections_int_addball(all_ball_dict: Dictionary, lnz_info: LnzParse
 	return all_ball_dict
 
 
+func get_projection_preview_deltas(moved: Dictionary) -> Dictionary:
+	# Preview displacement by [Project Ball] entries 
+	var delta: Dictionary = {}
+	for ball_no in moved:
+		delta[ball_no] = moved[ball_no]
+
+	for pb in lnz.project_ball:
+		if lnz.addballs.has(pb.fixed_ball) or lnz.addballs.has(pb.project_ball):
+			continue
+		if moved.has(pb.project_ball):
+			continue
+		delta[pb.project_ball] = _preview_entry_delta(delta, pb)
+
+	for ab_no in lnz.addballs:
+		if moved.has(ab_no):
+			continue
+		var ab = lnz.addballs[ab_no]
+		if ab == null or ab.add_group != 0:
+			continue
+		var parent_no: int = ab.base
+		var guard: int = 0
+		while guard < 64:
+			if delta.has(parent_no):
+				delta[ab_no] = delta[parent_no]
+				break
+			if not lnz.addballs.has(parent_no):
+				break
+			parent_no = lnz.addballs[parent_no].base
+			guard += 1
+
+	for pb in lnz.project_ball:
+		if not (lnz.addballs.has(pb.fixed_ball) or lnz.addballs.has(pb.project_ball)):
+			continue
+		if moved.has(pb.project_ball):
+			continue
+		delta[pb.project_ball] = _preview_entry_delta(delta, pb)
+
+	var result: Dictionary = {}
+	for ball_no in delta:
+		if moved.has(ball_no) or delta[ball_no] == Vector3.ZERO:
+			continue
+		result[ball_no] = delta[ball_no]
+	return result
+
+func _preview_entry_delta(delta: Dictionary, pb) -> Vector3:
+	var amount: float = float(pb.amount) / 100.0
+	var delta_fixed: Vector3 = delta.get(pb.fixed_ball, Vector3.ZERO)
+	var delta_proj: Vector3 = delta.get(pb.project_ball, Vector3.ZERO)
+	return delta_fixed * (1.0 - amount) + delta_proj * amount
+
+
 func _apply_sizes_final(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
 	var base_balls: Dictionary = all_ball_dict.balls
 	var addballs: Dictionary = all_ball_dict.addballs
