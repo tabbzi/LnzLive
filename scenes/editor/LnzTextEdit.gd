@@ -5186,17 +5186,11 @@ func _apply_color_to_section_addball_with_filter(section_name: String, color_fie
 ### MIRRORING & SYMMETRY ###
 # _mirror_l_to_r_full
 # _mirror_l_to_r_ball
-# _build_ball_map_for_mirror
 # _get_mirrored_counterpart
-# _process_section_for_mirror
 # _process_move_section_for_mirror
 # _process_linez_line_for_mirror
 # _process_paintball_line_for_mirror
 # _mirror_ball_attributes
-# _mirror_move_processor
-# _mirror_linez_processor
-# _mirror_projection_processor
-# _mirror_paintball_processor
 
 func _find_duplicate_addball_id(target_base: int, target_pos: Vector3) -> int:
 	var bounds = get_section_bounds("[Add Ball]")
@@ -5327,8 +5321,6 @@ func _mirror_l_to_r_full(reverse: bool = false):
 		elif parts.size() > 0:
 			var base_ball = parts[0].to_int()
 			var x_pos = parts[1].to_float() if parts.size() > 1 else 0.0
-			var base_size: float = parts[4].to_float() if parts.size() > 4 else 0.0
-			var addball_size: float = parts[4].to_float() if parts.size() > 4 else 0.0
 			is_source = _is_ball_on_source_side(base_ball, source_list, source_addballs_found, middle_balls_list, x_pos, reverse)
 		
 		if is_source:
@@ -5852,130 +5844,11 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 	save_file(true)
 	commit_full_snapshot("Mirrored Ballz #%d to #%d" % [target_ball_no, mirrored_ball_no])
 
-func _build_ball_map_for_mirror(left_balls_list: Array, middle_balls_list: Array, right_balls_list: Array) -> Dictionary:
-	var new_ball_map = {}
-	var ballz_bounds = get_section_bounds("[Ballz Info]")
-	var delim = _detect_delimiter(ballz_bounds.start, ballz_bounds.end)
-
-	for i in range(ballz_bounds.start, ballz_bounds.end):
-		var line = get_line(i).strip_edges()
-		if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-
-		var ball_no = _get_line_no_from_line_index(i, "[Ballz Info]")
-		if ball_no == -1: continue
-
-		var entry = {"line": line, "new_ball_no": ball_no, "corresponding_ball": null}
-
-		if ball_no in left_balls_list:
-			var right_ball_no = get_corresponding_right_ball(ball_no)
-			entry.corresponding_ball = right_ball_no
-
-			var parts = split_line(line)
-			var mirrored_attrs = _mirror_ball_attributes(parts, false)
-			var mirrored_line = _update_fields(parts, mirrored_attrs, delim)
-
-			var right_ball_line_idx = find_line_in_ball_section(right_ball_no)
-			set_line(right_ball_line_idx, mirrored_line)
-
-			new_ball_map[right_ball_no] = {"line": mirrored_line, "corresponding_ball": ball_no, "new_ball_no": right_ball_no}
-
-		new_ball_map[ball_no] = entry
-
-	# Process Addballz
-	var addball_bounds = get_section_bounds("[Add Ball]")
-	if !addball_bounds.empty():
-		var delim_addball = _detect_delimiter(addball_bounds.start, addball_bounds.end)
-		var current_addball_no = KeyBallsData.max_base_ball_num
-		var new_ball_count = KeyBallsData.max_base_ball_num
-		var balls_to_add_temp = []
-
-		for i in range(addball_bounds.start, addball_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-
-			var parts = split_line(line)
-			var base_ball = parts[0].to_int()
-
-			if base_ball in right_balls_list:
-				# Skip right-side addballs; they will be created by mirroring left-side ones.
-				current_addball_no += 1
-				continue
-
-			var is_left_side = base_ball in left_balls_list
-			var is_center_side = base_ball in middle_balls_list
-			var x_pos = parts[1].to_float()
-
-			if is_left_side or (is_center_side and x_pos >= 0):
-				# This is a left or center-left addball that needs to be kept and mirrored.
-				new_ball_map[current_addball_no] = {"line": line, "new_ball_no": new_ball_count}
-				if is_left_side:
-					left_balls_list.append(current_addball_no)
-				new_ball_count += 1
-
-				var mirrored_attrs = _mirror_ball_attributes(parts, true)
-				var mirrored_line_parts = split_line(line)
-
-				var right_base_ball = get_corresponding_right_ball(base_ball)
-				mirrored_line_parts[0] = str(right_base_ball)
-				mirrored_line_parts[1] = mirrored_attrs[1]
-				if mirrored_attrs.has(9):
-					mirrored_line_parts[9] = mirrored_attrs[9]
-
-				var mirrored_line = _join_array(mirrored_line_parts, delim_addball)
-				balls_to_add_temp.append({"line": mirrored_line, "corresponding_ball": current_addball_no})
-
-			elif is_center_side and x_pos < 0:
-				# This is a right-side addball on a center ball; skip it.
-				pass
-
-			else: # Is a center ball with x_pos = 0 or a utility addball
-				new_ball_map[current_addball_no] = {"line": line, "new_ball_no": new_ball_count}
-				middle_balls_list.append(current_addball_no)
-				new_ball_count += 1
-
-			current_addball_no += 1
-
-		# Add the newly created mirrored addballs to the map
-		var max_current_ball = new_ball_map.keys().max()
-		if max_current_ball == null:
-			max_current_ball = KeyBallsData.max_base_ball_num - 1
-			
-		var add_count = max_current_ball + 1
-		
-		for b in balls_to_add_temp:
-			b.new_ball_no = new_ball_count
-			new_ball_map[add_count] = b
-			new_ball_map[b.corresponding_ball].corresponding_ball = add_count
-			add_count += 1
-			new_ball_count += 1
-
-	return new_ball_map
-
 func _get_mirrored_counterpart(ball: int, target: int, mirrored: int, temp_map: Dictionary) -> int:
 	if ball == target: return mirrored
 	if temp_map.has(ball): return temp_map[ball]
 	if ball < KeyBallsData.max_base_ball_num: return find_mirrored_ball(ball)
 	return ball
-
-func _process_section_for_mirror(section_name: String, line_processor, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary) -> Array:
-	var results = []
-	var bounds = get_section_bounds(section_name)
-	if bounds.empty():
-		return results
-
-	var delim = _detect_delimiter(bounds.start, bounds.end)
-
-	for i in range(bounds.start, bounds.end):
-		var line = get_line(i).strip_edges()
-		if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-
-		var parts = split_line(line)
-		if parts.empty(): continue
-
-		var processed_lines = line_processor.call_func(parts, left_balls_list, middle_balls_list, ball_map, delim)
-		results.append_array(processed_lines)
-
-	return results
 
 func _process_move_section_for_mirror(target_ball_no: int, mirrored_ball_no: int):
 	var move_bounds = get_section_bounds("[Move]")
@@ -6087,99 +5960,6 @@ func _mirror_ball_attributes(parts: Array, is_addball: bool) -> Dictionary:
 		mirrored_parts[x_pos_index] = str(x_val * -1.0)
 
 	return mirrored_parts
-
-func _mirror_move_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var move_ball = parts[0].to_int()
-
-	if move_ball in left_balls_list:
-		processed_lines.append(_join_array(parts, delim)) # Keep original
-
-		var mirrored_parts = parts
-		mirrored_parts[0] = str(get_corresponding_right_ball(move_ball))
-		mirrored_parts[1] = str(parts[1].to_float() * -1.0)
-		if parts.size() > 4:
-			mirrored_parts[4] = str(find_mirrored_ball(parts[4].to_int()))
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	elif move_ball in middle_balls_list:
-		processed_lines.append(_join_array(parts, delim))
-
-	return processed_lines
-
-func _mirror_linez_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var start_ball = parts[0].to_int()
-	var end_ball = parts[1].to_int()
-
-	if not ball_map.has(start_ball) or not ball_map.has(end_ball):
-		return [] # Skip lines with balls that were removed
-
-	var is_left = start_ball in left_balls_list or end_ball in left_balls_list
-	var is_middle = start_ball in middle_balls_list and end_ball in middle_balls_list
-
-	# Update original line with new ball numbers
-	var updated_parts = parts
-	updated_parts[0] = str(ball_map[start_ball].new_ball_no)
-	updated_parts[1] = str(ball_map[end_ball].new_ball_no)
-	processed_lines.append(_join_array(updated_parts, delim))
-
-	if is_left:
-		# Create mirrored line
-		var mirrored_parts = Array(parts)
-		var mirrored_start = ball_map.get(start_ball, {}).get("corresponding_ball", ball_map[start_ball].new_ball_no)
-		var mirrored_end = ball_map.get(end_ball, {}).get("corresponding_ball", ball_map[end_ball].new_ball_no)
-
-		mirrored_parts[0] = str(mirrored_start)
-		mirrored_parts[1] = str(mirrored_end)
-		
-		if mirrored_parts.size() > 5:
-			_swap_array_elements(mirrored_parts, 4, 5)
-
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	return processed_lines
-
-func _mirror_projection_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var base_ball = parts[0].to_int()
-	var move_ball = parts[1].to_int()
-
-	# Remap original line
-	var updated_parts = parts
-	updated_parts[0] = str(ball_map.get(base_ball, {"new_ball_no": base_ball}).new_ball_no)
-	updated_parts[1] = str(ball_map.get(move_ball, {"new_ball_no": move_ball}).new_ball_no)
-	processed_lines.append(_join_array(updated_parts, delim))
-
-	if move_ball in left_balls_list:
-		var mirrored_parts = Array(parts)
-		mirrored_parts[0] = str(find_mirrored_ball(base_ball))
-		mirrored_parts[1] = str(find_mirrored_ball(move_ball))
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	return processed_lines
-
-func _mirror_paintball_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var base_ball = parts[0].to_int()
-	var x_pos = parts[2].to_float()
-
-	if not ball_map.has(base_ball):
-		return []
-
-	# Update original line
-	var updated_parts = parts
-	updated_parts[0] = str(ball_map[base_ball].new_ball_no)
-	processed_lines.append(_join_array(updated_parts, delim))
-
-	if base_ball in left_balls_list or (base_ball in middle_balls_list and x_pos > 0):
-		# Create mirrored line
-		var mirrored_parts = Array(parts)
-		mirrored_parts[0] = str(find_mirrored_ball(base_ball))
-		mirrored_parts[2] = str(x_pos * -1.0)
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	return processed_lines
 
 ### BATCH OPERATIONS ###
 
