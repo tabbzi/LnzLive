@@ -767,7 +767,8 @@ func _apply_settings_dict(data: Dictionary) -> void:
 	if data.has("texture"): _texture.text = str(data["texture"])
 	if data.has("group"): _group.value = data["group"]
 	if data.has("anchored"): _anchored.pressed = data["anchored"]
-	if data.has("target_mode"): _target.selected = data["target_mode"]
+	if data.has("target_mode") or data.has("target"):
+		_target.selected = data.get("target_mode", data.get("target", 0))
 	if data.has("freeline"): _freeline_checkbox.pressed = data["freeline"]
 	if data.has("straight_line"): _straight_line_checkbox.pressed = data["straight_line"]
 	if data.has("line_mode"): _sync_design_line_mode(data["line_mode"])
