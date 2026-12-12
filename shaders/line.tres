@@ -167,9 +167,12 @@ void fragment() {
     vec2 absolute_center = center_of_line;
 
     // FUZZING
-    float r = random(st.y - absolute_center.y);
-    r = (r * 2.0) - 1.0;
-    r *= float(fuzz_amount) / 20.0;
+    // Fuzz clamps to 0-7 and every raster row is shifted horizontally
+    float fuzz_level = float(fuzz_amount);
+    float fuzz_rand = random(st.y - absolute_center.y);
+    float fuzz_shift_px = floor(fuzz_rand * (fuzz_level + 1.0)) - floor(fuzz_level * 0.5);
+    float fuzz_mesh_pixels = max(2.0 * floor(line_width_in_pixels) + 1.0, 3.0);
+    float r = fuzz_shift_px / fuzz_mesh_pixels;
 
     // Rescale the UV between 0 and 1
     float scaled_uv_x = uv_mod.x / max_x.x;
