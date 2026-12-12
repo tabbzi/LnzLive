@@ -2587,20 +2587,8 @@ func apply_move(all_ball_dict: Dictionary, lnz: LnzParser):
 		paintballs = all_ball_dict.paintballs
 	}
 
-func _move_rotation_basis(_rot_euler: Vector3) -> Basis:
-	return Basis.IDENTITY
-
 func apply_movement_with_rotation(vec: Vector3, rot_bytes: Vector3) -> Vector3:
 	return LnzLiveUtils.s_rotate_point(vec, rot_bytes)
-
-func get_move_anchor_basis(ball_no: int) -> Basis:
-	# Use s_rotate_point for all balls including ball 0 (raw BDT rotation bytes)
-	for ball in balls:
-		if ball.ball_no == ball_no:
-			var raw_rot: Vector3 = Vector3(float(ball.rotation.x), float(ball.rotation.y), float(ball.rotation.z))
-			var _result: Vector3 = LnzLiveUtils.s_rotate_point(Vector3.RIGHT, raw_rot)
-			return Basis.IDENTITY
-	return Basis.IDENTITY
 
 func get_projection_scale(ball_no: int) -> float:
 	# Summarize [Project Ball] effects on target ballz

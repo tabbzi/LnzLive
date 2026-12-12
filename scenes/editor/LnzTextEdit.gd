@@ -4220,73 +4220,55 @@ func move_ball(ball_no: int, new_pos: Vector3):
 	var delta = new_pos
 	if not is_zero_approx(proj_scale) and not is_equal_approx(proj_scale, 1.0):
 		delta = Vector3(int(round(new_pos.x / proj_scale)), int(round(new_pos.y / proj_scale)), int(round(new_pos.z / proj_scale)))
-	var section = "[Add Ball]" if is_addball else "[Move]"
-	var bounds = get_section_bounds(section)
-	var line_index = -1
-	var section_tag = "[Move]"
-	if is_addball:
-		section_tag = "[Add Ball]"
-	bounds = _ensure_section_exists(section_tag)
-	if bounds.empty():
-		if section_tag == "[Move]":
-			bounds = _ensure_section_exists("[Move]")
-		else:
-			return
-	elif not bounds.empty():
-		for i in range(bounds.start, bounds.end):
-			var parts = split_line(get_line(i))
-			if parts.size() >= 5 and parts[0].is_valid_integer() and int(parts[0]) == ball_no:
-				line_index = i
 
+	var section_tag = "[Add Ball]" if is_addball else "[Move]"
+	var bounds = _ensure_section_exists(section_tag)
+	if bounds.empty():
+		return
 	var start_line = bounds["start"]
 	var end_line = bounds["end"]
 
 	if is_addball:
+		if not is_instance_valid(moved_ball_node):
+			return
+
 		var target_line = -1
-		if is_instance_valid(pet_node) and pet_node.get("lnz") != null and pet_node.lnz.get("addball_raw_to_ball_map") != null:
+		if pet_node.get("lnz") != null and pet_node.lnz.get("addball_raw_to_ball_map") != null:
 			var map = pet_node.lnz.addball_raw_to_ball_map
 			for raw_idx in map:
 				if map[raw_idx] == ball_no:
 					target_line = raw_idx
 					break
 
-		moved_ball_node = pet_node.ball_map.get(ball_no)
-		if moved_ball_node:
-			var parent_rot = pet_node.get_ball_rotation_bytes(moved_ball_node.base_ball_no)
-			var local_delta = LnzLiveUtils.s_rotate_point_inverse(delta, parent_rot)
-
-			if target_line != -1:
-				var old_line = get_line(target_line)
-				var parts = split_line(old_line)
-				var lx = int(round((parts[1].to_float() if parts.size() > 1 else 0.0) + local_delta.x))
-				var ly = int(round((parts[2].to_float() if parts.size() > 2 else 0.0) + local_delta.y))
-				var lz = int(round((parts[3].to_float() if parts.size() > 3 else 0.0) + local_delta.z))
-				_modify_line_parts(target_line, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
-				save_file(true)
-				_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(target_line), target_line)
-				return
-					
+		if target_line == -1:
 			var idx = ball_no - KeyBallsData.max_base_ball_num
 			var count = 0
 			for i in range(start_line, end_line):
 				var raw = get_line(i).strip_edges()
 				if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
 				if count == idx:
-					var old_line = get_line(i)
-					var parts = split_line(raw)
-					if parts.size() >= 4:
-						var lx = int(round(parts[1].to_float() + local_delta.x))
-						var ly = int(round(parts[2].to_float() + local_delta.y))
-						var lz = int(round(parts[3].to_float() + local_delta.z))
-						_modify_line_parts(i, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
-						save_file(true)
-						_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(i), i)
+					if split_line(raw).size() >= 4:
+						target_line = i
 					break
 				count += 1
+		if target_line == -1:
+			return
+
+		# [Add Ball] offsets are stored in the base ball's rotated frame
+		var parent_rot = pet_node.get_ball_rotation_bytes(moved_ball_node.base_ball_no)
+		var local_delta = LnzLiveUtils.s_rotate_point_inverse(delta, parent_rot)
+		var old_line = get_line(target_line)
+		var parts = split_line(old_line)
+		var lx = int(round((parts[1].to_float() if parts.size() > 1 else 0.0) + local_delta.x))
+		var ly = int(round((parts[2].to_float() if parts.size() > 2 else 0.0) + local_delta.y))
+		var lz = int(round((parts[3].to_float() if parts.size() > 3 else 0.0) + local_delta.z))
+		_modify_line_parts(target_line, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
+		save_file(true)
+		_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(target_line), target_line)
 	else:
-		var updated = false
 		var head_id = KeyBallsData.get_ball_id_by_name("head")
-		
+		var moves_head = KeyBallsData.get_group_balls("Head").has(ball_no)
+
 		for i in range(start_line, end_line):
 			var raw = get_line(i).strip_edges()
 			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
@@ -4294,42 +4276,31 @@ func move_ball(ball_no: int, new_pos: Vector3):
 			
 			if parts.size() >= 4 and parts[0].is_valid_integer() and parts[0].to_int() == ball_no:
 				var old_line = get_line(i)
-				
 				var nx = parts[1].to_int() + delta.x
 				var ny = parts[2].to_int() + delta.y
 				var nz = parts[3].to_int() + delta.z
-				
 				var updates = {1: str(nx), 2: str(ny), 3: str(nz)}
-				
-				if KeyBallsData.get_group_balls("Head").has(ball_no):
-					if abs(ny) > max_move_head or abs(nz) > max_move_head:
-						parts.resize(5)
-						parts[4] = str(head_id)
-						updates[4] = str(head_id)
+				if moves_head and (abs(ny) > max_move_head or abs(nz) > max_move_head):
+					updates[4] = str(head_id)
 				
 				_modify_line_parts(i, start_line, end_line, updates)
-				updated = true
 				save_file(true)
-
 				_safe_commit_logical("Moved Ballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(i), i)
-				break
+				return
 
-		if not updated:
-			var nx = int(delta.x)
-			var ny = int(delta.y)
-			var nz = int(delta.z)
-			var parts = [str(ball_no), str(nx), str(ny), str(nz)]
-			
-			if KeyBallsData.get_group_balls("Head").has(ball_no):
-				if abs(ny) > max_move_head or abs(nz) > max_move_head:
-					parts.append(str(head_id))
-			
-			var delim = _detect_delimiter(start_line, end_line)
-			var line_txt = _join_array(parts, delim)
-			var insert_at = _find_insertion_line(start_line, end_line)
-			_insert_text_at_cursor_at_line(insert_at, line_txt + "\n")
-			save_file(true)
-			commit_full_snapshot("Created Move for Ballz #%d" % ball_no)
+		var nx = int(delta.x)
+		var ny = int(delta.y)
+		var nz = int(delta.z)
+		var parts = [str(ball_no), str(nx), str(ny), str(nz)]
+		if moves_head and (abs(ny) > max_move_head or abs(nz) > max_move_head):
+			parts.append(str(head_id))
+		
+		var delim = _detect_delimiter(start_line, end_line)
+		var line_txt = _join_array(parts, delim)
+		var insert_at = _find_insertion_line(start_line, end_line)
+		_insert_text_at_cursor_at_line(insert_at, line_txt + "\n")
+		save_file(true)
+		commit_full_snapshot("Created Move for Ballz #%d" % ball_no)
 
 
 ### TOOLS MENU SIGNALS ###
