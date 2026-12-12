@@ -144,24 +144,6 @@ func load_texture_from_list(texture_id: int, texture_list: Array, preloader: Res
 	return null
 
 
-func clear_texture_cache_for(filename: String) -> void:
-	var lower: String = filename.to_lower()
-	var file_lower: String = filename.get_file().to_lower()
-	var keys_to_erase: Array = []
-	
-	for k in _texture_cache.keys():
-		var k_str: String = str(k)
-		if k_str.begins_with(lower) or k_str.begins_with(file_lower):
-			keys_to_erase.append(k)
-			
-	for k in keys_to_erase:
-		_texture_cache.erase(k)
-
-	var base_key: String = file_lower.trim_suffix(".import")
-	if _path_cache.has(base_key):
-		_path_cache.erase(base_key)
-
-
 func clear_texture_cache():
 	_texture_cache.clear()
 	_path_cache.clear()
