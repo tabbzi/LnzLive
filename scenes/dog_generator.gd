@@ -2121,12 +2121,10 @@ func _apply_native_leg_extension(balls: Dictionary, lnz: LnzParser, species: int
 			if not balls.has(ball_no):
 				continue
 			_add_ball_offset(balls[ball_no], front_disp)
+			
 		var chest_no: int = KeyBallsData.get_chest(species)
 		if chest_no >= 0 and balls.has(chest_no):
 			_add_ball_offset(balls[chest_no], front_disp)
-		if balls.has(65):
-			_add_ball_offset(balls[65], front_disp)
-			_add_ball_offset(balls[65], front_disp)
 
 	if belly_no >= 0 and balls.has(belly_no):
 		var belly: BallData = balls[belly_no]
