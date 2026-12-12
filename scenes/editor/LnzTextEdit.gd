@@ -2552,6 +2552,7 @@ func _remap_ball_reference_row(row: Dictionary, deleted_ids: Array):
 		return null
 	return line
 
+# TBD: bulk addball-deletion text builder; only caller is batch_delete_addballs
 func _addball_deletion_text_batch(ball_ids: Array, first_addball: int):
 	var token_pattern = RegEx.new()
 	token_pattern.compile("[^\\s,]+")
@@ -4593,6 +4594,7 @@ func unomit_ball(ball_no: int):
 		
 		i += 1
 
+# TBD: batch-omit balls (add to [Omissions], comment their [Linez]); no callers yet
 func batch_omit_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4635,6 +4637,7 @@ func batch_omit_balls(ball_ids: Array) -> void:
 		save_file(true)
 		commit_full_snapshot("Omitted Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
+# TBD: batch-unomit balls (remove from [Omissions], uncomment their [Linez]); no callers yet
 func batch_unomit_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4673,6 +4676,7 @@ func batch_unomit_balls(ball_ids: Array) -> void:
 			i += 1
 	commit_full_snapshot("Unomitted Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
+# TBD: batch-delete addballs via _addball_deletion_text_batch; no callers yet
 func batch_delete_addballs(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4693,6 +4697,7 @@ func batch_delete_addballs(ball_ids: Array) -> void:
 	save_file(true)
 	commit_full_snapshot("Deleted Addballz %s" % LnzLiveUtils.format_ball_ranges(addball_ids))
 
+# TBD: comment [Linez] lines for a list of balls; no callers yet
 func batch_comment_linez_for_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4716,6 +4721,7 @@ func batch_comment_linez_for_balls(ball_ids: Array) -> void:
 		save_file(true)
 		commit_full_snapshot("Commented Linez for Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
+# TBD: uncomment [Linez] lines for a list of balls; no callers yet
 func batch_uncomment_linez_for_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
