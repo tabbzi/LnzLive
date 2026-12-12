@@ -2624,7 +2624,7 @@ func update_lnz_section_two_values(section_name, val1, val2):
 	var start_line = bounds.start
 	var end_line = bounds.end
 
-	var empty_cnt  = bounds.get("empty", 0)
+	var empty_cnt  = bounds.get("empties", 0)
 	var data_cnt   = (end_line - start_line) - empty_cnt
 
 	if data_cnt == 2:
@@ -2637,6 +2637,11 @@ func update_lnz_section_two_values(section_name, val1, val2):
 		var new_line = str(val1) + delim + str(val2)
 		set_line(start_line, new_line)
 		return
+
+	var msg = "unexpected data line count " + str(data_cnt) + " in " + section_name + ", values not written"
+	print("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg)
+	if console_log:
+		console_log.log_message(msg)
 
 func write_project_ball_section(projections: Array):
 	save_backup()
