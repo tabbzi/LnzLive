@@ -159,7 +159,7 @@ func _ready():
 	add_color_region(";","",Color(0.168627, 0.45098, 0.45098), false)
 
 	if pet_node:
-		for s in ["ball_resized", "ball_moved", "addball_created", "line_created"]:
+		for s in ["ball_resized", "ball_moved", "line_created"]:
 			if not pet_node.is_connected(s, self, "_on_Node_" + s):
 				pet_node.connect(s, self, "_on_Node_" + s)
 

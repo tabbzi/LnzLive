@@ -141,7 +141,6 @@ signal ball_selected(ball_no, is_addball)
 signal ball_moved(ball_no, new_position)
 signal ball_resized(ball_no, size_dif)
 
-signal addball_created(reference_ball)
 signal line_created(start_ball, end_ball)
 signal delete_ball(ball_no)
 signal omit_ball(ball_no)
