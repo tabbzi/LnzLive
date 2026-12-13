@@ -14,7 +14,7 @@ The web version of LnzLive Petz & Babyz beta can be accessed at [tabbzi.itch.io/
 
 ### Loading LNZ into the Text Editor
 
-> Note: Use `File > Import Adopted File` for `.pet` and `.baby` files or `File > Import Breed File` for `.dog` and `.cat` files, including in the browser. Choose which LNZ to import when prompted (adult, juvenile, or both). The extracted text opens as a new `.lnz` file in Local Storage; existing files receive a numeric suffix. Source game files are unchanged. Export the edited LNZ and use a resource editor such as [LNZ Pro](https://www.sherlocksoftware.org/page.php?id=14) to put it back into the game file. Pets without cached LNZ and older unsupported formats cannot be imported.
+> Note: Use `File > Import Adopted File` for `.pet` and `.baby` files or `File > Import Breed File` for `.dog` and `.cat` files, including in the browser. Choose which LNZ to import when prompted (adult, juvenile, or both). The extracted text opens as a new `.lnz` file in Local Storage; existing files receive a numeric suffix. Source game files are unchanged. Embedded textures are extracted into your shared `User Textures` library. Export the edited LNZ and use a resource editor such as [LNZ Pro](https://www.sherlocksoftware.org/page.php?id=14) to put it back into the game file. Pets without cached LNZ and older unsupported formats cannot be imported.
 
 You can load LNZ data in several ways:
 
@@ -229,6 +229,7 @@ The text editor displays the raw LNZ data. You can edit the data directly and se
 - Place the editing cursor on any line in `[Ballz Info]`, `[Add Ball]`, `[Linez]`, `[Polygons]`, `[Paint Ballz]`, `[Move]`, or `[Project Ball]`. You don't need to select the entire line, just place the cursor within it. Hit `CTRL` + `Q` to make affected ballz and/or linez flash in the pet view so you can locate.
 - The Find/Replace panel can be toggled by hitting `CTRL` + `F`, by right-click, or via the top buttons.
 - Right-clicking selected text and hitting "Toggle Comment" will prepend `;` to each line, effectively commenting those lines out.
+- Right-clicking selected text and choosing "Set Column in Selection" replaces one column's value across every selected line. The popup labels columns by section; if your selection spans multiple sections, pick which section's columns you want to replace.
 - Switch between Pixel and Cascadia fonts or change font size using the top buttons.
 
 ## Menu Options
@@ -332,6 +333,11 @@ This dropdown determines the algorithm used to place paintballs.
 
 Pops open a numbered preview of the paletted color index matching whichever game species and color palette is loaded currently.
 
+The viewer's toolbar adds two helpers:
+
+- **Sort:** Reorder the grid by Index (default), Hue, Saturation, or Lightness (dark to light).
+- **Closest Color:** Pick any RGB color with the color picker and the closest palette index will be outlined.
+
 #### Variation Viewer
 
 ![Variation Viewer icon](../resources/icons/ico_tab_variation_2x.png)
@@ -349,7 +355,7 @@ To work with variations:
 
 #### Color Swap
 
-The "Color Swap" option opens the Recolor Mode where you can find Color Swap, functions that can be used to quickly recolor and retexture ballz, paintballz, and linez. Enter the color and texture mappings you want to apply (e.g., 35 -> 15). Use the checkboxes to select to which LNZ elements to apply the swap. If you select "Ramp", then all corresponding color members of a given ramp (even non-texturable ramps like 150s) will be converted. The "Autofill" button will populate the most frequent color and texture pairs present across `[Ballz Info]`, `[Add Ball]`, and `[Paintball]` sections. The "Randomize" button will populate swap colors and textures randomly, and, if "Ramp" is checked, then will restrict to texturable ramps (10s, 20s, ..., 140s).
+The "Color Swap" option opens the Recolor Mode where you can find Color Swap, functions that can be used to quickly recolor and retexture ballz, paintballz, and linez. Enter the color and texture mappings you want to apply (e.g., 35 -> 15). Use the checkboxes to select to which LNZ elements to apply the swap. If you select "Ramp", then all corresponding color members of a given ramp (even non-texturable ramps like 150s) will be converted. The "Autofill" button will populate the most frequent color and texture pairs present across `[Ballz Info]`, `[Add Ball]`, and `[Paintball]` sections. The "Randomize" button will populate swap colors and textures randomly, and, if "Ramp" is checked, then will restrict to texturable ramps (10s, 20s, ..., 140s). The "Nose Ballz" checkbox (on by default) controls whether noses are swapped, while eyes and tongue are always excluded but can be set using right-click tools menu or the Eye Colors section in Recolor Mode.
 
 #### Capture Head Shot
 
@@ -430,6 +436,8 @@ When applying paintballs to Babyz LNZ, LnzLive automatically avoids the first 17
 In the Standard tab, you control the properties of individual paintballs as they are placed.
 
 **Diameter:** Set a minimum and maximum range of diameter for random sizing or tapering freelines. Toggle `Pixel Size` checkbox to compute diameter of paintballz on ballz needed to achieve visual pixel diameter.
+
+**Mirroring:** Check `Mirror Ballz Pair` to also paint each paintball onto its mirror-pair ballz (e.g., painting on a left ear ball also paints on the paired right ear ballz). Check `Mir X`, `Mir Y`, and/or `Mir Z` to also paint each paintball mirrored on the same ballz (flipped left-right, up-down, and/or front-back). Mirroring applies to paintballz placed in both Standard and Design submodes.
 
 **Sampled LNZ Properties:** Use comma-separated lists or ranges (e.g., `1,2,5-10`) to cycle through or randomize colors and textures. Click a swatch in the palette picker to set the Color field, or hold `SHIFT` while clicking swatches to append multiple colors to the comma-separated list.
 
@@ -543,6 +551,8 @@ Special ballz refers to transient ballz like tears in Babyz that do not usually 
 
 The Shader Settings dialog (accessible via `File > Shader Settings`) allows you to adjust rendering parameters that affect how ballz, linez, and paintballz are rendered in the viewport. Changes to shader settings are applied in real-time and persist across sessions via the user settings config file.
 
+The `PetzA Noses` toggle (on by default) renders noses with the layered highlight ramps used by the PetzA beta. The more accurate shading can reveal breeds with incorrect nose ball colors (e.g., Mutt); toggle it off if you prefer the classic rendering.
+
 ### Export
 
 - **Export OBJ 3D Model:** Experimental feature to export a 3D model of the loaded LNZ and animation frame! Your mileage may vary.
@@ -601,7 +611,11 @@ SHIFT + left-click and drag to move a ball in 3D space.
 
 The move will be reflected as a Move entry in the LNZ. If a Move line does not exist, one will be created.
 
+If the ball you drag is itself a `[Project Ball]` target, LnzLive compensates for the projection's effect when writing position changes, so the ball lands exactly where you dragged it.
+
 Hold X, Y, or Z while dragging to constrain movement to that axis.
+
+While dragging, other non-target ballz affected by `[Project Ball]` entries are previewed at their predicted positions.
 
 ### Scale a ball
 SHIFT + ALT + left-click and drag to resize a ball interactively, which will show and snap to valid sizes. The size change will be reflected in the `[Ballz Info]` or `[Add Ball]` line in the LNZ.
@@ -616,7 +630,7 @@ The "Color..." option opens a menu of additional options for recoloring.
 
 For most of these, when you select what to recolor, two text entry boxes will appear at your cursor. The first is for the ball colour, the second is for outline color. Type a color number (e.g., 25) and hit Enter to apply. Leave a box blank if you don't want to affect the color/outline.
 
-The "Color Swap" option opens a menu that can be used to quickly recolor and retexture ballz, paintballz, and linez. Enter the color and texture mappings you want to apply (e.g., 35 -> 15). Use the checkboxes to select to which LNZ elements to apply the swap. If you select "Ramp", then all corresponding color members of a given ramp (even non-texturable ramps like 150s) will be converted. The "Autofill" button will populate the most frequent color and texture pairs present across `[Ballz Info]`, `[Add Ball]`, and `[Paintball]` sections. The "Randomize" button will populate swap colors and textures randomly, and, if "Ramp" is checked, then will restrict to texturable ramps (10s, 20s, ..., 140s).
+The "Color Swap" option opens a menu that can be used to quickly recolor and retexture ballz, paintballz, and linez. Enter the color and texture mappings you want to apply (e.g., 35 -> 15). Use the checkboxes to select to which LNZ elements to apply the swap. If you select "Ramp", then all corresponding color members of a given ramp (even non-texturable ramps like 150s) will be converted. The "Autofill" button will populate the most frequent color and texture pairs present across `[Ballz Info]`, `[Add Ball]`, and `[Paintball]` sections. The "Randomize" button will populate swap colors and textures randomly, and, if "Ramp" is checked, then will restrict to texturable ramps (10s, 20s, ..., 140s). The "Nose Ballz" checkbox (on by default) controls whether noses are swapped, while eyes and tongue are always excluded but can be set using right-click tools menu or the Eye Colors section in Recolor Mode.
 
 ### Create Addballz (+ Linez)
 
@@ -625,6 +639,8 @@ While a ball/addball is hovered or selected, use "Create Addballz" or "Create Ad
 ### Delete Addballz
 
 While an addball is hovered or selected, use "Delete Addballz" to remove an addballz and its associated linez and paintballz completely.
+
+Addballz are numbered by their position in the `[Add Ball]` section, so deleting one renumbers every addballz after it. LnzLive automatically renumbers and remaps references to those ballz across the LNZ — `[Linez]`, `[Project Ball]`, `[Move]`, `[Paint Ballz]`, `[Polygons]`, overrides, fur sections, etc.
 
 ### Omit Ballz
 
