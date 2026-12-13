@@ -1030,6 +1030,12 @@ func save_indexed_bmp(path: String) -> void:
 		printerr("[ERROR] TextureEditor: canvas size %dx%d exceeds 1024x1024 limit. Aborting save." % [w, h])
 		return
 
+	var is_babyz: bool = current_mode == GameMode.BABYZ
+	var base_palette_tex: Texture = LnzLiveUtils.BABYZ_PALETTE if is_babyz else LnzLiveUtils.DEFAULT_PALETTE
+	var save_palette: Array = LnzLiveUtils.extract_palette_from_rampimg(base_palette_tex)
+	if save_palette.empty():
+		save_palette = palette_colors
+
 	var row_size = int((w + 3) / 4) * 4
 	var pixel_data_size = row_size * h
 	var palette_size = 256 * 4
@@ -1055,8 +1061,8 @@ func save_indexed_bmp(path: String) -> void:
 	f.store_32(256)
 
 	for i in range(256):
-		if i < palette_colors.size():
-			var c = palette_colors[i]
+		if i < save_palette.size():
+			var c = save_palette[i]
 			f.store_8(int(round(c.b * 255.0)))
 			f.store_8(int(round(c.g * 255.0)))
 			f.store_8(int(round(c.r * 255.0)))
@@ -1078,7 +1084,7 @@ func save_indexed_bmp(path: String) -> void:
 
 	active_image.unlock()
 	f.close()
-	print("[STATUS] TextureEditor: Saved texture to ", path)
+	print("[STATUS] TextureEditor: Saved texture to ", path, " with ", ("babyz" if is_babyz else "petz"), " base palette")
 
 func _get_background_color() -> Color:
 	if palette_colors.size() > 253:
