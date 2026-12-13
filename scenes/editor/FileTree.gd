@@ -596,7 +596,7 @@ func rescan(selected_filepath = null) -> void:
 	var was_collapsed: bool = true
 	if is_instance_valid(local_storage):
 		was_collapsed = local_storage.collapsed
-		_save_subfolder_states(local_storage)
+		_save_subfolder_states(local_storage, saved_subfolder_states)
 		root.remove_child(local_storage)
 		local_storage.free()
 	
@@ -607,20 +607,21 @@ func rescan(selected_filepath = null) -> void:
 
 	print("[TIME] FileTree: rescan took " + str(OS.get_ticks_msec() - t_start) + "ms")
 
-func _save_subfolder_states(item: TreeItem) -> void:
+func _save_subfolder_states(item: TreeItem, states: Dictionary) -> void:
 	if not item: return
 	var child: TreeItem = item.get_children()
 	while child:
 		var meta: String = str(child.get_metadata(0))
 		if meta.ends_with("/"):
-			saved_subfolder_states[meta] = child.collapsed
-			_save_subfolder_states(child)
+			states[meta] = child.collapsed
+			_save_subfolder_states(child, states)
 		child = child.get_next()
 	
 func rescan_textures(reload_model: bool = false) -> void:
 	var was_collapsed: bool = true
 	if is_instance_valid(local_storage_textures):
 		was_collapsed = local_storage_textures.collapsed
+		_save_subfolder_states(local_storage_textures, saved_subfolder_states)
 		root.remove_child(local_storage_textures)
 		local_storage_textures.free()
 	local_storage_textures = create_item(root, INDEX_USER_TEXTURES)
@@ -892,7 +893,10 @@ func _scan_user_texture_directory(textures_dir: String, parent_item: TreeItem, s
 		var sub_path: String = textures_dir.plus_file(f_name)
 		var folder: TreeItem = create_item(parent_item)
 		folder.set_text(0, f_name)
-		folder.set_metadata(0, sub_path + "/")
+		var meta_path: String = sub_path + "/"
+		folder.set_metadata(0, meta_path)
+		if saved_subfolder_states.has(meta_path):
+			folder.set_collapsed(saved_subfolder_states[meta_path])
 		_scan_user_texture_directory(sub_path, folder, true)
 
 	for file_data in files:
@@ -1676,7 +1680,12 @@ func _on_LnzTextEdit_file_backed_up() -> void:
 	rescan(path)
 
 func get_expanded_states() -> Dictionary:
-	_save_subfolder_states(local_storage)
+	var subfolder_states: Dictionary = {}
+	if root:
+		var section: TreeItem = root.get_children()
+		while section:
+			_save_subfolder_states(section, subfolder_states)
+			section = section.get_next()
 	return {
 		"Example LNZ": examples.collapsed == false if examples else true,
 		"Base LNZ": local_storage_bases.collapsed == false if local_storage_bases else false,
@@ -1684,7 +1693,7 @@ func get_expanded_states() -> Dictionary:
 		"Game Textures": res_textures.collapsed == false if res_textures else false,
 		"User Textures": local_storage_textures.collapsed == false if local_storage_textures else false,
 		"User Palettes": local_storage_palettes.collapsed == false if local_storage_palettes else false,
-		"Subfolders": saved_subfolder_states
+		"Subfolders": subfolder_states
 	}
 
 func set_expanded_states(states: Dictionary) -> void:
@@ -1694,8 +1703,25 @@ func set_expanded_states(states: Dictionary) -> void:
 	if res_textures: res_textures.collapsed = not states.get("Game Textures", false)
 	if local_storage_textures: local_storage_textures.collapsed = not states.get("User Textures", false)
 	if local_storage_palettes: local_storage_palettes.collapsed = not states.get("User Palettes", false)
-	if states.has("Subfolders"):
-		saved_subfolder_states = states.get("Subfolders")
+	if states.has("Subfolders") and typeof(states["Subfolders"]) == TYPE_DICTIONARY:
+		saved_subfolder_states = states["Subfolders"]
+	if root:
+		var section: TreeItem = root.get_children()
+		while section:
+			_apply_subfolder_states(section)
+			section = section.get_next()
+	print("[STATUS] FileTree: applied tree expand states (", saved_subfolder_states.size(), " subfolder states)")
+
+func _apply_subfolder_states(item: TreeItem) -> void:
+	if not item: return
+	var child: TreeItem = item.get_children()
+	while child:
+		var meta: String = str(child.get_metadata(0))
+		if meta.ends_with("/"):
+			if saved_subfolder_states.has(meta):
+				child.set_collapsed(saved_subfolder_states[meta])
+			_apply_subfolder_states(child)
+		child = child.get_next()
 
 func _populate_move_dropdown(is_texture: bool = false) -> void:
 	move_dropdown.clear()
