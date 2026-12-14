@@ -1145,7 +1145,7 @@ func _ensure_section_exists(section_name: String) -> Dictionary:
 		var all_lines = get_text().split("\n")
 		all_lines.insert(first_section_line, section_name)
 		all_lines.insert(first_section_line + 1, "")
-		text = all_lines.join("\n")
+		text = PoolStringArray(all_lines).join("\n")
 		_set_text_preserve(text)
 	else:
 		var insert_line = get_line_count()
@@ -1855,12 +1855,7 @@ func _update_fields(parts: Array, updates: Dictionary, delim: String) -> String:
 	return _join_array(new_parts, delim)
 
 func _join_array(parts: Array, delimiter: String) -> String:
-	var result = ""
-	for i in range(parts.size()):
-		result += str(parts[i])
-		if i < parts.size() - 1:
-			result += delimiter
-	return result
+	return PoolStringArray(parts).join(delimiter)
 
 func _for_each_line_in_section(tag: String, callback):
 	var bounds = get_section_bounds(tag)
@@ -1993,7 +1988,7 @@ func _replace_section_content(section_name: String, new_lines: Array):
 		var all_lines = get_text().split("\n")
 		all_lines.insert(first_section_line, section_name)
 		#all_lines.insert(first_section_line + 1, "")
-		_set_text_preserve(all_lines.join("\n"))
+		_set_text_preserve(PoolStringArray(all_lines).join("\n"))
 		bounds = get_section_bounds(section_name)
 
 	var start_line = bounds.start
@@ -2731,11 +2726,7 @@ func _apply_preset_to_ball(ball_no, properties, do_save = true):
 			if properties.has("group"): parts[6] = str(properties.group)
 			if properties.has("texture_id"): parts[7] = str(properties.texture_id)
 
-		var new_line = ""
-		for i in range(parts.size()):
-			new_line += parts[i]
-			if i < parts.size() - 1:
-				new_line += delim
+		var new_line = PoolStringArray(parts).join(delim)
 
 		set_line(line_index, new_line)
 		if do_save:
@@ -3223,7 +3214,7 @@ func _on_palette_selected(filename_without_extension):
 		var all_lines = get_text().split("\n")
 		all_lines.insert(first_section, "[Palette]")
 		all_lines.insert(first_section + 1, new_line)
-		text = all_lines.join("\n")
+		text = PoolStringArray(all_lines).join("\n")
 		_set_text_preserve(text)
 	else:
 		var start_line = bounds.start

@@ -638,12 +638,7 @@ func get_key_string(binding: Dictionary) -> String:
 	elif scancode >= BUTTON_LEFT and scancode <= BUTTON_RIGHT:
 		parts.append("Button " + str(scancode))
 
-	var result: String = ""
-	for i in range(parts.size()):
-		result += parts[i]
-		if i < parts.size() - 1:
-			result += " + "
-	return result
+	return PoolStringArray(parts).join(" + ")
 
 
 func _get_fallback_scancode_string(scancode: int) -> String:
