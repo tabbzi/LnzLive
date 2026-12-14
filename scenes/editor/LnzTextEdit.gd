@@ -111,7 +111,6 @@ signal file_backed_up()
 signal create_polygon
 
 signal ball_number_changed(ball_no)
-signal duplicated_addballs(new_ball_ids)
 
 var max_move_head = 25
 const MIRROR_TOLERANCE: float = 3.0
@@ -3977,11 +3976,6 @@ func batch_duplicate_addballz_and_linez(addballs_data: Array) -> void:
 
 	save_file(true)
 	commit_full_snapshot("Duplicated Addballz")
-
-	var new_ball_ids: Array = []
-	for i in range(addballs_data.size()):
-		new_ball_ids.append(max_base + current_addball_count + i)
-	emit_signal("duplicated_addballs", new_ball_ids)
 
 func _on_Node_ball_selected(section, ball_no, is_addball, max_addball_no):
 	select_ball(section, ball_no, is_addball, max_addball_no)
