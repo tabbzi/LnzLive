@@ -148,6 +148,11 @@ signal hidden_balls_changed(count)
 
 signal palette_changed(palette_name)
 
+func _log_error(print_text: String, log_text = null) -> void:
+	print(print_text)
+	if console_log:
+		console_log.log_message(log_text if log_text != null else print_text)
+
 ### SETUP & INITIALIZATION ###
 # _ready
 # get_root
@@ -245,9 +250,7 @@ func _select_option_item(option_button: OptionButton, name: String):
 func _validate_bhd(path: String) -> bool:
 	var test_bhd = BhdParser.new(path)
 	if test_bhd == null or test_bhd.animation_ranges.empty():
-		print("[ERROR] dog_generator: _validate_bhd: BHD validation failed: " + path)
-		if console_log:
-			console_log.log_message("BHD validation failed: " + path)
+		_log_error("[ERROR] dog_generator: _validate_bhd: BHD validation failed: " + path, "BHD validation failed: " + path)
 		return false
 	return true
 
@@ -535,9 +538,8 @@ func generate_pet(file_path):
 
 	var lnz_info = LnzParser.new(file_path)
 	if not _validate_lnz_file(lnz_info):
-		print("[ERROR] dog_generator: generate_pet: LNZ file validation failed, aborting load of: " + file_path)
-		if console_log:
-			console_log.log_message("LNZ file validation failed: " + file_path)
+		_log_error("[ERROR] dog_generator: generate_pet: LNZ file validation failed, aborting load of: " + file_path,
+				"LNZ file validation failed: " + file_path)
 		return
 
 	lnz = lnz_info
@@ -579,18 +581,12 @@ func generate_pet(file_path):
 				var line = f.get_line()
 				if line.begins_with("; MODEL: "):
 					comment_model = line.substr(9).strip_edges()
-					print("[STATUS] dog_generator: Auto-detected model: " + comment_model)
-					if console_log:
-						console_log.log_message(
-							"Auto-detected %s as game model from LNZ comment!" % comment_model
-						)
+					_log_error("[STATUS] dog_generator: Auto-detected model: " + comment_model,
+							"Auto-detected %s as game model from LNZ comment!" % comment_model)
 				elif line.begins_with("; GAME: "):
 					comment_game = line.substr(8).strip_edges()
-					print("[STATUS] dog_generator: Auto-detected game: " + comment_game)
-					if console_log:
-						console_log.log_message(
-							"Auto-detected %s as game palette from LNZ comment!" % comment_game
-						)
+					_log_error("[STATUS] dog_generator: Auto-detected game: " + comment_game,
+							"Auto-detected %s as game palette from LNZ comment!" % comment_game)
 			f.close()
 
 	if game_option_button:
@@ -805,9 +801,8 @@ func recompose_model():
 			lnz.whisker_connections.append(conn)
 
 	if not _validate_parsed_lnz_data(lnz):
-		print("[ERROR] dog_generator: recompose_model: LNZ validation failed, old model preserved")
-		if console_log:
-			console_log.log_message("Model recomposition failed: LNZ validation failed")
+		_log_error("[ERROR] dog_generator: recompose_model: LNZ validation failed, old model preserved",
+				"Model recomposition failed: LNZ validation failed")
 		return
 
 	init_visual_balls(lnz, true)
@@ -927,41 +922,33 @@ func init_visual_balls(lnz_info: LnzParser, new_create: bool = false):
 
 func _validate_lnz_file(lnz_data) -> bool:
 	if lnz_data == null:
-		print("[ERROR] dog_generator: _validate_lnz_file: parser is null")
-		if console_log:
-			console_log.log_message("LNZ validation failed: parser is null")
+		_log_error("[ERROR] dog_generator: _validate_lnz_file: parser is null", "LNZ validation failed: parser is null")
 		return false
 
 	if lnz_data.sections_map.empty():
-		print("[ERROR] dog_generator: _validate_lnz_file: no sections parsed from LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: no sections parsed from file")
+		_log_error("[ERROR] dog_generator: _validate_lnz_file: no sections parsed from LNZ data",
+				"LNZ validation failed: no sections parsed from file")
 		return false
 		
 	if not lnz_data.sections_map.has("Ballz Info"):
-		print("[ERROR] dog_generator: _validate_lnz_file: no [Ballz Info] section in LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: no [Ballz Info] section found")
+		_log_error("[ERROR] dog_generator: _validate_lnz_file: no [Ballz Info] section in LNZ data",
+				"LNZ validation failed: no [Ballz Info] section found")
 		return false
 	return true
 
 func _validate_parsed_lnz_data(lnz_data) -> bool:
 	if lnz_data == null:
-		print("[ERROR] dog_generator: _validate_parsed_lnz_data: parser is null")
-		if console_log:
-			console_log.log_message("LNZ validation failed: parser is null")
+		_log_error("[ERROR] dog_generator: _validate_parsed_lnz_data: parser is null", "LNZ validation failed: parser is null")
 		return false
 
 	if lnz_data.balls.empty() and lnz_data.addballs.empty():
-		print("[ERROR] dog_generator: _validate_parsed_lnz_data: no balls or addballs in parsed LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: no balls or addballs parsed")
+		_log_error("[ERROR] dog_generator: _validate_parsed_lnz_data: no balls or addballs in parsed LNZ data",
+				"LNZ validation failed: no balls or addballs parsed")
 		return false
 		
 	if lnz_data.scales == null or lnz_data.scales.x == 0:
-		print("[ERROR] dog_generator: _validate_parsed_lnz_data: invalid scales in parsed LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: invalid scales in parsed data")
+		_log_error("[ERROR] dog_generator: _validate_parsed_lnz_data: invalid scales in parsed LNZ data",
+				"LNZ validation failed: invalid scales in parsed data")
 		return false
 	return true
 

@@ -118,6 +118,11 @@ const MIRROR_TOLERANCE: float = 3.0
 
 enum FilterMode { EXCLUDE, INCLUDE }
 
+func _log_status(print_text: String, log_text = null) -> void:
+	print(print_text)
+	if console_log:
+		console_log.log_message(log_text if log_text != null else print_text)
+
 ### SETUP & INITIALIZATION ###
 # _safe_connect
 # _ready
@@ -551,9 +556,7 @@ func save_backup():
 		emit_signal("file_backed_up")
 		
 	var msg = "Created Backup: " + backup_path1.get_file()
-	print("[STATUS] LnzTextEdit: save_backup: " + msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status("[STATUS] LnzTextEdit: save_backup: " + msg, msg)
 
 
 func save_file(skip_history: bool = false, silent: bool = false, output_path: String = ""):
@@ -566,9 +569,7 @@ func save_file(skip_history: bool = false, silent: bool = false, output_path: St
 	if not silent:
 		if text.strip_edges().empty():
 			var msg = "No LNZ to save or load! Open example or paste LNZ into Text Editor first."
-			print("[STATUS] LnzTextEdit: save_file: " + msg)
-			if console_log:
-				console_log.log_message(msg)
+			_log_status("[STATUS] LnzTextEdit: save_file: " + msg, msg)
 			return
 
 		if not skip_history and history_index >= 0:
@@ -577,9 +578,7 @@ func save_file(skip_history: bool = false, silent: bool = false, output_path: St
 				var last_snapshot = history_stack[last_snap_idx]
 				if last_snapshot.full_text == self.text:
 					var msg = "No changes detected! Skipping LNZ save..."
-					print("[STATUS] LnzTextEdit: save_file: " + msg)
-					if console_log:
-						console_log.log_message(msg)
+					_log_status("[STATUS] LnzTextEdit: save_file: " + msg, msg)
 					return
 
 		if not skip_history:
@@ -646,9 +645,7 @@ func save_file(skip_history: bool = false, silent: bool = false, output_path: St
 		_last_saved_text = self.text
 		_has_unsaved_changes = false
 		var msg = "Saved LNZ and Applied Changes!"
-		print("[STATUS] LnzTextEdit: save_file: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: save_file: " + msg, msg)
  
 		emit_signal("file_saved", save_path)
 		_update_section_bookmarks()
@@ -701,9 +698,7 @@ func commit_full_snapshot(action_name: String):
 	history_index += 1
 	_check_history_size()
 	var msg = "[HISTORY] Snapshot Commit: %s" % action_name
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 func commit_logical_change(action_name: String, section: String, id: int, old_line: String, new_line: String, line_idx: int = -1) -> bool:
 	if line_idx == -1:
@@ -739,9 +734,7 @@ func commit_logical_change(action_name: String, section: String, id: int, old_li
 	last_commit_id = id
 	
 	var msg = "[HISTORY] Logical Commit: %s (Ball %d, Line %d)" % [action_name, id, line_idx]
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 	return true
 
@@ -756,9 +749,7 @@ func _check_history_size():
 
 func undo_visual_edit():
 	if history_index <= 0:
-		print("[HISTORY] UNDO: Nothing to undo...")
-		if console_log:
-			console_log.log_message("[HISTORY] UNDO: Nothing to undo...")
+		_log_status("[HISTORY] UNDO: Nothing to undo...")
 		return
 	
 	var item_being_undone = history_stack[history_index] 
@@ -780,14 +771,10 @@ func undo_visual_edit():
 					_apply_logical_line(log_item.target_section, log_item.target_id, log_item.new_line_data)
 		else:
 			var msg = "[HISTORY] WARNING: No snapshot found to restore"
-			print(msg)
-			if console_log:
-				console_log.log_message(msg)
+			_log_status(msg)
 
 	var msg = "[HISTORY] UNDO: %s (ID: %d)" % [item_being_undone.action_name, history_index]
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 	last_commit_action = ""
 	
@@ -796,9 +783,7 @@ func undo_visual_edit():
 func redo_visual_edit():
 	if history_index >= history_stack.size() - 1:
 		var msg = "[HISTORY] REDO: Nothing to redo..."
-		print(msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status(msg)
 		return
 	
 	history_index += 1
@@ -810,9 +795,7 @@ func redo_visual_edit():
 		_apply_logical_line(item.target_section, item.target_id, item.new_line_data)
 
 	var msg = "[HISTORY] REDO: %s" % item.action_name
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 	last_commit_action = ""
 	
@@ -879,9 +862,7 @@ func _apply_logical_line(section: String, id: int, line_content: String, cached_
 		set_line(line_idx, line_content)
 	else:
 		var msg = "[HISTORY] No line found to apply change (%s #%d)" % [section, id]
-		print(msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status(msg)
 
 
 ### TEXT EDITOR ###
@@ -1037,9 +1018,8 @@ func _on_LnzTextEdit_gui_input(event):
 						if b_name != "":
 							console_log.log_message("%s #%d (%s)" % [prefix, ball_no, b_name])
 					else:
-						print("[WARNING] LnzTextEdit: Jump ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1])
-						if console_log:
-							console_log.log_message("[JUMP] Ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1])
+						_log_status("[WARNING] LnzTextEdit: Jump ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1],
+								"[JUMP] Ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1])
 			
 			var data_line_idx = _get_line_no_from_line_index(current_line_idx, clean_section)
 			if data_line_idx != -1 and data_line_idx >= 0:
@@ -1061,9 +1041,7 @@ func _on_LnzTextEdit_gui_input(event):
 						if b_name != "":
 							console_log.log_message("%s #%d (%s)" % [prefix, fallback_no, b_name])
 					else:
-						print("[WARNING] LnzTextEdit: Word under cursor '%s' out of valid range (0-%d)" % [word, total_valid_balls - 1])
-						if console_log:
-							console_log.log_message("[JUMP] Word under cursor '%s' is not a valid ball index (0-%d)" % [word, total_valid_balls - 1])
+						_log_status("[WARNING] LnzTextEdit: Word under cursor '%s' out of valid range (0-%d)" % [word, total_valid_balls - 1], "[JUMP] Word under cursor '%s' is not a valid ball index (0-%d)" % [word, total_valid_balls - 1])
 
 func _get_user_preferred_delimiter() -> String:
 	var settings = get_tree().root.get_node_or_null("Root/SceneRoot")
@@ -1186,9 +1164,7 @@ func _safe_commit_logical(action_name: String, section: String, id: int, old_lin
 	var success = commit_logical_change(action_name, section, id, old_line, new_line, line_idx)
 	if not success:
 		var msg = "[HISTORY] Fallback: Line not found for ball %d in section %s. Committing full snapshot." % [id, section]
-		print(msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status(msg)
 		commit_full_snapshot(action_name + " [FULL COMMIT]")
 
 func _wrap_angle_deg(a: int) -> int:
@@ -2604,9 +2580,7 @@ func update_lnz_section_one_value(section_name, val1):
 	var bounds = get_section_bounds(section_name)
 	if bounds.empty():
 		var msg = "LNZ section not found: " + section_name
-		print("[STATUS] LnzTextEdit: update_lnz_section_one_value: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: update_lnz_section_one_value: " + msg, msg)
 		return
 
 	var start_line = bounds.start
@@ -2616,9 +2590,7 @@ func update_lnz_section_two_values(section_name, val1, val2):
 	var bounds = get_section_bounds(section_name)
 	if bounds.empty():
 		var msg = "LNZ section not found: " + section_name
-		print("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg, msg)
 		return
 
 	var start_line = bounds.start
@@ -2639,9 +2611,7 @@ func update_lnz_section_two_values(section_name, val1, val2):
 		return
 
 	var msg = "unexpected data line count " + str(data_cnt) + " in " + section_name + ", values not written"
-	print("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg, msg)
 
 func write_project_ball_section(projections: Array):
 	save_backup()
@@ -2727,9 +2697,7 @@ func _apply_preset_to_ball(ball_no, properties, do_save = true):
 	var bounds = get_section_bounds(section_tag)
 	if bounds.empty():
 		var msg = "No %s section found" % section_tag
-		print("[WARNING] LnzTextEdit: _apply_preset_to_ball: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _apply_preset_to_ball: " + msg, msg)
 		return
 
 	var start_line = bounds.start
@@ -3860,9 +3828,7 @@ func create_line(start_ball, end_ball, silent: bool = false):
 
 	if start_line == -1:
 		var msg = "No [Linez] section found. Cannot create line between %d and %d." % [start_ball, end_ball]
-		print("[WARNING] LnzTextEdit: _on_Node_line_created: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_Node_line_created: " + msg, msg)
 		return
 
 	var delim = _detect_delimiter(start_line, end_line)
@@ -4149,16 +4115,12 @@ func resize_ball(ball_no: int, size_dif: int):
 		size_field_index = 10  # 11th field is size for addballs
 	
 	var msg = "Resizing ball %d from section %s with size_dif = %d" % [ball_no, section_tag, size_dif]
-	print("[STATUS] LnzTextEdit: _on_Node_ball_resized: " + msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status("[STATUS] LnzTextEdit: _on_Node_ball_resized: " + msg, msg)
 
 	var bounds = get_section_bounds(section_tag)
 	if bounds.empty():
 		msg = "No %s section found. Cannot resize ball %d" % [section_tag, ball_no]
-		print("[WARNING] LnzTextEdit: _on_Node_ball_resized: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_Node_ball_resized: " + msg, msg)
 		return
 
 	var start_line = bounds.start
@@ -4445,9 +4407,7 @@ func create_addball(reference_ball, also_connect_line := false):
 	# save_backup()
 	if reference_ball == null:
 		var msg = "No reference ball given. Cannot add new ball."
-		print("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg, msg)
 		return
 
 	var ball_no = reference_ball.ball_no
@@ -4460,9 +4420,7 @@ func create_addball(reference_ball, also_connect_line := false):
 	var section_find = search("[Add Ball]", 0, 0, 0)
 	if section_find.empty():
 		var msg = "No [Add Ball] section found. Cannot add new ball."
-		print("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg, msg)
 		return
 	var start_line = section_find[SEARCH_RESULT_LINE] + 1
 	var end_line = search("[", 0, start_line, 0)[SEARCH_RESULT_LINE]
@@ -5654,17 +5612,14 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 
 	if target_ball_no >= KeyBallsData.max_base_ball_num:
 		var err_msg = "[LNZ EDIT] Copy-Mirror is only supported for base ballz (0-%d)" % (KeyBallsData.max_base_ball_num - 1)
-		print(err_msg)
-		if console_log:
-			console_log.log_message(err_msg)
+		_log_status(err_msg)
 		return
 
 	var mirrored_ball_no = find_mirrored_ball(target_ball_no)
 	var is_mirrored = mirrored_ball_no != target_ball_no
 	if !is_mirrored:
-		print("[LNZ EDIT] Ballz #%d is a center ball, so mirroring Addballz/Linez/Paintballz to itself" % target_ball_no)
-		if console_log:
-			console_log.log_message("[LNZ EDIT] Ballz #%d is a center ball, so mirroring Addballz/Linez/Paintballz to itself" % target_ball_no)
+		_log_status("[LNZ EDIT] Ballz #%d is a center ball, so mirroring Addballz/Linez/Paintballz to itself"
+				% target_ball_no)
 
 	var omitted_balls = _get_omitted_balls()
 
@@ -5710,9 +5665,7 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 				continue
 
 			if omitted_balls.has(current_addball_no):
-				print("[LNZ EDIT] Skipping Addballz #%d because it is in [Omissions]" % current_addball_no)
-				if console_log:
-					console_log.log_message("[LNZ EDIT] Skipping Addballz #%d because it is in [Omissions]" % current_addball_no)
+				_log_status("[LNZ EDIT] Skipping Addballz #%d because it is in [Omissions]" % current_addball_no)
 				data_idx += 1
 				continue
 
@@ -5851,9 +5804,7 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 	if is_mirrored:
 		_process_move_section_for_mirror(target_ball_no, mirrored_ball_no)
 
-	print("[LNZ EDIT] Performed Mirror-Copy for Ballz #%dto its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no])
-	if console_log:
-		console_log.log_message("[LNZ EDIT] Performed Mirror-Copy for Ballz #%d to its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no])
+	_log_status("[LNZ EDIT] Performed Mirror-Copy for Ballz #%dto its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no], "[LNZ EDIT] Performed Mirror-Copy for Ballz #%d to its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no])
 	save_file(true)
 	commit_full_snapshot("Mirrored Ballz #%d to #%d" % [target_ball_no, mirrored_ball_no])
 
@@ -6086,8 +6037,7 @@ func rebase_addballz() -> void:
 	var bounds = get_section_bounds("[Add Ball]")
 	if bounds.empty():
 		var msg = "No [Add Ball] section found to rebase."
-		print("[WARNING] LnzTextEdit: " + msg)
-		if console_log: console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: " + msg, msg)
 		return
 		
 	var delim = _detect_delimiter(bounds.start, bounds.end)
@@ -6166,9 +6116,7 @@ func rebase_addballz() -> void:
 		commit_full_snapshot("Rebased Addballz")
 		
 		var msg = "Rebased addballz to basal-most parent base ballz."
-		print("[STATUS] LnzTextEdit: " + msg)
-		if console_log: console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: " + msg, msg)
 	else:
 		var msg = "No addballz needing rebase."
-		print("[STATUS] LnzTextEdit: " + msg)
-		if console_log: console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: " + msg, msg)
