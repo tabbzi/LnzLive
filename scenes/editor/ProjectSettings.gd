@@ -375,15 +375,6 @@ func _on_ApplyButton_pressed() -> void:
 
 	emit_signal("apply_projections", lnz_projections)
 
-
-# func show():
-# 	# Re-populate options in case species has changed since _ready()
-# 	_populate_projections_tree()
-# 	panel.show()
-
-# func hide():
-# 	panel.hide()
-
 func _on_ProjectionsTree_column_title_pressed(column_index: int) -> void:
 	if column_index == 5 or column_index == 6: # Lock or Mirror
 		var root: TreeItem = projections_tree.get_root()

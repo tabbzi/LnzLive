@@ -753,8 +753,6 @@ text = "Clear Canvas"
 [connection signal="pressed" from="VBoxContainer/ScrollContainer/VBoxContainer/SaveHBox/SaveButton" to="." method="_on_SaveButton_pressed"]
 [connection signal="item_selected" from="VBoxContainer/ScrollContainer/VBoxContainer/SaveHBox/ActiveTexturesOption" to="." method="_on_ActiveTexturesOption_item_selected"]
 [connection signal="pressed" from="VBoxContainer/ScrollContainer/VBoxContainer/SaveHBox/LoadButton" to="." method="_on_LoadButton_pressed"]
-[connection signal="toggled" from="VBoxContainer/ScrollContainer/VBoxContainer/HBoxContainer2/BucketCheckBox" to="." method="_on_BucketCheckBox_toggled"]
-[connection signal="toggled" from="VBoxContainer/ScrollContainer/VBoxContainer/HBoxContainer2/NoTextureRotateCheckBox" to="." method="_on_NoTextureRotateCheckBox_toggled"]
 [connection signal="gui_input" from="VBoxContainer/ScrollContainer/VBoxContainer/CanvasScroll/CenterContainer/TextureRect" to="." method="_on_TextureRect_gui_input"]
 [connection signal="draw" from="VBoxContainer/ScrollContainer/VBoxContainer/CanvasScroll/CenterContainer/TextureRect/LinePreview" to="." method="_on_LinePreview_draw"]
 [connection signal="pressed" from="VBoxContainer/ScrollContainer/VBoxContainer/ToolsHBox/BrushButton" to="." method="_on_BrushButton_pressed"]

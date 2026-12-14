@@ -1979,9 +1979,6 @@ func restore_ball_visual_states(ball_nos: Array):
 			visual_node.transparent_color = 0
 			visual_node.texture_size = Vector2(256, 256)
 
-		if visual_node.has_method("update_ball"):
-			visual_node.update_ball()
-
 func _index_ball_to_feature(map: Dictionary, ball_no: int, index: int):
 	if not map.has(ball_no):
 		map[ball_no] = []

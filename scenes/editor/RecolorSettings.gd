@@ -432,9 +432,6 @@ func queue_bucket_change(ball_node: Node) -> void:
 			else:
 				ball_node.texture = null
 
-	if ball_node.has_method("update_ball"):
-		ball_node.update_ball()
-
 func _on_ClearBucket_pressed() -> void:
 	clear_buckets()
 

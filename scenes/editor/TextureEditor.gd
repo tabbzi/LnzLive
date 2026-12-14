@@ -617,9 +617,6 @@ func _on_EyedropperButton_pressed() -> void:
 	current_tool = Tool.EYEDROPPER
 	_update_tool_buttons()
 
-func _on_BucketCheckBox_toggled(button_pressed: bool) -> void:
-	pass
-
 func _on_LineButton_pressed() -> void:
 	current_tool = Tool.LINE
 	_clear_line_state()
@@ -1384,8 +1381,6 @@ func apply_texture_bucket(ball_node: Node) -> void:
 				else:
 					lte.remove_no_texture_rotate_entry(ball_node.ball_no)
 					ball_node.tile_texture = true
-				if ball_node.has_method("update_ball"):
-					ball_node.update_ball()
 
 func _add_texture_to_lnz_list(texture_filename: String) -> void:
 	if not is_instance_valid(dog_generator) or not dog_generator.lnz:
@@ -1456,9 +1451,6 @@ func _on_filename_line_edit_text_changed(new_text: String) -> void:
 	bucket_target_texture_name = new_text.strip_edges().to_lower()
 	if not bucket_target_texture_name.ends_with(".bmp"):
 		bucket_target_texture_name += ".bmp"
-
-func _on_NoTextureRotateCheckBox_toggled(_button_pressed: bool) -> void:
-	pass
 
 func _find_file_recursive(base_path: String, search_names: Array) -> String:
 	var dir: Directory = Directory.new()
