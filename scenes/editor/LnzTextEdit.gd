@@ -868,6 +868,7 @@ func _apply_logical_line(section: String, id: int, line_content: String, cached_
 ### TEXT EDITOR ###
 # _unhandled_key_input
 # _on_LnzTextEdit_gui_input
+# _jump_to_section
 # _get_user_preferred_delimiter
 # _update_section_bookmarks
 # _on_cursor_changed
@@ -943,62 +944,38 @@ func _unhandled_key_input(event):
 		return
 	get_tree().set_input_as_handled()
 
+func _jump_to_section(target_line: int, direction: String) -> bool:
+	if target_line == -1:
+		return false
+	cursor_set_line(target_line)
+	cursor_set_column(0)
+	center_viewport_to_cursor()
+	print("[JUMP] %s Section: " % direction, target_line)
+	accept_event()
+	get_tree().set_input_as_handled()
+	return true
+
 func _on_LnzTextEdit_gui_input(event):
 	if event is InputEventKey and event.pressed:
 		if HotkeyManager:
 			if HotkeyManager.is_action_pressed("text_next_section"):
-				var next = _get_next_section_line_idx(cursor_get_line() + 1)
-				if next != -1:
-					cursor_set_line(next)
-					cursor_set_column(0)
-					center_viewport_to_cursor()
-					print("[JUMP] Next Section: ", next)
-					accept_event()
-					get_tree().set_input_as_handled()
+				if _jump_to_section(_get_next_section_line_idx(cursor_get_line() + 1), "Next"):
 					return
 			if HotkeyManager.is_action_pressed("text_prev_section"):
-				var prev = _get_prev_section_line_idx(cursor_get_line() - 1)
-				if prev != -1:
-					cursor_set_line(prev)
-					cursor_set_column(0)
-					center_viewport_to_cursor()
-					print("[JUMP] Prev Section: ", prev)
-					accept_event()
-					get_tree().set_input_as_handled()
+				if _jump_to_section(_get_prev_section_line_idx(cursor_get_line() - 1), "Prev"):
 					return
-					
+
 		if event.scancode == KEY_PAGEDOWN:
-			var next = _get_next_section_line_idx(cursor_get_line() + 1)
-			if next != -1:
-				cursor_set_line(next)
-				cursor_set_column(0)
-				center_viewport_to_cursor()
-				print("[JUMP] Next Section: ", next)
-				accept_event()
-				get_tree().set_input_as_handled()
+			_jump_to_section(_get_next_section_line_idx(cursor_get_line() + 1), "Next")
 
 		elif event.scancode == KEY_PAGEUP:
-			var prev = _get_prev_section_line_idx(cursor_get_line() - 1)
-			if prev != -1:
-				cursor_set_line(prev)
-				cursor_set_column(0)
-				center_viewport_to_cursor()
-				print("[JUMP] Prev Section: ", prev)
-				accept_event()
-				get_tree().set_input_as_handled()
+			_jump_to_section(_get_prev_section_line_idx(cursor_get_line() - 1), "Prev")
 
 		elif HotkeyManager and HotkeyManager.is_action_pressed("text_jump_ball_index") and LnzLiveUtils.shortcut_modifier(event):
 			var ball_no = get_current_ball_index()
 			var current_line_idx = cursor_get_line()
 			
-			var raw_section = ""
-			var clean_section = ""
-			for i in range(current_line_idx, -1, -1):
-				var line = get_line(i).strip_edges()
-				if line.begins_with("["):
-					raw_section = line
-					clean_section = line.split(";")[0].strip_edges()
-					break
+			var clean_section = _find_section_header_above(current_line_idx)
 
 			var max_base = KeyBallsData.max_base_ball_num if KeyBallsData else 67
 			var addball_count = _get_addball_count_from_parser()
