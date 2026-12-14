@@ -1241,44 +1241,36 @@ static func color_distance_rgb(a: Color, b: Color) -> float:
 	return sqrt(dr * dr + dg * dg + db * db)
 
 class ColorSorter:
-	static func cmp_hue(a: Array, b: Array) -> bool:
-		var ca: Color = a[1]
-		var cb: Color = b[1]
-		return ca.h < cb.h
-
-	static func cmp_sat(a: Array, b: Array) -> bool:
-		var ca: Color = a[1]
-		var cb: Color = b[1]
-		return ca.s < cb.s
-
-	static func cmp_val(a: Array, b: Array) -> bool:
-		var ca: Color = a[1]
-		var cb: Color = b[1]
-		return ca.v < cb.v
-
-	static func cmp_lum(a: Array, b: Array) -> bool:
-		var la: float = a[1]
-		var lb: float = b[1]
-		return la < lb
+	static func cmp_key(a: Array, b: Array) -> bool:
+		return a[1] < b[1]
 
 static func get_sorted_palette_indices(colors: Array, sort_mode: String) -> Array:
-	var indexed: Array = []
-	var is_luminance: bool = sort_mode.begins_with("luminance")
-	for i in range(colors.size()):
-		if is_luminance:
-			indexed.append([i, get_luminance(colors[i], true)])
-		else:
-			indexed.append([i, colors[i]])
-	var sorter = ColorSorter.new()
-
+	var key_mode: String = ""
 	if sort_mode.begins_with("hue"):
-		indexed.sort_custom(sorter, "cmp_hue")
+		key_mode = "hue"
 	elif sort_mode.begins_with("saturation"):
-		indexed.sort_custom(sorter, "cmp_sat")
+		key_mode = "saturation"
 	elif sort_mode.begins_with("value"):
-		indexed.sort_custom(sorter, "cmp_val")
+		key_mode = "value"
 	elif sort_mode.begins_with("luminance"):
-		indexed.sort_custom(sorter, "cmp_lum")
+		key_mode = "luminance"
+
+	var indexed: Array = []
+	for i in range(colors.size()):
+		var c: Color = colors[i]
+		if key_mode == "hue":
+			indexed.append([i, c.h])
+		elif key_mode == "saturation":
+			indexed.append([i, c.s])
+		elif key_mode == "value":
+			indexed.append([i, c.v])
+		elif key_mode == "luminance":
+			indexed.append([i, get_luminance(c, true)])
+		else:
+			indexed.append([i, c])
+	var sorter = ColorSorter.new()
+	if key_mode != "":
+		indexed.sort_custom(sorter, "cmp_key")
 
 	if sort_mode.ends_with("_desc"):
 		indexed.invert()

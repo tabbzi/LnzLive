@@ -27,8 +27,7 @@ func rebuild_palette_lookup_table(palette_colors: Array) -> void:
 	_palette_cache_key = key
 	
 	_palette_lookup_table.resize(LOOKUP_TABLE_SIZE)
-	for i in range(LOOKUP_TABLE_SIZE):
-		_palette_lookup_table[i] = -1
+	_palette_lookup_table.fill(-1)
 	
 	for palette_idx in range(1, palette_colors.size()):
 		var c: Color = palette_colors[palette_idx]
@@ -63,7 +62,10 @@ func _fallback_get_closest_palette_index(palette_colors: Array, target_color: Co
 		if i == 0:
 			continue
 		var c: Color = palette_colors[i]
-		var dist: float = pow(c.r - target_color.r, 2) + pow(c.g - target_color.g, 2) + pow(c.b - target_color.b, 2)
+		var dr: float = c.r - target_color.r
+		var dg: float = c.g - target_color.g
+		var db: float = c.b - target_color.b
+		var dist: float = dr * dr + dg * dg + db * db
 		if dist < min_dist:
 			min_dist = dist
 			best_index = i
