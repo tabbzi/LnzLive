@@ -1326,28 +1326,28 @@ func test_keyballs_get_species_display_name():
 	assert_eq(KeyBallsData.get_species_display_name(KeyBallsData.Species.BABY), "Babyz", "Baby display name should be Babyz.")
 	assert_eq(KeyBallsData.get_species_display_name(99), "Petz", "Unknown species should return Petz.")
 
-func test_keyballs_get_belly_ball_id_dog():
-	# Verify that get_belly_ball_id returns correct belly ball for dog.
+func test_keyballs_get_belly_dog():
+	# Verify that get_belly returns correct belly ball for dog.
 	KeyBallsData.species = KeyBallsData.Species.DOG
 	KeyBallsData.max_base_ball_num = 67
 	
-	var belly = KeyBallsData.get_belly_ball_id(KeyBallsData.Species.DOG)
+	var belly = KeyBallsData.get_belly(KeyBallsData.Species.DOG)
 	assert_eq(belly, 48, "Dog belly ball should be 48.")
 
-func test_keyballs_get_belly_ball_id_cat():
-	# Verify that get_belly_ball_id returns correct belly ball for cat.
+func test_keyballs_get_belly_cat():
+	# Verify that get_belly returns correct belly ball for cat.
 	KeyBallsData.species = KeyBallsData.Species.CAT
 	KeyBallsData.max_base_ball_num = 67
 	
-	var belly = KeyBallsData.get_belly_ball_id(KeyBallsData.Species.CAT)
+	var belly = KeyBallsData.get_belly(KeyBallsData.Species.CAT)
 	assert_eq(belly, 2, "Cat belly ball should be 2.")
 
-func test_keyballs_get_belly_ball_id_baby():
-	# Verify that get_belly_ball_id returns correct belly ball for baby.
+func test_keyballs_get_belly_baby():
+	# Verify that get_belly returns correct belly ball for baby.
 	KeyBallsData.species = KeyBallsData.Species.BABY
 	KeyBallsData.max_base_ball_num = 67
 	
-	var belly = KeyBallsData.get_belly_ball_id(KeyBallsData.Species.BABY)
+	var belly = KeyBallsData.get_belly(KeyBallsData.Species.BABY)
 	assert_eq(belly, 4, "Baby belly ball should be 4.")
 
 func test_keyballs_get_recolor_targets_dog_legs():
