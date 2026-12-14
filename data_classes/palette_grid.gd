@@ -78,7 +78,7 @@ static func populate_grid(
 			label.align = Label.ALIGN_CENTER
 			label.valign = Label.VALIGN_CENTER
 			
-			var luminance: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+			var luminance: float = LnzLiveUtils.get_luminance(c)
 			label.add_color_override("font_color", Color.black if luminance > 0.5 else Color.white)
 			
 			color_rect.add_child(label)

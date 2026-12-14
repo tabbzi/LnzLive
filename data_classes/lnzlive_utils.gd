@@ -929,33 +929,10 @@ static func requantize_bmp_data(raw_data: PoolByteArray, bmp_palette: Array, tar
 
 
 ### COLOR UTILITIES ###
-static func get_luminance(color: Color) -> float:
-	return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
-
-static func get_saturation(color: Color) -> float:
-	var max_c: float = max(color.r, max(color.g, color.b))
-	var min_c: float = min(color.r, min(color.g, color.b))
-	if max_c == 0.0:
-		return 0.0
-	return (max_c - min_c) / max_c
-
-static func get_hue(color: Color) -> float:
-	var max_c: float = max(color.r, max(color.g, color.b))
-	var min_c: float = min(color.r, min(color.g, color.b))
-	var delta: float = max_c - min_c
-	if delta == 0.0:
-		return 0.0
-	var h: float = 0.0
-	if max_c == color.r:
-		h = fmod((color.g - color.b) / delta, 6.0)
-	elif max_c == color.g:
-		h = fmod(((color.b - color.r) / delta) + 2.0, 6.0)
-	elif max_c == color.b:
-		h = fmod(((color.r - color.g) / delta) + 4.0, 6.0)
-	h *= 60.0
-	if h < 0.0:
-		h += 360.0
-	return h
+static func get_luminance(color: Color, bt709: bool = false) -> float:
+	if bt709:
+		return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+	return 0.299 * color.r + 0.587 * color.g + 0.114 * color.b
 
 static func darken_color(color: Color, factor: float) -> Color:
 	return Color(
@@ -1280,14 +1257,18 @@ class ColorSorter:
 		return ca.v < cb.v
 
 	static func cmp_lum(a: Array, b: Array) -> bool:
-		var ca: Color = a[1]
-		var cb: Color = b[1]
-		return 0.2126 * ca.r + 0.7152 * ca.g + 0.0722 * ca.b < 0.2126 * cb.r + 0.7152 * cb.g + 0.0722 * cb.b
+		var la: float = a[1]
+		var lb: float = b[1]
+		return la < lb
 
 static func get_sorted_palette_indices(colors: Array, sort_mode: String) -> Array:
 	var indexed: Array = []
+	var is_luminance: bool = sort_mode.begins_with("luminance")
 	for i in range(colors.size()):
-		indexed.append([i, colors[i]])
+		if is_luminance:
+			indexed.append([i, get_luminance(colors[i], true)])
+		else:
+			indexed.append([i, colors[i]])
 	var sorter = ColorSorter.new()
 
 	if sort_mode.begins_with("hue"):

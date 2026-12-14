@@ -477,7 +477,7 @@ func _on_palette_color_selected(index) -> void:
 	active_color_rect.color = current_color
 	active_color_label.text = "Primary: " + str(current_color_index)
 	
-	var luma: float = current_color.r * 0.299 + current_color.g * 0.587 + current_color.b * 0.114
+	var luma: float = LnzLiveUtils.get_luminance(current_color)
 	if luma > 0.5:
 		active_color_label.add_color_override("font_color", Color(0, 0, 0))
 	else:
@@ -497,7 +497,7 @@ func _on_palette_color_right_selected(index: int) -> void:
 	active_secondary_color_rect.color = secondary_color
 	secondary_color_label.text = "Secondary: " + str(secondary_color_index)
 
-	var luma: float = secondary_color.r * 0.299 + secondary_color.g * 0.587 + secondary_color.b * 0.114
+	var luma: float = LnzLiveUtils.get_luminance(secondary_color)
 	if luma > 0.5:
 		secondary_color_label.add_color_override("font_color", Color(0, 0, 0))
 	else:

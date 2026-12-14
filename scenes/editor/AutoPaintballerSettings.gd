@@ -1378,44 +1378,9 @@ func _generate_surprise_color_string() -> String:
 	var base_index: int = randi() % 255 + 1
 	var base_color: Color = LnzLiveUtils.color_from_index(base_index, cached_palette_colors)
 	
-	var p_type: int = randi() % 5
-	var generated_colors: Array = []
-	var h: float = base_color.h
-	var s: float = base_color.s
-	var v: float = base_color.v
-	
-	generated_colors.append(base_color)
-	
-	match p_type:
-		0: # Monochromatic (Value & Saturation)
-			for _i in range(1, 5):
-				var nv: float = clamp(v + rand_range(-0.4, 0.4), 0.1, 1.0)
-				var ns: float = clamp(s + rand_range(-0.4, 0.4), 0.0, 1.0)
-				generated_colors.append(Color.from_hsv(h, ns, nv))
-		1: # Analogous
-			generated_colors.append(Color.from_hsv(fmod(h + rand_range(0.05, 0.12), 1.0), clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(fmod(h - rand_range(0.05, 0.12) + 1.0, 1.0), clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(fmod(h + rand_range(0.13, 0.20), 1.0), clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(fmod(h - rand_range(0.13, 0.20) + 1.0, 1.0), clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-		2: # Complementary
-			var comp_h: float = fmod(h + 0.5 + rand_range(-0.05, 0.05), 1.0)
-			generated_colors.append(Color.from_hsv(comp_h, s, v))
-			generated_colors.append(Color.from_hsv(h, clamp(s * rand_range(0.5, 0.9), 0.0, 1.0), clamp(v * rand_range(0.6, 1.2), 0.0, 1.0)))
-			generated_colors.append(Color.from_hsv(comp_h, clamp(s * rand_range(0.5, 0.9), 0.0, 1.0), clamp(v * rand_range(0.6, 1.2), 0.0, 1.0)))
-		3: # Triadic 
-			var t1: float = fmod(h + 0.333 + rand_range(-0.05, 0.05), 1.0)
-			var t2: float = fmod(h + 0.666 + rand_range(-0.05, 0.05), 1.0)
-			generated_colors.append(Color.from_hsv(t1, clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(t2, clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(t1, clamp(s * rand_range(0.4, 0.8), 0.0, 1.0), clamp(v * rand_range(0.6, 1.1), 0.0, 1.0)))
-			generated_colors.append(Color.from_hsv(t2, clamp(s * rand_range(0.4, 0.8), 0.0, 1.0), clamp(v * rand_range(0.6, 1.1), 0.0, 1.0)))
-		4: # Split Complementary
-			var sc1: float = fmod(h + 0.416 + rand_range(-0.05, 0.05), 1.0)
-			var sc2: float = fmod(h + 0.583 + rand_range(-0.05, 0.05), 1.0)
-			generated_colors.append(Color.from_hsv(sc1, clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(sc2, clamp(s+rand_range(-0.2,0.2), 0, 1), clamp(v+rand_range(-0.2,0.2), 0, 1)))
-			generated_colors.append(Color.from_hsv(sc1, clamp(s * 0.7, 0.0, 1.0), clamp(v * rand_range(0.8, 1.2), 0.0, 1.0)))
-			generated_colors.append(Color.from_hsv(sc2, clamp(s * 0.7, 0.0, 1.0), clamp(v * rand_range(0.8, 1.2), 0.0, 1.0)))
+	var theory_type: int = randi() % 5 + 1
+	var steps: int = 2 if theory_type == 2 else 4
+	var generated_colors: Array = LnzLiveUtils.generate_theory_colors(base_color, theory_type, steps)
 
 	var new_indices: Array = []
 	for c in generated_colors:
