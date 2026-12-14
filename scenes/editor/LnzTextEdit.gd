@@ -2272,9 +2272,9 @@ func get_project_ball_section() -> Array:
 # apply_batch_presets
 # _transform_paintballz_section
 # _on_apply_paintballz
+# _build_paintball_line
 # _on_palette_selected
 # _on_HeadShotButton_pressed
-# _apply_paintball_preset_no_save
 # apply_batch_moves
 # _apply_batch_sizes
 # set_batch_moves
@@ -2637,6 +2637,27 @@ func _apply_preset_to_ball(ball_no, properties, do_save = true):
 		if do_save:
 			save_file()
 
+func _build_paintball_line(ball_no, size, pos, color, outline_color, fuzz, outline, group, texture, \
+		anchored, delim, do_round = false) -> String:
+	var line = str(ball_no) + delim
+	line += str(size) + delim
+	if do_round:
+		line += str(round(pos.x)) + delim
+		line += str(round(pos.y)) + delim
+		line += str(round(pos.z)) + delim
+	else:
+		line += str(pos.x) + delim
+		line += str(pos.y) + delim
+		line += str(pos.z) + delim
+	line += str(color) + delim
+	line += str(outline_color) + delim
+	line += str(fuzz) + delim
+	line += str(outline) + delim
+	line += str(group) + delim
+	line += str(texture) + delim
+	line += str(anchored)
+	return line
+
 func write_preset_to_ball(ball_no, properties, _write_target, should_override):
 	var applied_something = false
 	if properties.get("apply_ballz", true):
@@ -2651,28 +2672,18 @@ func write_preset_to_ball(ball_no, properties, _write_target, should_override):
 				return
 			applied_something = true
 			var bounds = _ensure_section_exists("[Paint Ballz]")
-			var insert_line_num = _find_insertion_line(bounds.start, bounds.end)
 
 			var delim = _detect_delimiter(bounds.start, bounds.end)
-			var new_paintball_lines = ""
+			var new_paintball_lines = []
 			for paintball_info in paintballz:
-				var pos = paintball_info.position
-				var paintball_line = str(ball_no) + delim
-				paintball_line += str(paintball_info.size) + delim
-				paintball_line += str(pos.x) + delim
-				paintball_line += str(pos.y) + delim
-				paintball_line += str(pos.z) + delim
-				paintball_line += str(paintball_info.color_index) + delim
-				paintball_line += str(paintball_info.outline_color_index) + delim
-				paintball_line += str(paintball_info.fuzz) + delim
-				paintball_line += str(paintball_info.outline) + delim
-				paintball_line += str(paintball_info.group) + delim
-				paintball_line += str(paintball_info.texture_id) + delim
-				paintball_line += str(paintball_info.anchored)
+				var paintball_line = _build_paintball_line(ball_no, paintball_info.size, paintball_info.position, \
+						paintball_info.color_index, paintball_info.outline_color_index, paintball_info.fuzz, \
+						paintball_info.outline, paintball_info.group, paintball_info.texture_id, \
+						paintball_info.anchored, delim)
 
-				new_paintball_lines += paintball_line + "\n"
+				new_paintball_lines.append(paintball_line)
 
-			_insert_text_at_cursor_at_line(insert_line_num, new_paintball_lines)
+			_append_lines_to_section("[Paint Ballz]", new_paintball_lines)
 
 	if applied_something:
 		save_file(true)
@@ -2956,19 +2967,9 @@ func apply_paintballz():
 				text_to_insert += "; " + header_name + "\n"
 				var pb_lines = []
 				for pb in layer.paintballs:
-					var relative_pos_lnz = pb.relative_pos_lnz
-					var paintball_line = str(pb.base_ball_no) + delim
-					paintball_line += str(pb.diameter) + delim
-					paintball_line += str(round(relative_pos_lnz.x)) + delim
-					paintball_line += str(round(relative_pos_lnz.y)) + delim
-					paintball_line += str(round(relative_pos_lnz.z)) + delim
-					paintball_line += str(pb.color) + delim
-					paintball_line += str(pb.outline_color) + delim
-					paintball_line += str(pb.fuzz) + delim
-					paintball_line += str(pb.outline_type) + delim
-					paintball_line += str(pb.group) + delim
-					paintball_line += str(pb.texture) + delim
-					paintball_line += str(int(!pb.anchored))
+					var paintball_line = _build_paintball_line(pb.base_ball_no, pb.diameter, pb.relative_pos_lnz, \
+							pb.color, pb.outline_color, pb.fuzz, pb.outline_type, pb.group, pb.texture, \
+							int(!pb.anchored), delim, true)
 					pb_lines.append(paintball_line)
 				pb_lines.invert()
 				for line in pb_lines:
@@ -2977,20 +2978,11 @@ func apply_paintballz():
 			var paintball_lines_list = []
 			for i in range(pending_paintballs.size() - 1, -1, -1):
 				var paintball_info = pending_paintballs[i]
-				var relative_pos_lnz = paintball_info.relative_pos_lnz
 
-				var paintball_line = str(paintball_info.base_ball_no) + delim
-				paintball_line += str(paintball_info.diameter) + delim
-				paintball_line += str(round(relative_pos_lnz.x)) + delim
-				paintball_line += str(round(relative_pos_lnz.y)) + delim
-				paintball_line += str(round(relative_pos_lnz.z)) + delim
-				paintball_line += str(paintball_info.color) + delim
-				paintball_line += str(paintball_info.outline_color) + delim
-				paintball_line += str(paintball_info.fuzz) + delim
-				paintball_line += str(paintball_info.outline_type) + delim
-				paintball_line += str(paintball_info.group) + delim
-				paintball_line += str(paintball_info.texture) + delim
-				paintball_line += str(int(!paintball_info.anchored))
+				var paintball_line = _build_paintball_line(paintball_info.base_ball_no, paintball_info.diameter, \
+						paintball_info.relative_pos_lnz, paintball_info.color, paintball_info.outline_color, \
+						paintball_info.fuzz, paintball_info.outline_type, paintball_info.group, \
+						paintball_info.texture, int(!paintball_info.anchored), delim, true)
 				paintball_lines_list.append(paintball_line)
 
 			for line in paintball_lines_list:
@@ -3209,36 +3201,6 @@ func capture_headshot():
 	_set_text_preserve(new_text)
 	save_file(true)
 	commit_full_snapshot("Captured Head Shot")
-
-func _apply_paintball_preset_no_save(ball_no, properties):
-	var paintballz = properties.paintballz
-	if paintballz.size() > 0:
-		if paintballz.size() > 50000:
-			printerr("[ERROR] LnzTextEdit: _apply_paintball_preset_no_save: %d paintballs exceeds 50000 limit. Aborting." % paintballz.size())
-			return
-		var bounds = _ensure_section_exists("[Paint Ballz]")
-		var insert_line_num = _find_insertion_line(bounds.start, bounds.end)
-
-		var delim = _detect_delimiter(bounds.start, bounds.end)
-		var new_paintball_lines = ""
-		for paintball_info in paintballz:
-			var pos = paintball_info.position
-			var paintball_line = str(ball_no) + delim
-			paintball_line += str(paintball_info.size) + delim
-			paintball_line += str(pos.x) + delim
-			paintball_line += str(pos.y) + delim
-			paintball_line += str(pos.z) + delim
-			paintball_line += str(paintball_info.color_index) + delim
-			paintball_line += str(paintball_info.outline_color_index) + delim
-			paintball_line += str(paintball_info.fuzz) + delim
-			paintball_line += str(paintball_info.outline) + delim
-			paintball_line += str(paintball_info.group) + delim
-			paintball_line += str(paintball_info.texture_id) + delim
-			paintball_line += str(paintball_info.anchored)
-
-			new_paintball_lines += paintball_line + "\n"
-
-		_insert_text_at_cursor_at_line(insert_line_num, new_paintball_lines)
 
 func apply_batch_moves(pending_moves: Dictionary):
 	if pending_moves.empty():
@@ -3946,9 +3908,6 @@ func select_paintball(ball_no: int, flash: bool = false) -> void:
 		var ball_node = pet_node.ball_map[ball_no]
 		if is_instance_valid(ball_node):
 			ball_node.flash()
-
-func get_current_paintball_index() -> int:
-	return _current_paintball_index
 
 func _on_Node_ball_resized(ball_no: int, size_dif: int):
 	resize_ball(ball_no, size_dif)
