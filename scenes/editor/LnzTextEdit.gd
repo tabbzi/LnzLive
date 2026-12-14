@@ -4656,25 +4656,59 @@ func _is_same_decade(color_a_str: String, color_b_str: String) -> bool:
 	var b = int(color_b_str) / 10
 	return a == b
 
-func _apply_multi_color_recolor(parts: Array, recolor_rules: Array, color_indices: Array, info_dict) -> Dictionary:
+func _apply_multi_color_recolor(parts: Array, recolor_rules: Array, color_indices: Array, info_dict, is_outline: bool = false) -> Dictionary:
 	var updates = {}
 	for ci in color_indices:
 		if ci >= parts.size(): continue
 		var current_color = parts[ci]
-		var new_color = _resolve_recolor(current_color, false, recolor_rules, info_dict, "")
+		var new_color = _resolve_recolor(current_color, is_outline, recolor_rules, info_dict, "")
 		if new_color != null:
 			updates[ci] = new_color
 	return updates
 
-func _apply_multi_color_recolor_outline(parts: Array, recolor_rules: Array, color_indices: Array, info_dict) -> Dictionary:
-	var updates = {}
-	for ci in color_indices:
-		if ci >= parts.size(): continue
-		var current_color = parts[ci]
-		var new_color = _resolve_recolor(current_color, true, recolor_rules, info_dict, "")
-		if new_color != null:
-			updates[ci] = new_color
-	return updates
+func _recolor_section(section_name: String, recolor_rules: Array, info_dict, spec: Dictionary) -> void:
+	var bounds = get_section_bounds(section_name)
+	if bounds.empty():
+		return
+	var delim = _detect_delimiter(bounds.start, bounds.end)
+	var color_idx: int = spec.get("color_idx", -1)
+	var outline_idx: int = spec.get("outline_idx", -1)
+	var texture_idx: int = spec.get("texture_idx", -1)
+	var extra_color_idx: int = spec.get("extra_color_idx", -1)
+	var color_indices: Array = spec.get("color_indices", [])
+	var is_outline: bool = spec.get("is_outline", false)
+	var min_parts: int = spec.get("min_parts", 1)
+	var exclude_balls: Array = spec.get("exclude_balls", [])
+	var exclude_by_position: bool = spec.get("exclude_by_position", false)
+	var count: int = 0
+	for i in range(bounds.start, bounds.end):
+		var line = get_line(i).strip_edges()
+		if line.empty() or line.begins_with(";") or line.begins_with("["):
+			continue
+		if exclude_by_position:
+			if exclude_balls.has(count):
+				count += 1
+				continue
+		var parts = split_line(line)
+		if parts.size() < min_parts:
+			if exclude_by_position:
+				count += 1
+			continue
+		if not exclude_by_position and not exclude_balls.empty() and parts.size() > 0 and int(parts[0]) in exclude_balls:
+			continue
+		var updates = {}
+		if not color_indices.empty():
+			updates = _apply_multi_color_recolor(parts, recolor_rules, color_indices, info_dict, is_outline)
+		else:
+			updates = _apply_recolor_rules_to_parts(parts, recolor_rules, color_idx, outline_idx, texture_idx, info_dict)
+			if extra_color_idx != -1:
+				var extra_updates = _apply_recolor_rules_to_parts(parts, recolor_rules, extra_color_idx, -1, texture_idx, info_dict)
+				for key in extra_updates:
+					updates[key] = extra_updates[key]
+		if not updates.empty():
+			set_line(i, _update_fields(parts, updates, delim))
+		if exclude_by_position:
+			count += 1
 
 func _on_ToolsMenu_recolor(all_recolor_info: Dictionary):
 	save_backup()
@@ -4688,142 +4722,41 @@ func _on_ToolsMenu_recolor(all_recolor_info: Dictionary):
 			if n in balls_to_exclude:
 				balls_to_exclude.erase(n)
 
-	# [Ballz Info] - color=0, outline=1, texture=7
 	if all_recolor_info.balls_fill or all_recolor_info.balls_outline:
-		var bounds = get_section_bounds("[Ballz Info]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				if _idx_in_list(count, balls_to_exclude):
-					count += 1
-					continue
-				var parts = split_line(line)
-				if parts.size() < 8:
-					count += 1
-					continue
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 0, 1, 7, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Ballz Info]", recolor_rules, all_recolor_info, {
+			"color_idx": 0, "outline_idx": 1, "texture_idx": 7,
+			"min_parts": 8, "exclude_balls": balls_to_exclude, "exclude_by_position": true
+		})
+		_recolor_section("[Add Ball]", recolor_rules, all_recolor_info, {
+			"color_idx": 4, "outline_idx": 5, "texture_idx": 13,
+			"min_parts": 6, "exclude_balls": balls_to_exclude
+		})
 
-	# [Add Ball] - color=4, outline=5, texture=13
-	if all_recolor_info.balls_fill or all_recolor_info.balls_outline:
-		var bounds = get_section_bounds("[Add Ball]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 6 or int(parts[0]) in balls_to_exclude:
-					count += 1
-					continue
-				var texture_idx = 13 if parts.size() > 13 else -1
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 4, 5, texture_idx, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
-
-	# [Paint Ballz] - color=5, outline=6, texture=10
 	if all_recolor_info.paintballs_fill or all_recolor_info.paintballs_outline:
-		var bounds = get_section_bounds("[Paint Ballz]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 11 or int(parts[0]) in balls_to_exclude:
-					count += 1
-					continue
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 5, 6, 10, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Paint Ballz]", recolor_rules, all_recolor_info, {
+			"color_idx": 5, "outline_idx": 6, "texture_idx": 10,
+			"min_parts": 11, "exclude_balls": balls_to_exclude
+		})
 
-	# [Linez] - main=3 (fill), left=4 (outline), right=5 (outline)
 	if all_recolor_info.lines_fill:
-		var bounds = get_section_bounds("[Linez]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 6:
-					count += 1
-					continue
-				var updates = _apply_multi_color_recolor(parts, recolor_rules, [3], all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Linez]", recolor_rules, all_recolor_info, {
+			"color_indices": [3], "min_parts": 6
+		})
 
 	if all_recolor_info.lines_outline:
-		var bounds = get_section_bounds("[Linez]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 6:
-					count += 1
-					continue
-				var updates = _apply_multi_color_recolor_outline(parts, recolor_rules, [4, 5], all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Linez]", recolor_rules, all_recolor_info, {
+			"color_indices": [4, 5], "is_outline": true, "min_parts": 6
+		})
 
-	# [Polygons] - main=4, left=5, right=6, texture=8
 	if all_recolor_info.polygons_fill or all_recolor_info.polygons_outline:
-		var bounds = get_section_bounds("[Polygons]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 5:
-					count += 1
-					continue
-				var texture_idx = 8 if parts.size() > 8 else -1
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 4, 5, texture_idx, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
-				# Also apply to right edge if it exists
-				if parts.size() > 6:
-					var updates2 = _apply_recolor_rules_to_parts(parts, recolor_rules, 6, -1, texture_idx, all_recolor_info)
-					if not updates2.empty():
-						var delim = _detect_delimiter(bounds.start, bounds.end)
-						set_line(i, _update_fields(parts, updates2, delim))
-				count += 1
+		_recolor_section("[Polygons]", recolor_rules, all_recolor_info, {
+			"color_idx": 4, "outline_idx": 5, "texture_idx": 8, "extra_color_idx": 6, "min_parts": 5
+		})
 
-	# [256 Eyelid Color] - left=0, right=1 (no texture)
-	var eyelid_bounds = get_section_bounds("[256 Eyelid Color]")
-	if not eyelid_bounds.empty():
-		var count = 0
-		for i in range(eyelid_bounds.start, eyelid_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-			var parts = split_line(line)
-			if parts.size() < 2:
-				count += 1
-				continue
-			var updates = _apply_multi_color_recolor(parts, recolor_rules, [0, 1], all_recolor_info)
-			if not updates.empty():
-				var delim = _detect_delimiter(eyelid_bounds.start, eyelid_bounds.end)
-				set_line(i, _update_fields(parts, updates, delim))
-			count += 1
-				
+	_recolor_section("[256 Eyelid Color]", recolor_rules, all_recolor_info, {
+		"color_indices": [0, 1], "min_parts": 2
+	})
+
 	save_file(true)
 	commit_full_snapshot("Performed Color Swap")
 
@@ -4832,38 +4765,9 @@ func _on_ToolsMenu_apply_global_fuzz(fuzz):
 	var balls_to_exclude: Array = _get_omitted_balls()
 	balls_to_exclude.append_array(KeyBallsData.get_fuzz_exclusions(KeyBallsData.species))
 
-	# [Ballz Info] — field index 3
-	_for_each_matching_line_in_section_with_field("[Ballz Info]", -1, 3, balls_to_exclude, str(fuzz))
-
-	# [Add Ball] — field index 7
-	var addball_bounds = get_section_bounds("[Add Ball]")
-	if not addball_bounds.empty():
-		var delim = _detect_delimiter(addball_bounds.start, addball_bounds.end)
-		var count = 0
-		for i in range(addball_bounds.start, addball_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";"): continue
-			var addball_id = KeyBallsData.max_base_ball_num + count
-			var parts = split_line(line)
-			if parts.size() > 7 and not (addball_id in balls_to_exclude):
-				parts[7] = str(fuzz)
-				set_line(i, _join_array(parts, delim))
-			count += 1
-
-	# [Linez] — field index 2, check both start/end balls
-	var linez_bounds = get_section_bounds("[Linez]")
-	if not linez_bounds.empty():
-		var delim = _detect_delimiter(linez_bounds.start, linez_bounds.end)
-		for i in range(linez_bounds.start, linez_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";"): continue
-			var parts = split_line(line)
-			if parts.size() > 2:
-				var b1 = int(parts[0])
-				var b2 = int(parts[1])
-				if not (b1 in balls_to_exclude or b2 in balls_to_exclude):
-					parts[2] = str(fuzz)
-					set_line(i, _join_array(parts, delim))
+	_for_each_matching_line_in_section_with_field("[Ballz Info]", 3, balls_to_exclude, str(fuzz))
+	_for_each_matching_line_in_section_with_field("[Add Ball]", 7, balls_to_exclude, str(fuzz))
+	_for_each_matching_line_in_section_with_field("[Linez]", 2, balls_to_exclude, str(fuzz))
 
 	save_file(true)
 	commit_full_snapshot("Applied Global Fuzz: " + str(fuzz))
@@ -4911,7 +4815,7 @@ func _apply_section_colors(section_name: String, color_field: int, outline_field
 		if is_addball:
 			check_id += KeyBallsData.max_base_ball_num
 			
-		var in_list = _idx_in_list(check_id, target_list)
+		var in_list = target_list.has(check_id)
 		var should_skip = false
 		
 		if filter_mode == FilterMode.EXCLUDE and in_list:
