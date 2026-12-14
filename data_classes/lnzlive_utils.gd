@@ -294,12 +294,6 @@ static func intersect_ray_with_plane(ray_origin: Vector3, ray_dir: Vector3, plan
 	var d: float = plane_normal.dot(plane_point - ray_origin) / denom
 	return ray_origin + ray_dir * d
 
-static func flip_camera_view(camera_node: Camera) -> void:
-	var camera_transform: Transform = camera_node.transform
-	camera_transform.basis.x *= -1
-	camera_node.transform = camera_transform
-
-
 ### COORDINATE CONVERSIONS ###
 static func world_to_lnz_delta(world_delta: Vector3, pixel_world_size: float, engine_scale: float) -> Vector3:
 	var lnz_scale: float = engine_scale / 255.0
@@ -324,15 +318,6 @@ static func visual_size_to_lnz_size(target_visual: float, is_addball: bool, engi
 	req_total = (req_total - enl_y) / (enl_x / 100.0)
 		
 	return int(round(req_total - bhd_size))
-
-static func lnz_to_visual_size(lnz_size: int, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0, is_anchored: bool = false) -> float:
-	# Converts a raw LNZ integer size to a visual float size
-	if engine_scale <= 0.0:
-		return 0.0
-	
-	var total: float = lnz_size + bhd_size
-	total = total * (enl_x / 100.0) + enl_y
-	return (total - 2.0) * (engine_scale / 255.0)
 
 static func snap_visual_size(target_visual: float, is_addball: bool, engine_scale: float, bhd_size: int = 0, enl_x: float = 100.0, enl_y: float = 0.0, is_anchored: bool = false) -> float:
 	# Takes a visual size, converts to LNZ, snaps to even, converts back to visual size, and returns snapped value
@@ -633,10 +618,6 @@ static func _load_atlas_manifest() -> Dictionary:
 
 	Engine.set_meta(cache_key, manifest)
 	return manifest
-
-static func clear_atlas_manifest_cache() -> void:
-	if Engine.has_meta("atlas_manifest_cache"):
-		Engine.remove_meta("atlas_manifest_cache")
 
 static func validate_8bit_bmp(path: String) -> Dictionary:
 	var f: File = File.new()
@@ -984,26 +965,6 @@ static func darken_color(color: Color, factor: float) -> Color:
 		color.a
 	)
 
-static func lighten_color(color: Color, factor: float) -> Color:
-	return Color(
-		clamp(color.r / factor, 0.0, 1.0),
-		clamp(color.g / factor, 0.0, 1.0),
-		clamp(color.b / factor, 0.0, 1.0),
-		color.a
-	)
-
-static func clamp_color_within_range(base_color: Color, factor: float, min_factor: float) -> Color:
-	var result = darken_color(base_color, factor)
-	var min_c = darken_color(base_color, min_factor)
-	var max_c = lighten_color(base_color, factor)
-	return Color(
-		clamp(result.r, min_c.r, max_c.r),
-		clamp(result.g, min_c.g, max_c.g),
-		clamp(result.b, min_c.b, max_c.b),
-		result.a
-	)
-
-
 static func save_config(section: String, values: Dictionary, path: String) -> int:
 	var config: ConfigFile = ConfigFile.new()
 	var err: int = config.load(path)
@@ -1296,53 +1257,6 @@ static func setup_relative_width(control: Control, char_count: int = 3) -> void:
 	control.rect_size.x = target_w
 	control.set_meta("relative_char_count", char_count)
 
-static func color_to_hsv(color: Color) -> Vector3:
-	var h: float = 0.0
-	var s: float = 0.0
-	var v: float = 0.0
-	var min_c: float = min(color.r, min(color.g, color.b))
-	var max_c: float = max(color.r, max(color.g, color.b))
-	var delta: float = max_c - min_c
-	v = max_c
-	if delta != 0.0:
-		if max_c == color.r:
-			h = fmod((color.g - color.b) / delta, 6.0)
-		elif max_c == color.g:
-			h = fmod((color.b - color.r) / delta + 2.0, 6.0)
-		else:
-			h = fmod((color.r - color.g) / delta + 4.0, 6.0)
-		h = fmod(h, 6.0)
-		if h < 0.0:
-			h += 6.0
-		h = h / 6.0
-		s = delta / max_c
-	else:
-		s = 0.0
-	return Vector3(h, s, v)
-
-static func hsv_to_color(h: float, s: float, v: float) -> Color:
-	var r: float = 0.0
-	var g: float = 0.0
-	var b: float = 0.0
-	var hi: int = int(floor(h * 6.0)) % 6
-	var f: float = (h * 6.0) - floor(h * 6.0)
-	var p: float = v * (1.0 - s)
-	var q: float = v * (1.0 - f * s)
-	var t: float = v * (1.0 - (1.0 - f) * s)
-	if hi == 0:
-		r = v; g = t; b = p
-	elif hi == 1:
-		r = q; g = v; b = p
-	elif hi == 2:
-		r = p; g = v; b = t
-	elif hi == 3:
-		r = p; g = q; b = v
-	elif hi == 4:
-		r = t; g = p; b = v
-	else:
-		r = v; g = p; b = q
-	return Color(r, g, b, 1.0)
-
 static func color_distance_rgb(a: Color, b: Color) -> float:
 	var dr: float = a.r - b.r
 	var dg: float = a.g - b.g
@@ -1402,28 +1316,6 @@ static func find_closest_color_index(colors: Array, target: Color) -> int:
 			best_dist = d
 			best_idx = i
 	return best_idx
-
-static func find_closest_color(colors: Array, target: Color) -> Color:
-	var idx = find_closest_color_index(colors, target)
-	return colors[idx]
-
-static func visual_size_to_lnz_size_snapped(target_visual: float, engine_scale: float) -> float:
-	if engine_scale <= 0.0:
-		return 0.0
-	var raw: int = int(((target_visual / engine_scale) + 2.0) * 256.0)
-	var s: int = raw if raw > 0 else 1
-	s -= 1 - (s & 1)
-	return float(s if s > 0 else 1)
-
-static func lnz_to_visual_size_fixedpoint(lnz_size: float, engine_scale: float) -> float:
-	if engine_scale <= 0.0:
-		return 0.0
-	return (lnz_size * engine_scale) / 256.0
-
-static func radius_from_lnz_size(lnz_size: float, engine_scale: float) -> float:
-	if engine_scale <= 0.0:
-		return 0.0
-	return (lnz_size * engine_scale) / 512.0
 
 static func s16(v: int) -> int:
 	v = v & 0xFFFF

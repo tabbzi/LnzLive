@@ -117,13 +117,6 @@ func get_layer(layer_id: int) -> PaintballLayerData:
 	return null
 
 
-func get_layer_index(layer_id: int) -> int:
-	for i in range(layers.size()):
-		if layers[i].layer_id == layer_id:
-			return i
-	return -1
-
-
 func move_layer_up(layer_id: int) -> bool:
 	var idx: int = _get_layer_index(layer_id)
 	if idx <= 0:
@@ -174,13 +167,6 @@ func get_total_paintball_count(visible_only: bool = true) -> int:
 			continue
 		total += layer.get_paintball_count()
 	return total
-
-
-func get_active_layer_paintball_count() -> int:
-	var layer: PaintballLayerData = get_active_layer()
-	if layer:
-		return layer.get_paintball_count()
-	return 0
 
 
 func clear_all_layers() -> void:

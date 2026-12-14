@@ -1125,9 +1125,6 @@ func get_species_display_name(s: int) -> String:
 		Species.BABY: return "Babyz"
 	return "Petz"
 
-func get_belly_ball_id(s: int) -> int:
-	return get_belly(s)
-
 func is_known_species(s: int) -> bool:
 	return s == Species.CAT or s == Species.DOG or s == Species.BABY
 
