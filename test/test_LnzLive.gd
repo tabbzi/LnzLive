@@ -1394,22 +1394,26 @@ func test_keyballs_get_recolor_exclusions_no_nose():
 	assert_true(41 in exclusions, "NostrilR should be excluded when not targeting nose.")
 
 func test_keyballs_get_fuzz_exclusions_dog():
-	# Verify that get_fuzz_exclusions excludes eyes and tongue for dog.
+	# Verify that get_fuzz_exclusions excludes eyes, tongue, and nose for dog.
 	KeyBallsData.species = KeyBallsData.Species.DOG
 	KeyBallsData.max_base_ball_num = 67
 	
 	var exclusions = KeyBallsData.get_fuzz_exclusions(KeyBallsData.Species.DOG)
 	assert_true(8 in exclusions, "Eye ball 8 should be excluded from fuzz.")
 	assert_true(63 in exclusions, "Tongue ball 63 should be excluded from fuzz.")
+	assert_true(17 in exclusions, "NostrilL ball 17 should be excluded from fuzz.")
+	assert_true(41 in exclusions, "NostrilR ball 41 should be excluded from fuzz.")
+	assert_true(55 in exclusions, "Nose ball 55 should be excluded from fuzz.")
 
 func test_keyballs_get_fuzz_exclusions_cat():
-	# Verify that get_fuzz_exclusions excludes eyes and tongue for cat.
+	# Verify that get_fuzz_exclusions excludes eyes, tongue, and nose for cat.
 	KeyBallsData.species = KeyBallsData.Species.CAT
 	KeyBallsData.max_base_ball_num = 67
 	
 	var exclusions = KeyBallsData.get_fuzz_exclusions(KeyBallsData.Species.CAT)
 	assert_true(14 in exclusions, "Eye ball 14 should be excluded from fuzz.")
 	assert_true(55 in exclusions, "Tongue ball 55 should be excluded from fuzz.")
+	assert_true(37 in exclusions, "Nose ball 37 should be excluded from fuzz.")
 
 func test_keyballs_get_projection_key_dog():
 	# Verify that get_projection_key returns correct key for each species.

@@ -1101,6 +1101,7 @@ func get_fuzz_exclusions(s: int) -> Array:
 		Species.BABY:
 			for b in move_groups_bab["Eyes"]: excluded.append(b)
 			for t in tongue_bab: excluded.append(t)
+	excluded.append_array(get_nose(s))
 	return excluded
 
 func get_default_whisker_connections(s: int) -> Array:
