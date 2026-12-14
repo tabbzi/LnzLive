@@ -2,8 +2,6 @@ extends WindowDialog
 ## ReferenceImageSettings.gd
 ## Manages settings for reference images, including path selection, visibility, and scaling
 
-const CONFIG_PATH: String = "user://settings.cfg"
-
 onready var option_button: OptionButton = $VBoxContainer/HBoxContainer/OptionButton
 onready var refresh_button: Button = $VBoxContainer/HBoxContainer/RefreshButton
 onready var open_folder_button: Button = $VBoxContainer/HBoxContainer/OpenFolderButton
@@ -229,10 +227,10 @@ func _save_settings() -> void:
 	values["x"] = x_spinbox.value
 	values["y"] = y_spinbox.value
 	values["scale_value"] = scale_value_spinbox.value
-	LnzLiveUtils.save_config("ReferenceImage", values, CONFIG_PATH)
+	LnzLiveUtils.save_config("ReferenceImage", values, LnzLiveUtils.SETTINGS_PATH)
 
 func _load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("ReferenceImage", CONFIG_PATH)
+	var data: Dictionary = LnzLiveUtils.load_config("ReferenceImage", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	print("[STATUS] ReferenceImageSettings: loading settings configuration")

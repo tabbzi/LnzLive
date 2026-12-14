@@ -117,7 +117,7 @@ func _ready() -> void:
 	local_storage_palettes.set_text(0, "User Palettes")
 	
 	var config: ConfigFile = ConfigFile.new()
-	if config.load("user://settings.cfg") == OK:
+	if config.load(LnzLiveUtils.SETTINGS_PATH) == OK:
 		current_sort_mode = config.get_value("Display", "file_tree_sort_mode", SortMode.ALPHABETICAL)
 	
 	scan_local_bases()
@@ -275,12 +275,12 @@ func _on_sort_mode_changed(index: int) -> void:
 	current_sort_mode = index 
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load("user://settings.cfg") 
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH) 
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		print("[ERROR] FileTree: _on_sort_mode_changed: error loading config to save sort mode: ", err)
 		
 	config.set_value("Display", "file_tree_sort_mode", current_sort_mode)
-	config.save("user://settings.cfg")
+	config.save(LnzLiveUtils.SETTINGS_PATH)
 	
 	var selected_path = null
 	var selected: TreeItem = get_selected()

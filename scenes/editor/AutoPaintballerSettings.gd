@@ -1107,10 +1107,10 @@ func _on_setting_changed(_arg = null) -> void:
 
 func save_settings() -> void:
 	var values: Dictionary = get_properties()
-	LnzLiveUtils.save_config("AutoPaintballer", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("AutoPaintballer", values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("AutoPaintballer", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("AutoPaintballer", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 

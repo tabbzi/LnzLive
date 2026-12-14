@@ -636,7 +636,7 @@ func save_settings() -> void:
 	values["walk_spread"] = _walk_spread.value
 	values["exclude_eye_ballz"] = _exclude_eye_ballz.pressed
 	values["use_layers"] = _use_layers_checkbox.pressed if _use_layers_checkbox else false
-	LnzLiveUtils.save_config("PaintballProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("PaintballProperties", values, LnzLiveUtils.SETTINGS_PATH)
 	var design_values: Dictionary = {}
 	design_values["design_paintballs"] = _design_canvas.design_paintballs
 	design_values["brush_size"] = _brush_size_slider.value
@@ -653,12 +653,12 @@ func save_settings() -> void:
 	design_values["rotate_jitter"] = _rotate_jitter.value
 	design_values["design_rotation"] = _design_rotation.value
 	design_values["spread_jitter"] = _spread_jitter.value
-	LnzLiveUtils.save_config("DesignMode", design_values, "user://settings.cfg")
+	LnzLiveUtils.save_config("DesignMode", design_values, LnzLiveUtils.SETTINGS_PATH)
 
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("PaintballProperties", "user://settings.cfg")
-	var design_data: Dictionary = LnzLiveUtils.load_config("DesignMode", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("PaintballProperties", LnzLiveUtils.SETTINGS_PATH)
+	var design_data: Dictionary = LnzLiveUtils.load_config("DesignMode", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty() and design_data.empty():
 		return
 

@@ -175,7 +175,7 @@ func _ready():
 	_update_section_bookmarks()
 	_setup_set_column_popup()
 
-	var wrap_data: Dictionary = LnzLiveUtils.load_config("EditorSettings", "user://settings.cfg")
+	var wrap_data: Dictionary = LnzLiveUtils.load_config("EditorSettings", LnzLiveUtils.SETTINGS_PATH)
 	wrap_enabled = wrap_data.get("wrap_enabled", false)
 	var wrap_btn = get_node_or_null("../HBoxContainer/AutowrapButton")
 	if wrap_btn:
@@ -1100,7 +1100,7 @@ func _on_AutowrapButton_pressed():
 	else:
 		button.text = "Wrap: Off"
 	var values = {"wrap_enabled": self.wrap_enabled}
-	LnzLiveUtils.save_config("EditorSettings", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("EditorSettings", values, LnzLiveUtils.SETTINGS_PATH)
 	update() # Force a redraw just in case
 
 func _on_FindReplaceButton_pressed():
@@ -3870,7 +3870,7 @@ func create_line(start_ball, end_ball, silent: bool = false):
 	var line_mode_settings = pet_view.line_mode_settings_instance
 	var props = line_mode_settings.get_properties()
 
-	var settings_cfg: Dictionary = LnzLiveUtils.load_config("UserSettings", "user://settings.cfg")
+	var settings_cfg: Dictionary = LnzLiveUtils.load_config("UserSettings", LnzLiveUtils.SETTINGS_PATH)
 	var use_linez_defaults: bool = settings_cfg.get("use_linez_defaults_created_addballz", false)
 
 	if use_linez_defaults:
@@ -4334,7 +4334,7 @@ func _on_ToolsMenu_create_addball(reference_ball, also_connect_line := false):
 	create_addball(reference_ball, also_connect_line)
 
 func _gather_addball_properties(reference_ball, addball_data, ball_data) -> Dictionary:
-	var settings: Dictionary = LnzLiveUtils.load_config("UserSettings", "user://settings.cfg")
+	var settings: Dictionary = LnzLiveUtils.load_config("UserSettings", LnzLiveUtils.SETTINGS_PATH)
 	var use_linez_defaults: bool = settings.get("use_linez_defaults_created_addballz", false)
 	
 	var props = {

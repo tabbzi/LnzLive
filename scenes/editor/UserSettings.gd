@@ -5,8 +5,6 @@ extends Control
 ## 2. Calls populate_colors() on the viewer popup to ensure the current pet's palette is displayed before showing the popup
 ## 3. Saves user settings in config file
 
-const SETTINGS_PATH: String = "user://settings.cfg"
-
 onready var color_picker: ColorPickerButton = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/BackgroundColorPickerButton")
 onready var color_rect: ColorRect = get_node("BackgroundColorRect")
 onready var view_palette_button: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/ToolOptionButton/PopupPanel/ToolOptionContainer/ViewPaletteButton")
@@ -193,7 +191,7 @@ func _notification(what: int) -> void:
 
 func save_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[ERROR] UserSettings: Error loading settings for save: ", err)
 
@@ -224,13 +222,13 @@ func save_settings() -> void:
 
 	config.set_value("Display", "file_tree_expanded_sections", file_tree_expanded_sections)
 	
-	var save_err: int = config.save(SETTINGS_PATH)
+	var save_err: int = config.save(LnzLiveUtils.SETTINGS_PATH)
 	if save_err != OK:
 		printerr("[ERROR] UserSettings: Error saving window settings: ", save_err)
 
 func load_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	
 	var default_color: Color = Color( 0.168627, 0.45098, 0.45098, 1 )
 	

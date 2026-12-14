@@ -10,6 +10,7 @@ const ICON_EYE_ANGRY = preload("res://resources/icons/ico_eyelid_angry.png")
 const ICON_EYE_SCARED = preload("res://resources/icons/ico_eyelid_scared.png")
 
 const ATLAS_MANIFEST_PATH = "res://resources/texture_atlas/atlas_manifest.json"
+const SETTINGS_PATH: String = "user://settings.cfg"
 
 # Shared row offsets for Petz circle fuzz variants, encoded as shift + 7.
 const _CIRCLE_FUZZ_CACHE = {}

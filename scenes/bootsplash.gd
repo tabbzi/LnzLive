@@ -1,7 +1,5 @@
 extends Control
 
-const SETTINGS_PATH = "user://settings.cfg"
-
 func _ready():
 	print("Booting up LnzLive... debug mode is enabled, and messages will appear here, usually in the following format:")
 
@@ -25,7 +23,7 @@ func _ready():
 
 func load_settings() -> void:
 	var config = ConfigFile.new()
-	var err = config.load(SETTINGS_PATH)
+	var err = config.load(LnzLiveUtils.SETTINGS_PATH)
 	
 	if err == OK:
 		if config.has_section_key("Display", "window_size"):

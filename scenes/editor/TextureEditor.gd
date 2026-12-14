@@ -287,7 +287,7 @@ func _initialize_canvas() -> void:
 		quadrant_overlay.update()
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("TextureEditor", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("TextureEditor", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	print("[STATUS] TextureEditor: loading settings configuration")
@@ -340,7 +340,7 @@ func save_settings() -> void:
 	values["zoom_level"] = current_zoom
 	values["canvas_width"] = canvas_size.x
 	values["canvas_height"] = canvas_size.y
-	LnzLiveUtils.save_config("TextureEditor", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("TextureEditor", values, LnzLiveUtils.SETTINGS_PATH)
 
 func _trigger_setting_save(_ignored_value = null) -> void:
 	if _is_loading_settings: return

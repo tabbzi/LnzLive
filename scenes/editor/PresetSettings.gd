@@ -799,10 +799,10 @@ func save_settings() -> void:
 	values["include_paintballz"] = include_paintballz_chk.pressed
 	values["scale_paintballz"] = scale_paintballz_chk.pressed
 	values["paintballz_data"] = _base_paintballz_data
-	LnzLiveUtils.save_config("PresetProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("PresetProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("PresetProperties", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("PresetProperties", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	

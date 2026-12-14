@@ -6,7 +6,6 @@ extends Node
 ## Default bindings are used as fallbacks if config is missing or corrupted.
 ## Context-specific bindings use a prefix: <context>_<action> (e.g., texture_editor_tool_brush).
 
-const SETTINGS_PATH: String = "user://settings.cfg"
 const HOTKEYS_SECTION: String = "HotkeyProperties"
 const PROFILES_SECTION: String = "HotkeyProfiles"
 
@@ -447,7 +446,7 @@ func load_hotkeys() -> void:
 	profiles = {}
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err == OK:
 		if config.has_section(HOTKEYS_SECTION) and config.has_section_key(HOTKEYS_SECTION, "bindings"):
 			var json_str: String = config.get_value(HOTKEYS_SECTION, "bindings")
@@ -480,7 +479,7 @@ func save_hotkeys() -> void:
 
 func _save_hotkeys_to_config() -> void:
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[HotkeyManager] Error loading settings config: ", err)
 
@@ -490,7 +489,7 @@ func _save_hotkeys_to_config() -> void:
 	var json_str: String = JSON.print(user_bindings)
 	config.set_value(HOTKEYS_SECTION, "bindings", json_str)
 
-	config.save(SETTINGS_PATH)
+	config.save(LnzLiveUtils.SETTINGS_PATH)
 
 
 func save_profile(name: String) -> bool:
@@ -504,7 +503,7 @@ func save_profile(name: String) -> bool:
 	profiles[name] = profile
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[HotkeyManager] Error loading settings config for profile save: ", err)
 
@@ -513,7 +512,7 @@ func save_profile(name: String) -> bool:
 
 	config.set_value(PROFILES_SECTION, name, JSON.print(profile))
 
-	var err2: int = config.save(SETTINGS_PATH)
+	var err2: int = config.save(LnzLiveUtils.SETTINGS_PATH)
 	if err2 != OK:
 		printerr("[HotkeyManager] Error saving profile: ", err2)
 		return false
@@ -847,14 +846,14 @@ func erase_profile(name: String) -> bool:
 	profiles.erase(name)
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[HotkeyManager] Error loading settings config for profile erase: ", err)
 
 	if config.has_section(PROFILES_SECTION) and config.has_section_key(PROFILES_SECTION, name):
 		config.erase_section_key(PROFILES_SECTION, name)
 
-	config.save(SETTINGS_PATH)
+	config.save(LnzLiveUtils.SETTINGS_PATH)
 	return true
 
 

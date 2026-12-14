@@ -19,7 +19,7 @@ func _on_popup_hide() -> void:
 		programmatic_hide = false
 		return
 		
-	var config_path: String = "user://settings.cfg"
+	var config_path: String = LnzLiveUtils.SETTINGS_PATH
 	var config: ConfigFile = ConfigFile.new()
 	config.load(config_path)
 	config.set_value("ReferenceImage", "show_popup", false)

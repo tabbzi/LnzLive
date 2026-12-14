@@ -82,7 +82,6 @@ var is_docked: bool = false
 
 var _is_loading_settings: bool = false
 
-const SETTINGS_PATH: String = "user://settings.cfg"
 const RECOLOR_SECTION: String = "RecolorSettings"
 
 const NATURAL_COLORS: Array = [10, 20, 30, 40, 50, 60, 90, 100, 110, 120]
@@ -1030,10 +1029,10 @@ func save_settings() -> void:
 	values["checks"] = checks
 	values["swaps"] = _gather_swap_data()
 	save_eye_colors_settings(values)
-	LnzLiveUtils.save_config(RECOLOR_SECTION, values, SETTINGS_PATH)
+	LnzLiveUtils.save_config(RECOLOR_SECTION, values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config(RECOLOR_SECTION, SETTINGS_PATH)
+	var data: Dictionary = LnzLiveUtils.load_config(RECOLOR_SECTION, LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	print("[STATUS] RecolorSettings: loading settings configuration")

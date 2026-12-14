@@ -481,10 +481,10 @@ func save_settings() -> void:
 	values["grp_ears"] = find_node("EarsCheckBox").pressed
 	values["grp_eyes"] = find_node("EyesCheckBox").pressed
 	values["mirror_x"] = find_node("MirrorXCheckBox").pressed
-	LnzLiveUtils.save_config("ProjectProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("ProjectProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("ProjectProperties", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("ProjectProperties", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 

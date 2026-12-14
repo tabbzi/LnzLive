@@ -78,7 +78,7 @@ func _update_ball_label(ball_no: int) -> void:
 					at_limit = true
 			
 			if at_limit:
-				var settings: Dictionary = LnzLiveUtils.load_config("UserSettings", "user://settings.cfg")
+				var settings: Dictionary = LnzLiveUtils.load_config("UserSettings", LnzLiveUtils.SETTINGS_PATH)
 				var warn_limit: bool = settings.get("warn_for_linez_limit", true)
 				if warn_limit:
 					display_text += " (AT LIMIT)"
