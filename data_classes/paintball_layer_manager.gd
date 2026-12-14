@@ -50,12 +50,16 @@ func delete_layer(layer_id: int, merge_to_below: bool = false) -> bool:
 
 	var layer: PaintballLayerData = layers[idx]
 
-	if merge_to_below and idx > 0:
-		var target: PaintballLayerData = layers[idx - 1]
+	if merge_to_below and idx < layers.size() - 1:
+		var target: PaintballLayerData = layers[idx + 1]
 		for pb in layer.paintballs:
 			target.paintballs.append(pb)
-		print("[STATUS] PaintballLayerManager: merged %d paintballs from layer %d to layer below"
-			% [layer.paintballs.size(), layer_id])
+		print("[STATUS] PaintballLayerManager: merged %d paintballs from layer %d to layer %d"
+			% [layer.paintballs.size(), layer_id, target.layer_id])
+		if active_layer_id == layer_id:
+			active_layer_id = target.layer_id
+	elif merge_to_below:
+		print("[WARNING] PaintballLayerManager: layer %d is already the bottom layer — no layer below to merge to" % layer_id)
 
 	if active_layer_id == layer_id:
 		if layers.size() > 1:
@@ -200,12 +204,12 @@ func remove_paintball_by_uid(uid: int) -> bool:
 
 func merge_layer_to_below(layer_id: int) -> bool:
 	var idx: int = _get_layer_index(layer_id)
-	if idx <= 0:
+	if idx < 0 or idx >= layers.size() - 1:
 		print("[WARNING] PaintballLayerManager: layer %d has no layer below to merge to" % layer_id)
 		return false
 
 	var source: PaintballLayerData = layers[idx]
-	var target: PaintballLayerData = layers[idx - 1]
+	var target: PaintballLayerData = layers[idx + 1]
 
 	for pb in source.paintballs:
 		target.paintballs.append(pb)
@@ -227,6 +231,11 @@ func _get_layer_index(layer_id: int) -> int:
 		if layers[i].layer_id == layer_id:
 			return i
 	return -1
+
+
+func has_layer_below(layer_id: int) -> bool:
+	var idx: int = _get_layer_index(layer_id)
+	return idx >= 0 and idx < layers.size() - 1
 
 
 func allocate_paintball_uid() -> int:

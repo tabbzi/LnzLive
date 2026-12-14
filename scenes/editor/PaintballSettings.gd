@@ -2004,14 +2004,6 @@ func _on_MergeButton_pressed() -> void:
 	if not is_instance_valid(selected):
 		return
 	var layer_id: int = int(selected.get_metadata(0))
-	var idx: int = -1
-	for i in range(PaintballLayerManager.layers.size()):
-		if PaintballLayerManager.layers[i].layer_id == layer_id:
-			idx = i
-			break
-	if idx <= 0:
-		print("[WARNING] PaintballSettings: cannot merge layer %d — it is already the top layer" % layer_id)
-		return
 	if PaintballLayerManager.merge_layer_to_below(layer_id):
 		_rebuild_3d_pending_visuals()
 		_refresh_layers_tree()
@@ -2066,6 +2058,7 @@ func _delete_layer(layer_id: int) -> void:
 		var merge_btn: Button = _delete_layer_dialog.find_node("MergeButton")
 		var discard_btn: Button = _delete_layer_dialog.find_node("DiscardButton")
 		if is_instance_valid(merge_btn):
+			merge_btn.visible = PaintballLayerManager.has_layer_below(layer_id)
 			if not merge_btn.is_connected("pressed", self, "_on_delete_layer_merge"):
 				merge_btn.connect("pressed", self, "_on_delete_layer_merge")
 		if is_instance_valid(discard_btn):
