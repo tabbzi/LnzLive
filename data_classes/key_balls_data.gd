@@ -1174,8 +1174,8 @@ const dog_cat_ball_map: Dictionary = {
 	43: 26,  # hipR → hipR
 	16: 32,  # kneeL → kneeL
 	40: 33,  # kneeR → kneeR
-	0: 32,   # ankleL → kneeL (no ankle in cat)
-	24: 33,  # ankleR → kneeR (no ankle in cat)
+	0: 0,   # ankleL → ankleL
+	24: 1,  # ankleR → ankleR
 	12: 41,  # footL → soleL
 	36: 42,  # footR → soleR
 	20: 49,  # toeL1 → toeL1
