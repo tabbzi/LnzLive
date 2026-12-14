@@ -2184,9 +2184,6 @@ func _apply_native_face_extension(balls: Dictionary, lnz: LnzParser, species: in
 		if not balls.has(ball_no):
 			continue
 		_add_ball_offset(balls[ball_no], offset)
-	if balls.has(65):
-		_add_ball_offset(balls[65], offset)
-		_add_ball_offset(balls[65], offset)
 
 
 func _apply_native_head_enlargement(balls: Dictionary, lnz: LnzParser, species: int) -> void:
