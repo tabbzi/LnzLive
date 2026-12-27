@@ -5,12 +5,23 @@ extends WindowDialog
 
 const DOCS_DIR = "res://docs/lnz"
 const NORMAL_FONT = "res://resources/fonts/font_pixel_operator_default.tres"
-const BOLD_FONT = "res://resources/fonts/PixelOperator8-Bold.ttf"
-const H1_FONT = "res://resources/fonts/font_pixel_maz_30.tres"
-const H2_FONT = "res://resources/fonts/font_pixel_maz_24.tres"
-const CODE_FONT = "res://resources/fonts/font_pixel_code_default.tres"
-const HEADER_COLOR = Color(0.55, 0.78, 1.0)
+const BOLD_FONT = "res://resources/fonts/font_pixel_operator8_bold_11.tres"
+const H1_FONT = "res://resources/fonts/font_pixel_operator8_bold_20.tres"
+const H2_FONT = "res://resources/fonts/font_pixel_operator8_bold_14.tres"
+const CODE_FONT = "res://resources/fonts/font_pixel_code_12.tres"
+# Same teal LnzTextEdit paints [Section] headers with (its "[" "]" color region).
+const HEADER_COLOR = Color(0.247119, 0.691406, 0.691406)
+const BODY_COLOR = Color(0.86, 0.88, 0.90)
+const INLINE_CODE_HEX = "#ffd98a"
 const CODE_BG = Color(0.0, 0.0, 0.0, 0.25)
+const CODE_BORDER = Color(0.0, 0.0, 0.0, 0.4)
+const HEADER_ROW_BG = Color(1.0, 1.0, 1.0, 0.07)
+const ROW_ALT_BG = Color(1.0, 1.0, 1.0, 0.04)
+const CONTENT_PAD = 12.0
+const CELL_PAD = 6.0
+const COLUMN_SLACK = 4.0
+const TABLE_HSEP = 12
+const TABLE_VSEP = 6
 const FALLBACK_TABLE_WIDTH = 560.0
 
 const DOC_FILES = [
@@ -60,7 +71,7 @@ func _ready() -> void:
 	window_title = "LNZ Docs"
 	resizable = true
 	rect_min_size = Vector2(560, 380)
-	rect_size = Vector2(800, 560)
+	rect_size = Vector2(1000, 560)
 	_build_ui()
 	_load_doc_list()
 	call_deferred("_select_first")
@@ -76,27 +87,42 @@ func _build_ui() -> void:
 	add_child(split)
 
 	var sidebar = VBoxContainer.new()
-	sidebar.rect_min_size = Vector2(200, 0)
+	sidebar.rect_min_size = Vector2(230, 0)
 	split.add_child(sidebar)
 
 	var sidebar_label = Label.new()
 	sidebar_label.text = "LNZ Sections"
+	sidebar_label.set("custom_fonts/font", load(NORMAL_FONT))
+	sidebar_label.set("custom_colors/font_color", HEADER_COLOR)
 	sidebar.add_child(sidebar_label)
+
+	var sidebar_gap = Control.new()
+	sidebar_gap.rect_min_size = Vector2(0, 6)
+	sidebar.add_child(sidebar_gap)
 
 	_item_list = ItemList.new()
 	_item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_item_list.set("custom_fonts/font", load(NORMAL_FONT))
 	_item_list.connect("item_selected", self, "_on_doc_selected")
 	sidebar.add_child(_item_list)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.scroll_horizontal_enabled = false
 	split.add_child(_scroll)
+
+	var margin = MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.margin_left = CONTENT_PAD
+	margin.margin_right = CONTENT_PAD
+	margin.margin_top = 8.0
+	margin.margin_bottom = 8.0
+	_scroll.add_child(margin)
 
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_content)
-	_scroll.connect("resized", self, "_on_scroll_resized")
+	margin.add_child(_content)
 
 func _load_doc_list() -> void:
 	var file = File.new()
@@ -123,10 +149,6 @@ func _select_first() -> void:
 	if _item_list.get_item_count() > 0:
 		_item_list.select(0)
 		_on_doc_selected(0)
-
-func _on_scroll_resized() -> void:
-	if _content.rect_size.x < _scroll.rect_size.x:
-		_content.rect_min_size.x = _scroll.rect_size.x
 
 func _on_doc_selected(index: int) -> void:
 	if index < 0 or index >= _doc_paths.size():
@@ -174,6 +196,12 @@ func _parse_and_render(text: String) -> void:
 			i = _render_paragraph(lines, i)
 
 func _add_heading(text: String, level: int) -> void:
+	var top_gap = 10.0
+	if level == 1:
+		top_gap = 16.0
+	var spacer = Control.new()
+	spacer.rect_min_size = Vector2(0, top_gap)
+	_content.add_child(spacer)
 	var lbl = Label.new()
 	lbl.text = text
 	lbl.autowrap = true
@@ -193,6 +221,7 @@ func _add_rich_text(bbcode: String) -> void:
 	rtl.set("custom_fonts/normal_font", load(NORMAL_FONT))
 	rtl.set("custom_fonts/bold_font", load(BOLD_FONT))
 	rtl.set("custom_fonts/mono_font", load(NORMAL_FONT))
+	rtl.set("custom_colors/default_color", BODY_COLOR)
 	rtl.connect("meta_clicked", self, "_on_meta_clicked")
 	rtl.bbcode_text = bbcode
 	_content.add_child(rtl)
@@ -233,10 +262,21 @@ func _render_code_block(lines: Array, start: int) -> int:
 	var rtl = RichTextLabel.new()
 	rtl.fit_content_height = true
 	rtl.scroll_active = false
+	rtl.selection_enabled = true
 	rtl.set("custom_fonts/normal_font", load(CODE_FONT))
+	rtl.set("custom_colors/default_color", BODY_COLOR)
 	rtl.text = _join(code_lines, "\n")
 	var sb = StyleBoxFlat.new()
 	sb.bg_color = CODE_BG
+	sb.border_color = CODE_BORDER
+	sb.border_width_left = 1
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.corner_radius_top_left = 3
+	sb.corner_radius_top_right = 3
+	sb.corner_radius_bottom_right = 3
+	sb.corner_radius_bottom_left = 3
 	sb.content_margin_left = 8.0
 	sb.content_margin_right = 8.0
 	sb.content_margin_top = 6.0
@@ -263,13 +303,15 @@ func _render_table(lines: Array, start: int) -> int:
 	var widths = _compute_column_widths(rows, col_count)
 	var grid = GridContainer.new()
 	grid.columns = col_count
+	grid.set("custom_constants/hseparation", TABLE_HSEP)
+	grid.set("custom_constants/vseparation", TABLE_VSEP)
 	for r_idx in rows.size():
 		var cells: Array = rows[r_idx]
 		for c in col_count:
 			var cell_text = ""
 			if c < cells.size():
 				cell_text = cells[c]
-			grid.add_child(_make_table_cell(cell_text, r_idx == 0, widths[c]))
+			grid.add_child(_make_table_cell(cell_text, r_idx == 0, r_idx % 2 == 1, widths[c], c == col_count - 1))
 	_content.add_child(grid)
 	return i
 
@@ -294,15 +336,32 @@ func _is_separator_row(line: String) -> bool:
 			return false
 	return true
 
-func _make_table_cell(text: String, is_header: bool, width: float) -> Label:
+func _make_table_cell(text: String, is_header: bool, is_alt_row: bool, width: float, expand: bool) -> Label:
 	var lbl = Label.new()
 	lbl.text = _cell_text(text)
 	lbl.autowrap = true
 	lbl.valign = Label.VALIGN_TOP
 	lbl.rect_min_size = Vector2(width, 0)
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if expand:
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.set("custom_fonts/font", load(BOLD_FONT if is_header else NORMAL_FONT))
+	lbl.set("custom_colors/font_color", HEADER_COLOR if is_header else BODY_COLOR)
+	var sb = StyleBoxFlat.new()
 	if is_header:
-		lbl.set("custom_colors/font_color", HEADER_COLOR)
+		sb.bg_color = HEADER_ROW_BG
+	elif is_alt_row:
+		sb.bg_color = ROW_ALT_BG
+	else:
+		sb.bg_color = Color(0, 0, 0, 0)
+	sb.content_margin_left = CELL_PAD
+	sb.content_margin_right = CELL_PAD
+	sb.content_margin_top = 3.0
+	sb.content_margin_bottom = 3.0
+	sb.corner_radius_top_left = 2
+	sb.corner_radius_top_right = 2
+	sb.corner_radius_bottom_right = 2
+	sb.corner_radius_bottom_left = 2
+	lbl.set("custom_styles/normal", sb)
 	return lbl
 
 func _cell_text(text: String) -> String:
@@ -310,25 +369,40 @@ func _cell_text(text: String) -> String:
 	text = text.replace("`", "").replace("**", "")
 	return text
 
+func _available_content_width() -> float:
+	var w = _scroll.rect_size.x - CONTENT_PAD * 2.0 - 20.0
+	if w < 200.0:
+		w = FALLBACK_TABLE_WIDTH
+	return w
+
 func _compute_column_widths(rows: Array, col_count: int) -> Array:
-	var max_len: Array = []
-	for c in col_count:
-		max_len.append(4)
-	for r in rows:
-		var cells: Array = r
-		for c in col_count:
-			if c < cells.size():
-				max_len[c] = max(max_len[c], (cells[c] as String).length())
-	var total = 0
-	for m in max_len:
-		total += m
-	var avail = _content.rect_size.x
-	if avail < 200:
-		avail = max(_scroll.rect_size.x - 24.0, FALLBACK_TABLE_WIDTH)
+	var font = load(NORMAL_FONT)
+	var bold_font = load(BOLD_FONT)
+	var cell_pad = CELL_PAD * 2.0
 	var widths: Array = []
 	for c in col_count:
-		var w = avail * (max_len[c] as float) / max(total, 1)
-		widths.append(clamp(w, 36.0, avail))
+		widths.append(24.0)
+	for r_idx in rows.size():
+		var cells: Array = rows[r_idx]
+		var measure_font = bold_font if r_idx == 0 else font
+		for c in col_count:
+			if c < cells.size():
+				# ceil + slack: GridContainer truncates column minimums to whole
+				# pixels, so a bare float width can lose the last character.
+				var w = ceil(measure_font.get_string_size(_cell_text(cells[c] as String)).x) + cell_pad + COLUMN_SLACK
+				if w > (widths[c] as float):
+					widths[c] = w
+	var avail = _available_content_width()
+	var sep_total = float(col_count - 1) * TABLE_HSEP
+	var fixed_total = sep_total
+	for c in col_count - 1:
+		fixed_total += widths[c] as float
+	var last_min = 120.0
+	if fixed_total + last_min > avail:
+		var shrink = (avail - sep_total - last_min) / max(fixed_total - sep_total, 1.0)
+		for c in col_count - 1:
+			widths[c] = max((widths[c] as float) * shrink, 24.0)
+	widths[col_count - 1] = last_min
 	return widths
 
 func _fmt_inline(text: String) -> String:
@@ -342,7 +416,7 @@ func _fmt_inline(text: String) -> String:
 		if s[1] != "":
 			out += "[url=" + s[2] + "]" + s[1] + "[/url]"
 		elif s[3] != "":
-			out += "[code]" + s[3] + "[/code]"
+			out += "[color=" + INLINE_CODE_HEX + "][code]" + s[3] + "[/code][/color]"
 		elif s[4] != "":
 			out += "[b]" + s[4] + "[/b]"
 		else:
@@ -352,10 +426,7 @@ func _fmt_inline(text: String) -> String:
 	return out
 
 func _escape_brackets(text: String) -> String:
-	# Bare [Section Name] references (later docs) would be eaten by the
-	# BBCode parser, so render the bracket as literal code text. The mono
-	# font is set to the normal font, so this stays visually seamless.
-	return text.replace("[", "[code][[/code]")
+	return text.replace("[", "[lb]")
 
 func _re_sub(text: String, pattern: String, replace: String) -> String:
 	var re = RegEx.new()
