@@ -1,6 +1,9 @@
 tool
 extends Reference
 
+const PALETTE_IMG_META: String = "petz_image_palette_img"
+const PALETTE_LINEAR_META: String = "petz_image_palette_linear"
+
 # Stock Godot 3 replacement for the fork's extended Image.load().
 # Kept independent of LnzLiveUtils so editor imports need no imported resources.
 static func load_image(image: Image, path: String, force_palette: bool = false, indexed: bool = false) -> int:
@@ -60,10 +63,9 @@ static func load_bmp(image: Image, bytes: PoolByteArray, force_palette: bool = f
 				return err
 			if target.get_width() < 256 or target.get_height() < 1:
 				return ERR_FILE_CORRUPT
+
+			var colors: Array = _get_linear_palette_colors(target)
 			target.lock()
-			var colors: Array = []
-			for i in range(256):
-				colors.append(_linear(target.get_pixel(i, 0)))
 			for i in range(count):
 				var source: Color = _linear(palette[i])
 				var best: int = i
@@ -120,12 +122,21 @@ static func _linear_channel(value: float) -> float:
 	return value / 12.92 if value < 0.04045 else pow((value + 0.055) / 1.055, 2.4)
 
 static func _load_palette(image: Image) -> int:
+	# Read cached palette, if available
+	if Engine.has_meta(PALETTE_IMG_META):
+		var cached: Image = Engine.get_meta(PALETTE_IMG_META)
+		if cached != null and cached.get_width() >= 256:
+			image.copy_from(cached)
+			return OK
 	# Read source bytes during import; exported builds use the imported texture.
 	var file: File = File.new()
 	if file.open("res://resources/textures/petzpalette.png", File.READ) == OK:
 		var bytes: PoolByteArray = file.get_buffer(file.get_len())
 		file.close()
-		return image.load_png_from_buffer(bytes)
+		var err: int = image.load_png_from_buffer(bytes)
+		if err == OK and image.get_width() >= 256:
+			Engine.set_meta(PALETTE_IMG_META, image.duplicate())
+		return err
 	var texture = load("res://resources/textures/petzpalette.png")
 	if not texture is Texture:
 		return ERR_CANT_OPEN
@@ -133,4 +144,19 @@ static func _load_palette(image: Image) -> int:
 	if source == null or source.get_width() <= 0 or source.get_height() <= 0:
 		return ERR_CANT_OPEN
 	image.copy_from(source)
+	if image.get_width() >= 256:
+		Engine.set_meta(PALETTE_IMG_META, image.duplicate())
 	return OK
+
+static func _get_linear_palette_colors(target: Image) -> Array:
+	if Engine.has_meta(PALETTE_LINEAR_META):
+		var cached: Array = Engine.get_meta(PALETTE_LINEAR_META)
+		if cached.size() == 256:
+			return cached
+	var colors: Array = []
+	target.lock()
+	for i in range(256):
+		colors.append(_linear(target.get_pixel(i, 0)))
+	target.unlock()
+	Engine.set_meta(PALETTE_LINEAR_META, colors)
+	return colors

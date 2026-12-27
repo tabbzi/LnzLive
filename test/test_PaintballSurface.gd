@@ -61,7 +61,7 @@ func test_gill_texture_samples_stay_centered_on_the_marking():
 	image.create_from_data(256, 256, false, Image.FORMAT_L8, indices)
 	var texture: ImageTexture = ImageTexture.new()
 	texture.create_from_image(image, 0)
-	var palette: Array = LnzLiveUtils.extract_palette_from_image(LnzLiveUtils.DEFAULT_PALETTE)
+	var palette: Array = LnzLiveUtils.extract_palette_from_rampimg(LnzLiveUtils.DEFAULT_PALETTE)
 	var viewport: Viewport = Viewport.new()
 	viewport.transparent_bg = true
 	viewport.own_world = true
@@ -154,11 +154,12 @@ func test_textured_flat_marking_on_an_untextured_addball():
 	assert_eq(generator.lnz.addballs[67].texture_id, -1)
 	var marking: Spatial = generator.paintball_map[67][0]
 	assert_eq(generator.ball_map[67].fuzz_amount, 3)
-	assert_eq(marking.fuzz_amount, 3)
+	assert_eq(marking.entries.size(), 1, "The paintball group bakes one entry for ball 67.")
+	var entry = marking.entries[0]
+	assert_eq(entry.fuzz_amount, 3)
 	assert_eq(marking.base_ball_fuzz, 3)
-	assert_false(marking.surface_mode)
-	assert_true(marking.texture is AtlasTexture, "A flat marking must retain its stock texture on an untextured host.")
-	assert_true(marking.get_node("MeshInstance").material_override.get_shader_param("has_texture"))
+	assert_true(entry.has_texture)
+	assert_true(entry.texture is AtlasTexture, "A flat marking must retain its stock texture on an untextured host.")
 	Directory.new().remove(path)
 	editor.queue_free()
 	yield(get_tree(), "idle_frame")

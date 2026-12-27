@@ -126,10 +126,10 @@ func save_settings() -> void:
 	values["replace_outline_type"] = find_node("ReplaceOutlineType").pressed
 	values["replace_draw_order"] = find_node("ReplaceDrawOrder").pressed
 	values["polygon_mode"] = find_node("PolygonModeCheckBox").pressed
-	LnzLiveUtils.save_config("LineProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("LineProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("LineProperties", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("LineProperties", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 

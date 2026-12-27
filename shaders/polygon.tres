@@ -33,6 +33,7 @@ uniform sampler2D polygon_texture: hint_white;
 uniform bool has_texture = false;
 varying float z_center_line;
 varying float z_center_pet;
+varying float fuzz_uv_per_pixel;
 uniform vec3 z_center = vec3(0.0);
 
 uniform vec3 ball_world_pos1 = vec3(0.0);
@@ -152,10 +153,12 @@ vec3 apply_palette_shift(int palette_index) {
 }
 
 void fragment() {
-    vec2 uv = UV;
-
-    // Handle edge fuzziness
-    float fuzz_factor = random(uv.x + uv.y) * float(fuzz_amount) / 100.0;
+    // FUZZING
+    // Fuzz clamps to 0-7 and every raster row is shifted horizontally
+    float fuzz_level = float(fuzz_amount);
+    float fuzz_rand = random(floor(FRAGCOORD.y));
+    float fuzz_shift_px = floor(fuzz_rand * (fuzz_level + 1.0)) - floor(fuzz_level * 0.5);
+    vec2 uv = vec2(UV.x + fuzz_shift_px * fuzz_uv_per_pixel, UV.y);
 
     // TEXTURING & QUANTIZING
     // Maps screen or object space to UVs, handling texture atlas rects and texture tiling
@@ -204,7 +207,7 @@ void fragment() {
         texture_color = get_shifted_color(edge_idx);
     }
 
-    ALBEDO = texture_color * (1.0 - fuzz_factor);
+    ALBEDO = texture_color;
 
     float alpha_value = 1.0;
     if (is_transparent && transparency_on) {
@@ -228,6 +231,22 @@ void vertex() {
     vec3 interp_pos1 = mix(ball_world_pos1, ball_world_pos2, UV.x);
     vec3 interp_pos2 = mix(ball_world_pos4, ball_world_pos3, UV.x);
     vec3 final_position = mix(interp_pos1, interp_pos2, UV.y);
+
+    // Fuzz support: measure this polygon's on-screen width in pixels so the fragment
+    // stage can convert the native per-row pixel shift into UV space. Every vertex
+    // derives the same value from the uniform ball positions, so it interpolates flat.
+    vec4 clip1 = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(ball_world_pos1, 1.0)).xyz, 1.0);
+    vec4 clip2 = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(ball_world_pos2, 1.0)).xyz, 1.0);
+    vec4 clip3 = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(ball_world_pos3, 1.0)).xyz, 1.0);
+    vec4 clip4 = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(ball_world_pos4, 1.0)).xyz, 1.0);
+    float screen_x1 = clip1.x / max(clip1.w, 0.0001);
+    float screen_x2 = clip2.x / max(clip2.w, 0.0001);
+    float screen_x3 = clip3.x / max(clip3.w, 0.0001);
+    float screen_x4 = clip4.x / max(clip4.w, 0.0001);
+    float ndc_min_x = min(min(screen_x1, screen_x2), min(screen_x3, screen_x4));
+    float ndc_max_x = max(max(screen_x1, screen_x2), max(screen_x3, screen_x4));
+    float width_pixels = max((ndc_max_x - ndc_min_x) * 0.5 * VIEWPORT_SIZE.x, 1.0);
+    fuzz_uv_per_pixel = 1.0 / width_pixels;
 
     // Set the final vertex position using the calculated 3D position
     VERTEX = (MODELVIEW_MATRIX * vec4(final_position, 1.0)).xyz;

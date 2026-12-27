@@ -137,6 +137,7 @@ func set_tile_texture(new_value: bool) -> void:
 	tile_texture = new_value
 	$MeshInstance.material_override = $MeshInstance.material_override.duplicate()
 	$MeshInstance.material_override.set_shader_param("tile_texture", new_value)
+	_update_shader_texture_params()
 
 func set_use_quadrants(new_value: bool) -> void:
 	use_quadrants = new_value

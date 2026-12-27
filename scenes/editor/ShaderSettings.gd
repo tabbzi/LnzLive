@@ -2,8 +2,6 @@ extends WindowDialog
 ## ShaderSettings.gd
 ## Manages the UI panel and logic for Shader properties (rotation mode, input vector, etc.)
 
-const SETTINGS_PATH: String = "user://settings.cfg"
-
 signal texture_rotation_mode_changed(mode)
 signal texture_rotation_input_changed(input_vec)
 signal texture_affected_by_size_changed(is_affected)
@@ -114,10 +112,10 @@ func _save_settings() -> void:
 	values["affected_by_rotation"] = rotation_checkbox.pressed
 	values["flat_colors"] = flat_colors_checkbox.pressed
 	values["petza_noses"] = petza_noses_checkbox.pressed
-	LnzLiveUtils.save_config("ShaderProperties", values, SETTINGS_PATH)
+	LnzLiveUtils.save_config("ShaderProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func _load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("ShaderProperties", SETTINGS_PATH)
+	var data: Dictionary = LnzLiveUtils.load_config("ShaderProperties", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 

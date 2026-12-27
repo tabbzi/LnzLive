@@ -184,7 +184,7 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
-			if event.control:
+			if LnzLiveUtils.shortcut_modifier(event):
 				var tool_to_switch: int = -1
 				if HotkeyManager:
 					if HotkeyManager.is_action_pressed("texture_tool_line"):
@@ -287,7 +287,7 @@ func _initialize_canvas() -> void:
 		quadrant_overlay.update()
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("TextureEditor", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("TextureEditor", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	print("[STATUS] TextureEditor: loading settings configuration")
@@ -340,7 +340,7 @@ func save_settings() -> void:
 	values["zoom_level"] = current_zoom
 	values["canvas_width"] = canvas_size.x
 	values["canvas_height"] = canvas_size.y
-	LnzLiveUtils.save_config("TextureEditor", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("TextureEditor", values, LnzLiveUtils.SETTINGS_PATH)
 
 func _trigger_setting_save(_ignored_value = null) -> void:
 	if _is_loading_settings: return
@@ -477,7 +477,7 @@ func _on_palette_color_selected(index) -> void:
 	active_color_rect.color = current_color
 	active_color_label.text = "Primary: " + str(current_color_index)
 	
-	var luma: float = current_color.r * 0.299 + current_color.g * 0.587 + current_color.b * 0.114
+	var luma: float = LnzLiveUtils.get_luminance(current_color)
 	if luma > 0.5:
 		active_color_label.add_color_override("font_color", Color(0, 0, 0))
 	else:
@@ -497,7 +497,7 @@ func _on_palette_color_right_selected(index: int) -> void:
 	active_secondary_color_rect.color = secondary_color
 	secondary_color_label.text = "Secondary: " + str(secondary_color_index)
 
-	var luma: float = secondary_color.r * 0.299 + secondary_color.g * 0.587 + secondary_color.b * 0.114
+	var luma: float = LnzLiveUtils.get_luminance(secondary_color)
 	if luma > 0.5:
 		secondary_color_label.add_color_override("font_color", Color(0, 0, 0))
 	else:
@@ -616,9 +616,6 @@ func _on_FillButton_pressed() -> void:
 func _on_EyedropperButton_pressed() -> void:
 	current_tool = Tool.EYEDROPPER
 	_update_tool_buttons()
-
-func _on_BucketCheckBox_toggled(button_pressed: bool) -> void:
-	pass
 
 func _on_LineButton_pressed() -> void:
 	current_tool = Tool.LINE
@@ -1030,6 +1027,12 @@ func save_indexed_bmp(path: String) -> void:
 		printerr("[ERROR] TextureEditor: canvas size %dx%d exceeds 1024x1024 limit. Aborting save." % [w, h])
 		return
 
+	var is_babyz: bool = current_mode == GameMode.BABYZ
+	var base_palette_tex: Texture = LnzLiveUtils.BABYZ_PALETTE if is_babyz else LnzLiveUtils.DEFAULT_PALETTE
+	var save_palette: Array = LnzLiveUtils.extract_palette_from_rampimg(base_palette_tex)
+	if save_palette.empty():
+		save_palette = palette_colors
+
 	var row_size = int((w + 3) / 4) * 4
 	var pixel_data_size = row_size * h
 	var palette_size = 256 * 4
@@ -1055,8 +1058,8 @@ func save_indexed_bmp(path: String) -> void:
 	f.store_32(256)
 
 	for i in range(256):
-		if i < palette_colors.size():
-			var c = palette_colors[i]
+		if i < save_palette.size():
+			var c = save_palette[i]
 			f.store_8(int(round(c.b * 255.0)))
 			f.store_8(int(round(c.g * 255.0)))
 			f.store_8(int(round(c.r * 255.0)))
@@ -1078,7 +1081,7 @@ func save_indexed_bmp(path: String) -> void:
 
 	active_image.unlock()
 	f.close()
-	print("[STATUS] TextureEditor: Saved texture to ", path)
+	print("[STATUS] TextureEditor: Saved texture to ", path, " with ", ("babyz" if is_babyz else "petz"), " base palette")
 
 func _get_background_color() -> Color:
 	if palette_colors.size() > 253:
@@ -1378,8 +1381,6 @@ func apply_texture_bucket(ball_node: Node) -> void:
 				else:
 					lte.remove_no_texture_rotate_entry(ball_node.ball_no)
 					ball_node.tile_texture = true
-				if ball_node.has_method("update_ball"):
-					ball_node.update_ball()
 
 func _add_texture_to_lnz_list(texture_filename: String) -> void:
 	if not is_instance_valid(dog_generator) or not dog_generator.lnz:
@@ -1450,9 +1451,6 @@ func _on_filename_line_edit_text_changed(new_text: String) -> void:
 	bucket_target_texture_name = new_text.strip_edges().to_lower()
 	if not bucket_target_texture_name.ends_with(".bmp"):
 		bucket_target_texture_name += ".bmp"
-
-func _on_NoTextureRotateCheckBox_toggled(_button_pressed: bool) -> void:
-	pass
 
 func _find_file_recursive(base_path: String, search_names: Array) -> String:
 	var dir: Directory = Directory.new()

@@ -1101,6 +1101,7 @@ func get_fuzz_exclusions(s: int) -> Array:
 		Species.BABY:
 			for b in move_groups_bab["Eyes"]: excluded.append(b)
 			for t in tongue_bab: excluded.append(t)
+	excluded.append_array(get_nose(s))
 	return excluded
 
 func get_default_whisker_connections(s: int) -> Array:
@@ -1124,9 +1125,6 @@ func get_species_display_name(s: int) -> String:
 		Species.DOG: return "Dogz"
 		Species.BABY: return "Babyz"
 	return "Petz"
-
-func get_belly_ball_id(s: int) -> int:
-	return get_belly(s)
 
 func is_known_species(s: int) -> bool:
 	return s == Species.CAT or s == Species.DOG or s == Species.BABY
@@ -1177,8 +1175,8 @@ const dog_cat_ball_map: Dictionary = {
 	43: 26,  # hipR → hipR
 	16: 32,  # kneeL → kneeL
 	40: 33,  # kneeR → kneeR
-	0: 32,   # ankleL → kneeL (no ankle in cat)
-	24: 33,  # ankleR → kneeR (no ankle in cat)
+	0: 0,   # ankleL → ankleL
+	24: 1,  # ankleR → ankleR
 	12: 41,  # footL → soleL
 	36: 42,  # footR → soleR
 	20: 49,  # toeL1 → toeL1

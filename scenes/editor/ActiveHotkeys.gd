@@ -107,11 +107,7 @@ func _get_combo_string(event: InputEventKey) -> String:
 			if not key_name in parts:
 				parts.append(key_name)
 	
-	var result: String = ""
-	for i in range(parts.size()):
-		result += parts[i]
-		if i < parts.size() - 1:
-			result += " + "
+	var result: String = PoolStringArray(parts).join(" + ")
 			
 	# Clean up temporary array
 	parts.resize(0)

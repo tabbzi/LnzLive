@@ -1038,8 +1038,7 @@ func test_lnz_get_project_balls():
 	var proj = parser.project_ball[0]
 	assert_eq(proj["fixed_ball"], 10, "Fixed ball should be 10.")
 	assert_eq(proj["project_ball"], 20, "Project ball should be 20.")
-	assert_eq(proj["min_projection"], 50, "Min projection should be 100-50=50.")
-	assert_eq(proj["max_projection"], 150, "Max projection should be 100+50=150.")
+	assert_eq(proj["amount"], 100, "Amount should be 100.")
 
 func test_lnz_get_no_texture_rotate():
 	# Verify that get_no_texture_rotate parses ball IDs and quadrant flags.
@@ -1327,28 +1326,28 @@ func test_keyballs_get_species_display_name():
 	assert_eq(KeyBallsData.get_species_display_name(KeyBallsData.Species.BABY), "Babyz", "Baby display name should be Babyz.")
 	assert_eq(KeyBallsData.get_species_display_name(99), "Petz", "Unknown species should return Petz.")
 
-func test_keyballs_get_belly_ball_id_dog():
-	# Verify that get_belly_ball_id returns correct belly ball for dog.
+func test_keyballs_get_belly_dog():
+	# Verify that get_belly returns correct belly ball for dog.
 	KeyBallsData.species = KeyBallsData.Species.DOG
 	KeyBallsData.max_base_ball_num = 67
 	
-	var belly = KeyBallsData.get_belly_ball_id(KeyBallsData.Species.DOG)
+	var belly = KeyBallsData.get_belly(KeyBallsData.Species.DOG)
 	assert_eq(belly, 48, "Dog belly ball should be 48.")
 
-func test_keyballs_get_belly_ball_id_cat():
-	# Verify that get_belly_ball_id returns correct belly ball for cat.
+func test_keyballs_get_belly_cat():
+	# Verify that get_belly returns correct belly ball for cat.
 	KeyBallsData.species = KeyBallsData.Species.CAT
 	KeyBallsData.max_base_ball_num = 67
 	
-	var belly = KeyBallsData.get_belly_ball_id(KeyBallsData.Species.CAT)
+	var belly = KeyBallsData.get_belly(KeyBallsData.Species.CAT)
 	assert_eq(belly, 2, "Cat belly ball should be 2.")
 
-func test_keyballs_get_belly_ball_id_baby():
-	# Verify that get_belly_ball_id returns correct belly ball for baby.
+func test_keyballs_get_belly_baby():
+	# Verify that get_belly returns correct belly ball for baby.
 	KeyBallsData.species = KeyBallsData.Species.BABY
 	KeyBallsData.max_base_ball_num = 67
 	
-	var belly = KeyBallsData.get_belly_ball_id(KeyBallsData.Species.BABY)
+	var belly = KeyBallsData.get_belly(KeyBallsData.Species.BABY)
 	assert_eq(belly, 4, "Baby belly ball should be 4.")
 
 func test_keyballs_get_recolor_targets_dog_legs():
@@ -1395,22 +1394,26 @@ func test_keyballs_get_recolor_exclusions_no_nose():
 	assert_true(41 in exclusions, "NostrilR should be excluded when not targeting nose.")
 
 func test_keyballs_get_fuzz_exclusions_dog():
-	# Verify that get_fuzz_exclusions excludes eyes and tongue for dog.
+	# Verify that get_fuzz_exclusions excludes eyes, tongue, and nose for dog.
 	KeyBallsData.species = KeyBallsData.Species.DOG
 	KeyBallsData.max_base_ball_num = 67
 	
 	var exclusions = KeyBallsData.get_fuzz_exclusions(KeyBallsData.Species.DOG)
 	assert_true(8 in exclusions, "Eye ball 8 should be excluded from fuzz.")
 	assert_true(63 in exclusions, "Tongue ball 63 should be excluded from fuzz.")
+	assert_true(17 in exclusions, "NostrilL ball 17 should be excluded from fuzz.")
+	assert_true(41 in exclusions, "NostrilR ball 41 should be excluded from fuzz.")
+	assert_true(55 in exclusions, "Nose ball 55 should be excluded from fuzz.")
 
 func test_keyballs_get_fuzz_exclusions_cat():
-	# Verify that get_fuzz_exclusions excludes eyes and tongue for cat.
+	# Verify that get_fuzz_exclusions excludes eyes, tongue, and nose for cat.
 	KeyBallsData.species = KeyBallsData.Species.CAT
 	KeyBallsData.max_base_ball_num = 67
 	
 	var exclusions = KeyBallsData.get_fuzz_exclusions(KeyBallsData.Species.CAT)
 	assert_true(14 in exclusions, "Eye ball 14 should be excluded from fuzz.")
 	assert_true(55 in exclusions, "Tongue ball 55 should be excluded from fuzz.")
+	assert_true(37 in exclusions, "Nose ball 37 should be excluded from fuzz.")
 
 func test_keyballs_get_projection_key_dog():
 	# Verify that get_projection_key returns correct key for each species.
@@ -1546,11 +1549,7 @@ func test_apply_sizes_scaling_math():
 	var mock_lnz = autofree(LnzParser.new(""))
 	mock_lnz.scales = Vector2(127.5, 127.5)
 	
-	var mock_ball = autofree(Node.new())
-	var b_script = GDScript.new()
-	b_script.source_code = "extends Node\nvar size = 50.0\nvar position = Vector3(10, 20, 30)"
-	b_script.reload()
-	mock_ball.set_script(b_script)
+	var mock_ball = autofree(BallData.new(50, Vector3(10, 20, 30), 1))
 	
 	var all_balls = {
 		"balls": { 1: mock_ball },
@@ -1558,7 +1557,7 @@ func test_apply_sizes_scaling_math():
 		"paintballs": {}
 	}
 	
-	var result = dog_gen.apply_sizes(all_balls, mock_lnz)
+	var result = dog_gen._apply_sizes_final(all_balls, mock_lnz)
 	var processed_ball = result.balls[1]
 	
 	assert_eq(processed_ball.size, 23.0, "Ball size should be accurately scaled and adjusted by the fmod formula.")
@@ -1571,8 +1570,8 @@ func test_apply_movement_with_rotation_math():
 	
 	# Imagine a move instruction to shift a ball +10 units forward on the Z axis
 	var vector_to_move = Vector3(0, 0, 10)
-	# ...but the base ball is rotated 90 degrees around the Y axis (Yaw)
-	var base_rotation = Vector3(0, 90, 0) 
+	# ...but the base ball is rotated 90 degrees around the Y axis (Yaw = byte 64; 0-255 per full circle)
+	var base_rotation = Vector3(0, 64, 0)
 	
 	var result = dog_gen.apply_movement_with_rotation(vector_to_move, base_rotation)
 	
@@ -1580,6 +1579,97 @@ func test_apply_movement_with_rotation_math():
 	# position should now lie entirely on the X axis.
 	assert_almost_eq(result.x, 10.0, 0.01, "Vector should rotate 90 degrees to align with X axis.")
 	assert_almost_eq(result.z, 0.0, 0.01, "Z axis magnitude should become 0 after 90 degree rotation.")
+
+func test_projection_preview_deltas_chain():
+	# Dragging a stationary ballz propagates displacement through chained [Project Ball] entries, scaled by (1 - amount/100) each time
+	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+
+	var mock_lnz = autofree(LnzParser.new(""))
+	mock_lnz.project_ball = [
+		{"fixed_ball": 1, "project_ball": 2, "amount": 50},
+		{"fixed_ball": 2, "project_ball": 3, "amount": 50}
+	]
+	dog_gen.lnz = mock_lnz
+
+	var moved = {1: Vector3(10, 0, 0)}
+	var result = dog_gen.get_projection_preview_deltas(moved)
+
+	assert_almost_eq(result[2].x, 5.0, 0.001, "amount 50 should halve the propagated displacement")
+	assert_almost_eq(result[3].x, 2.5, 0.001, "chained projections should compound: 10 -> 5 -> 2.5")
+	assert_false(result.has(1), "moved ballz should be excluded from preview deltas")
+
+func test_projection_preview_deltas_amount_extremes():
+	# amount 0 snaps the projected ballz to the fixed ballz displacement
+	# amount 100 leaves it unaffected (no preview at all)
+	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+
+	var mock_lnz = autofree(LnzParser.new(""))
+	mock_lnz.project_ball = [
+		{"fixed_ball": 1, "project_ball": 2, "amount": 0},
+		{"fixed_ball": 1, "project_ball": 3, "amount": 100}
+	]
+	dog_gen.lnz = mock_lnz
+
+	var moved = {1: Vector3(0, 0, 8)}
+	var result = dog_gen.get_projection_preview_deltas(moved)
+
+	assert_almost_eq(result[2].z, 8.0, 0.001, "amount 0 should propagate the full displacement")
+	assert_false(result.has(3), "amount 100 should produce no displacement, so no preview entry")
+
+func test_projection_preview_deltas_addball_entries():
+	# Addballz inherit their parent's displacement and then propagate to children
+	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+
+	var mock_lnz = autofree(LnzParser.new(""))
+	mock_lnz.addballs = {
+		120: {"base": 1, "add_group": 0},
+		121: {"base": 120, "add_group": 0}
+	}
+	mock_lnz.project_ball = [
+		{"fixed_ball": 2, "project_ball": 120, "amount": 50}
+	]
+	dog_gen.lnz = mock_lnz
+
+	var moved = {1: Vector3(0, 10, 0)}
+	var result = dog_gen.get_projection_preview_deltas(moved)
+
+	assert_almost_eq(result[121].y, 10.0, 0.001, "child addball should inherit the assembled delta from its parent chain")
+	assert_almost_eq(result[120].y, 5.0, 0.001, "pass 2 addball projection should halve the displacement against a stationary anchor")
+
+func test_projection_preview_deltas_pins_moved_targets():
+	# A moved ball that is itself a projection target stays at its visual displacement
+	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+
+	var mock_lnz = autofree(LnzParser.new(""))
+	mock_lnz.project_ball = [
+		{"fixed_ball": 1, "project_ball": 2, "amount": 50},
+		{"fixed_ball": 2, "project_ball": 3, "amount": 50}
+	]
+	dog_gen.lnz = mock_lnz
+
+	var moved = {2: Vector3(4, 0, 0)}
+	var result = dog_gen.get_projection_preview_deltas(moved)
+
+	assert_almost_eq(result[3].x, 2.0, 0.001, "downstream ballz should use the moved ball's full visual displacement")
+	assert_false(result.has(2), "moved ballz should be excluded from preview deltas")
+
+func test_projection_preview_deltas_moved_addball_anchor():
+	# Dragging an addball must propagate to its child addballz without affecting parent ball position
+	var dog_gen = autofree(load("res://scenes/dog_generator.gd").new())
+
+	var mock_lnz = autofree(LnzParser.new(""))
+	mock_lnz.addballs = {
+		120: {"base": 1, "add_group": 0},
+		121: {"base": 120, "add_group": 0}
+	}
+	mock_lnz.project_ball = []
+	dog_gen.lnz = mock_lnz
+
+	var moved = {120: Vector3(0, 0, 3)}
+	var result = dog_gen.get_projection_preview_deltas(moved)
+
+	assert_almost_eq(result[121].z, 3.0, 0.001, "child addball should follow a dragged parent addball")
+	assert_false(result.has(120), "moved ballz should be excluded from preview deltas")
 
 func test_hide_ball_state_synchronization():
 	# Verify that hiding/unhiding a ball updates both the internal tracking 
@@ -2917,7 +3007,7 @@ func test_visual_size_to_lnz_size_dalmatian_pet_ball0():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
 	# [Ballz Info] line 309: "15 244 0 1 -1 -2 0 1"
 	# Keys: color=15, outline_color=244, speckle=0, fuzz=1, outline=-1, size=-2, group=0, texture=1
-	# ball_no=0, size=-2 (negative = use base size), engine_scale from [Default Scales] line 49 = 150
+	# ball_no=0, size=-2 (negative = use base size); scales stays at the parser default since no full parse runs
 	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
 	var parser = autofree(LnzParser.new(path))
 	var reader = parser.compile_section("Ballz Info", [0])
@@ -2928,7 +3018,8 @@ func test_visual_size_to_lnz_size_dalmatian_pet_ball0():
 	# visual_size_to_lnz_size for this ball at its engine scale
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(15.0, false, engine_scale)
-	assert_eq(lnz_size, 17, "visual_size_to_lnz_size(15.0, false, %d) should give 17." % engine_scale)
+	# round(15.0 * 255 / 100 + 2) = 40
+	assert_eq(lnz_size, 40, "visual_size_to_lnz_size(15.0, false, %d) should give 40." % engine_scale)
 
 func test_visual_size_to_lnz_size_siamese_breed_ball0():
 	# Use res://resources/lnz/catz/breed_SI_Siamese.lnz
@@ -2943,7 +3034,8 @@ func test_visual_size_to_lnz_size_siamese_breed_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(103.0, false, engine_scale)
-	assert_eq(lnz_size, 105, "visual_size_to_lnz_size(103.0, false, %d) should give 105." % engine_scale)
+	# round(103.0 * 255 / 100 + 2) = 265
+	assert_eq(lnz_size, 265, "visual_size_to_lnz_size(103.0, false, %d) should give 265." % engine_scale)
 
 func test_visual_size_to_lnz_size_persian_pet_ball0():
 	# Use res://resources/lnz/catz/Persian_pet_homebody.lnz
@@ -2958,7 +3050,8 @@ func test_visual_size_to_lnz_size_persian_pet_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(115.0, false, engine_scale)
-	assert_eq(lnz_size, 117, "visual_size_to_lnz_size(115.0, false, %d) should give 117." % engine_scale)
+	# round(115.0 * 255 / 100 + 2) = 295
+	assert_eq(lnz_size, 295, "visual_size_to_lnz_size(115.0, false, %d) should give 295." % engine_scale)
 
 func test_visual_size_to_lnz_size_panda_toy_ball0():
 	# Use res://resources/lnz/toyz/PANDA.lnz
@@ -2973,7 +3066,8 @@ func test_visual_size_to_lnz_size_panda_toy_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(65.0, false, engine_scale)
-	assert_eq(lnz_size, 67, "visual_size_to_lnz_size(65.0, false, %d) should give 67." % engine_scale)
+	# round(65.0 * 255 / 100 + 2) = 168
+	assert_eq(lnz_size, 168, "visual_size_to_lnz_size(65.0, false, %d) should give 168." % engine_scale)
 
 func test_visual_size_to_lnz_size_babyz_ball0():
 	# Use res://resources/lnz/babyz/babyz_example.lnz
@@ -2988,7 +3082,8 @@ func test_visual_size_to_lnz_size_babyz_ball0():
 	
 	var engine_scale = parser.scales.x
 	var lnz_size = LnzLiveUtils.visual_size_to_lnz_size(45.0, false, engine_scale)
-	assert_eq(lnz_size, 47, "visual_size_to_lnz_size(45.0, false, %d) should give 47." % engine_scale)
+	# round(45.0 * 255 / 100 + 2) = 117
+	assert_eq(lnz_size, 117, "visual_size_to_lnz_size(45.0, false, %d) should give 117." % engine_scale)
 
 func test_world_to_lnz_delta_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz

@@ -28,35 +28,9 @@ var _listening_for_action: String = ""
 var _listening_active: bool = false
 var _action_row_cache: Dictionary = {}  # action_name -> PanelContainer row
 
-var _row_hover_style: StyleBoxFlat
-var _row_normal_style: StyleBoxFlat
-
-
 func _ready() -> void:
 	_setup_profile_options()
 	_setup_connections()
-
-
-func _setup_styles() -> void:
-	_row_hover_style = StyleBoxFlat.new()
-	_row_hover_style.set_bg_color(Color(0.22, 0.22, 0.22, 0.9))
-	_row_hover_style.set_border_color(Color(0.4, 0.5, 0.6))
-	_row_hover_style.set_border_width_all(2)
-	_row_hover_style.content_margin_left = 10
-	_row_hover_style.content_margin_right = 10
-	_row_hover_style.content_margin_top = 10
-	_row_hover_style.content_margin_bottom = 10
-	_row_hover_style.set_corner_radius_all(3)
-	
-	_row_normal_style = StyleBoxFlat.new()
-	_row_normal_style.set_bg_color(Color(0.15, 0.15, 0.15, 0.8))
-	_row_normal_style.set_border_color(Color(0.3, 0.3, 0.3))
-	_row_normal_style.set_border_width_all(2)
-	_row_normal_style.content_margin_left = 10
-	_row_normal_style.content_margin_right = 10
-	_row_normal_style.content_margin_top = 10
-	_row_normal_style.content_margin_bottom = 10
-	_row_normal_style.set_corner_radius_all(3)
 
 
 func _setup_profile_options() -> void:
@@ -182,7 +156,6 @@ func _populate_action_list() -> void:
 func _add_action_row(action: String) -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_stylebox_override("panel", _row_normal_style)
 	
 	var row: HBoxContainer = HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -216,9 +189,6 @@ func _add_action_row(action: String) -> void:
 	reset_btn_local.set_custom_minimum_size(Vector2(60, 0))
 	reset_btn_local.connect("pressed", self, "_on_reset_action_pressed", [action])
 	row.add_child(reset_btn_local)
-
-	panel.connect("mouse_entered", self, "_on_row_mouse_entered", [panel])
-	panel.connect("mouse_exited", self, "_on_row_mouse_exited", [panel])
 
 	action_list_container.add_child(panel)
 	_action_row_cache[action] = panel
@@ -458,13 +428,3 @@ func _update_row_binding(action: String) -> void:
 			if HotkeyManager:
 				var binding: Dictionary = HotkeyManager.get_binding(action)
 				bind_label.text = HotkeyManager.get_key_string(binding)
-
-
-func _on_row_mouse_entered(panel: PanelContainer) -> void:
-	if _row_hover_style:
-		panel.add_stylebox_override("panel", _row_hover_style)
-
-
-func _on_row_mouse_exited(panel: PanelContainer) -> void:
-	if _row_normal_style:
-		panel.add_stylebox_override("panel", _row_normal_style)

@@ -6,11 +6,15 @@ extends Node
 ## Default bindings are used as fallbacks if config is missing or corrupted.
 ## Context-specific bindings use a prefix: <context>_<action> (e.g., texture_editor_tool_brush).
 
-const SETTINGS_PATH: String = "user://settings.cfg"
 const HOTKEYS_SECTION: String = "HotkeyProperties"
 const PROFILES_SECTION: String = "HotkeyProfiles"
 
 signal hotkeys_reloaded
+
+# macOS keeps Cmd+Q (quit), Cmd+H (hide) and Cmd+Space (Spotlight) for itself
+const MACOS_RESERVED_COMMAND_KEYS: Array = [KEY_Q, KEY_H, KEY_SPACE]
+
+var _command_label_regex: RegEx = RegEx.new()
 
 var context_specific_actions: Array = [
 	"texture_tool_line", "texture_tool_hline", "texture_tool_vline",
@@ -405,6 +409,35 @@ var action_display_names: Dictionary = {
 
 func _ready() -> void:
 	load_hotkeys()
+	if OS.get_name() == "OSX":
+		_command_label_regex.compile("\\b(CTRL|Ctrl)\\b(?!\\s*\\+\\s*(?:(?:SHIFT|Shift)\\s*\\+\\s*)?(?:Q|H|SPACE|Space)(?![A-Za-z]))")
+		get_tree().connect("node_added", self, "_on_node_added")
+
+
+## Show Cmd in scene help text for shortcuts that accept it on macOS
+func _on_node_added(node: Node) -> void:
+	if not node is Control:
+		return
+	if node.hint_tooltip != "":
+		node.hint_tooltip = with_command_labels(node.hint_tooltip)
+	# Leave editable text alone; it holds user content
+	if node is RichTextLabel and node.bbcode_enabled:
+		node.bbcode_text = with_command_labels(node.bbcode_text)
+	elif node is Label or node is RichTextLabel or node is Button:
+		node.text = with_command_labels(node.text)
+
+
+func with_command_labels(text: String) -> String:
+	if OS.get_name() != "OSX":
+		return text
+	# Swap the matched modifier names from the end so earlier offsets stay valid
+	var matches: Array = _command_label_regex.search_all(text)
+	var labelled: String = text
+	for i in range(matches.size() - 1, -1, -1):
+		var m: RegExMatch = matches[i]
+		var name: String = "CMD" if m.get_string(1) == "CTRL" else "Cmd"
+		labelled = labelled.substr(0, m.get_start(1)) + name + labelled.substr(m.get_end(1))
+	return labelled
 
 
 ## Load hotkeys from config, falling back to defaults
@@ -413,7 +446,7 @@ func load_hotkeys() -> void:
 	profiles = {}
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err == OK:
 		if config.has_section(HOTKEYS_SECTION) and config.has_section_key(HOTKEYS_SECTION, "bindings"):
 			var json_str: String = config.get_value(HOTKEYS_SECTION, "bindings")
@@ -446,7 +479,7 @@ func save_hotkeys() -> void:
 
 func _save_hotkeys_to_config() -> void:
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[HotkeyManager] Error loading settings config: ", err)
 
@@ -456,7 +489,7 @@ func _save_hotkeys_to_config() -> void:
 	var json_str: String = JSON.print(user_bindings)
 	config.set_value(HOTKEYS_SECTION, "bindings", json_str)
 
-	config.save(SETTINGS_PATH)
+	config.save(LnzLiveUtils.SETTINGS_PATH)
 
 
 func save_profile(name: String) -> bool:
@@ -470,7 +503,7 @@ func save_profile(name: String) -> bool:
 	profiles[name] = profile
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[HotkeyManager] Error loading settings config for profile save: ", err)
 
@@ -479,7 +512,7 @@ func save_profile(name: String) -> bool:
 
 	config.set_value(PROFILES_SECTION, name, JSON.print(profile))
 
-	var err2: int = config.save(SETTINGS_PATH)
+	var err2: int = config.save(LnzLiveUtils.SETTINGS_PATH)
 	if err2 != OK:
 		printerr("[HotkeyManager] Error saving profile: ", err2)
 		return false
@@ -533,19 +566,31 @@ func get_all_actions() -> Array:
 func is_action_pressed(action: String) -> bool:
 	return Input.is_action_pressed(action)
 
+## On macOS, Ctrl bindings also answer to Cmd, except where the system owns Cmd.
+## Ctrl+click arrives as a right-click there, so mouse bindings need Cmd too.
+func has_command_alias(binding: Dictionary) -> bool:
+	if OS.get_name() != "OSX" or not binding.get("ctrl", false) or binding.get("meta", false):
+		return false
+	return not binding.get("scancode", 0) in MACOS_RESERVED_COMMAND_KEYS
+
 func is_exact_action(event: InputEvent, action: String) -> bool:
 	if not event.is_action(action):
 		return false
 		
 	var binding: Dictionary = get_binding(action)
 	if not binding.empty() and (event is InputEventMouseButton or event is InputEventKey):
+		var wants_ctrl: bool = binding.get("ctrl", false)
+		var wants_meta: bool = binding.get("meta", false)
+		if has_command_alias(binding) and event.meta and not event.control:
+			wants_ctrl = false
+			wants_meta = true
 		if event.shift != binding.get("shift", false):
 			return false
-		if event.control != binding.get("ctrl", false):
+		if event.control != wants_ctrl:
 			return false
 		if event.alt != binding.get("alt", false):
 			return false
-		if event.meta != binding.get("meta", false):
+		if event.meta != wants_meta:
 			return false
 			
 	return true
@@ -564,13 +609,13 @@ func get_key_string(binding: Dictionary) -> String:
 	var parts: Array = []
 
 	if binding.get("ctrl", false):
-		parts.append("Ctrl")
+		parts.append("Cmd" if has_command_alias(binding) else "Ctrl")
 	if binding.get("shift", false):
 		parts.append("Shift")
 	if binding.get("alt", false):
 		parts.append("Alt")
 	if binding.get("meta", false):
-		parts.append("Meta")
+		parts.append("Cmd" if OS.get_name() == "OSX" else "Meta")
 
 	var scancode: int = binding.get("scancode", 0)
 
@@ -593,12 +638,7 @@ func get_key_string(binding: Dictionary) -> String:
 	elif scancode >= BUTTON_LEFT and scancode <= BUTTON_RIGHT:
 		parts.append("Button " + str(scancode))
 
-	var result: String = ""
-	for i in range(parts.size()):
-		result += parts[i]
-		if i < parts.size() - 1:
-			result += " + "
-	return result
+	return PoolStringArray(parts).join(" + ")
 
 
 func _get_fallback_scancode_string(scancode: int) -> String:
@@ -726,6 +766,15 @@ func _input_add_action_input(action_name: String, binding: Dictionary) -> void:
 
 	InputMap.action_add_event(action_name, input_event)
 
+	# Keep the Ctrl event so physical Ctrl still works on macOS
+	if has_command_alias(binding):
+		var command_binding: Dictionary = binding.duplicate()
+		command_binding["ctrl"] = false
+		command_binding["meta"] = true
+		var command_event: InputEvent = _create_input_event(command_binding)
+		if command_event != null:
+			InputMap.action_add_event(action_name, command_event)
+
 	# HTML5 / Web fallback: Automatically bind the translated symbol variant
 	var scancode: int = binding.get("scancode", 0)
 	if binding.get("shift", false) and web_shift_aliases.has(scancode):
@@ -792,14 +841,14 @@ func erase_profile(name: String) -> bool:
 	profiles.erase(name)
 
 	var config: ConfigFile = ConfigFile.new()
-	var err: int = config.load(SETTINGS_PATH)
+	var err: int = config.load(LnzLiveUtils.SETTINGS_PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		printerr("[HotkeyManager] Error loading settings config for profile erase: ", err)
 
 	if config.has_section(PROFILES_SECTION) and config.has_section_key(PROFILES_SECTION, name):
 		config.erase_section_key(PROFILES_SECTION, name)
 
-	config.save(SETTINGS_PATH)
+	config.save(LnzLiveUtils.SETTINGS_PATH)
 	return true
 
 

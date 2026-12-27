@@ -285,15 +285,6 @@ func _append_line(section: String, id: int, line: String, line_number: int, subb
 			else:
 				block_or_dict.lines.append({"text": line, "raw_idx": line_number})
 
-func get_next_section(file: File, section_name: String) -> bool:
-	file.seek(0)
-	var this_line: String = ""
-	while !this_line.begins_with("[" + section_name + "]") and !file.eof_reached():
-		this_line = file.get_line()
-	if file.eof_reached():
-		return false
-	return true
-
 func set_excluded_subblocks(p_data: Dictionary) -> void:
 	excluded_subblocks = p_data
 

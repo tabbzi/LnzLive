@@ -210,10 +210,10 @@ func save_settings() -> void:
 	values["mirror_z"] = _mirror_z.pressed if _mirror_z else false
 	values["use_pivot"] = _use_pivot_cb.pressed if _use_pivot_cb else false
 	values["pivot_ball"] = _pivot_ball.value if _pivot_ball else 0.0
-	LnzLiveUtils.save_config("MoveProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("MoveProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("MoveProperties", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("MoveProperties", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 

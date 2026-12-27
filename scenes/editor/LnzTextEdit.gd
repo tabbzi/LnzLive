@@ -111,12 +111,16 @@ signal file_backed_up()
 signal create_polygon
 
 signal ball_number_changed(ball_no)
-signal duplicated_addballs(new_ball_ids)
 
 var max_move_head = 25
 const MIRROR_TOLERANCE: float = 3.0
 
 enum FilterMode { EXCLUDE, INCLUDE }
+
+func _log_status(print_text: String, log_text = null) -> void:
+	print(print_text)
+	if console_log:
+		console_log.log_message(log_text if log_text != null else print_text)
 
 ### SETUP & INITIALIZATION ###
 # _safe_connect
@@ -159,7 +163,7 @@ func _ready():
 	add_color_region(";","",Color(0.168627, 0.45098, 0.45098), false)
 
 	if pet_node:
-		for s in ["ball_resized", "ball_moved", "addball_created", "line_created"]:
+		for s in ["ball_resized", "ball_moved", "line_created"]:
 			if not pet_node.is_connected(s, self, "_on_Node_" + s):
 				pet_node.connect(s, self, "_on_Node_" + s)
 
@@ -175,7 +179,7 @@ func _ready():
 	_update_section_bookmarks()
 	_setup_set_column_popup()
 
-	var wrap_data: Dictionary = LnzLiveUtils.load_config("EditorSettings", "user://settings.cfg")
+	var wrap_data: Dictionary = LnzLiveUtils.load_config("EditorSettings", LnzLiveUtils.SETTINGS_PATH)
 	wrap_enabled = wrap_data.get("wrap_enabled", false)
 	var wrap_btn = get_node_or_null("../HBoxContainer/AutowrapButton")
 	if wrap_btn:
@@ -551,9 +555,7 @@ func save_backup():
 		emit_signal("file_backed_up")
 		
 	var msg = "Created Backup: " + backup_path1.get_file()
-	print("[STATUS] LnzTextEdit: save_backup: " + msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status("[STATUS] LnzTextEdit: save_backup: " + msg, msg)
 
 
 func save_file(skip_history: bool = false, silent: bool = false, output_path: String = ""):
@@ -566,9 +568,7 @@ func save_file(skip_history: bool = false, silent: bool = false, output_path: St
 	if not silent:
 		if text.strip_edges().empty():
 			var msg = "No LNZ to save or load! Open example or paste LNZ into Text Editor first."
-			print("[STATUS] LnzTextEdit: save_file: " + msg)
-			if console_log:
-				console_log.log_message(msg)
+			_log_status("[STATUS] LnzTextEdit: save_file: " + msg, msg)
 			return
 
 		if not skip_history and history_index >= 0:
@@ -577,9 +577,7 @@ func save_file(skip_history: bool = false, silent: bool = false, output_path: St
 				var last_snapshot = history_stack[last_snap_idx]
 				if last_snapshot.full_text == self.text:
 					var msg = "No changes detected! Skipping LNZ save..."
-					print("[STATUS] LnzTextEdit: save_file: " + msg)
-					if console_log:
-						console_log.log_message(msg)
+					_log_status("[STATUS] LnzTextEdit: save_file: " + msg, msg)
 					return
 
 		if not skip_history:
@@ -646,9 +644,7 @@ func save_file(skip_history: bool = false, silent: bool = false, output_path: St
 		_last_saved_text = self.text
 		_has_unsaved_changes = false
 		var msg = "Saved LNZ and Applied Changes!"
-		print("[STATUS] LnzTextEdit: save_file: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: save_file: " + msg, msg)
  
 		emit_signal("file_saved", save_path)
 		_update_section_bookmarks()
@@ -701,9 +697,7 @@ func commit_full_snapshot(action_name: String):
 	history_index += 1
 	_check_history_size()
 	var msg = "[HISTORY] Snapshot Commit: %s" % action_name
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 func commit_logical_change(action_name: String, section: String, id: int, old_line: String, new_line: String, line_idx: int = -1) -> bool:
 	if line_idx == -1:
@@ -739,9 +733,7 @@ func commit_logical_change(action_name: String, section: String, id: int, old_li
 	last_commit_id = id
 	
 	var msg = "[HISTORY] Logical Commit: %s (Ball %d, Line %d)" % [action_name, id, line_idx]
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 	return true
 
@@ -756,9 +748,7 @@ func _check_history_size():
 
 func undo_visual_edit():
 	if history_index <= 0:
-		print("[HISTORY] UNDO: Nothing to undo...")
-		if console_log:
-			console_log.log_message("[HISTORY] UNDO: Nothing to undo...")
+		_log_status("[HISTORY] UNDO: Nothing to undo...")
 		return
 	
 	var item_being_undone = history_stack[history_index] 
@@ -780,14 +770,10 @@ func undo_visual_edit():
 					_apply_logical_line(log_item.target_section, log_item.target_id, log_item.new_line_data)
 		else:
 			var msg = "[HISTORY] WARNING: No snapshot found to restore"
-			print(msg)
-			if console_log:
-				console_log.log_message(msg)
+			_log_status(msg)
 
 	var msg = "[HISTORY] UNDO: %s (ID: %d)" % [item_being_undone.action_name, history_index]
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 	last_commit_action = ""
 	
@@ -796,9 +782,7 @@ func undo_visual_edit():
 func redo_visual_edit():
 	if history_index >= history_stack.size() - 1:
 		var msg = "[HISTORY] REDO: Nothing to redo..."
-		print(msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status(msg)
 		return
 	
 	history_index += 1
@@ -810,9 +794,7 @@ func redo_visual_edit():
 		_apply_logical_line(item.target_section, item.target_id, item.new_line_data)
 
 	var msg = "[HISTORY] REDO: %s" % item.action_name
-	print(msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status(msg)
 
 	last_commit_action = ""
 	
@@ -879,14 +861,13 @@ func _apply_logical_line(section: String, id: int, line_content: String, cached_
 		set_line(line_idx, line_content)
 	else:
 		var msg = "[HISTORY] No line found to apply change (%s #%d)" % [section, id]
-		print(msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status(msg)
 
 
 ### TEXT EDITOR ###
 # _unhandled_key_input
 # _on_LnzTextEdit_gui_input
+# _jump_to_section
 # _get_user_preferred_delimiter
 # _update_section_bookmarks
 # _on_cursor_changed
@@ -962,62 +943,38 @@ func _unhandled_key_input(event):
 		return
 	get_tree().set_input_as_handled()
 
+func _jump_to_section(target_line: int, direction: String) -> bool:
+	if target_line == -1:
+		return false
+	cursor_set_line(target_line)
+	cursor_set_column(0)
+	center_viewport_to_cursor()
+	print("[JUMP] %s Section: " % direction, target_line)
+	accept_event()
+	get_tree().set_input_as_handled()
+	return true
+
 func _on_LnzTextEdit_gui_input(event):
 	if event is InputEventKey and event.pressed:
 		if HotkeyManager:
 			if HotkeyManager.is_action_pressed("text_next_section"):
-				var next = _get_next_section_line_idx(cursor_get_line() + 1)
-				if next != -1:
-					cursor_set_line(next)
-					cursor_set_column(0)
-					center_viewport_to_cursor()
-					print("[JUMP] Next Section: ", next)
-					accept_event()
-					get_tree().set_input_as_handled()
+				if _jump_to_section(_get_next_section_line_idx(cursor_get_line() + 1), "Next"):
 					return
 			if HotkeyManager.is_action_pressed("text_prev_section"):
-				var prev = _get_prev_section_line_idx(cursor_get_line() - 1)
-				if prev != -1:
-					cursor_set_line(prev)
-					cursor_set_column(0)
-					center_viewport_to_cursor()
-					print("[JUMP] Prev Section: ", prev)
-					accept_event()
-					get_tree().set_input_as_handled()
+				if _jump_to_section(_get_prev_section_line_idx(cursor_get_line() - 1), "Prev"):
 					return
-					
+
 		if event.scancode == KEY_PAGEDOWN:
-			var next = _get_next_section_line_idx(cursor_get_line() + 1)
-			if next != -1:
-				cursor_set_line(next)
-				cursor_set_column(0)
-				center_viewport_to_cursor()
-				print("[JUMP] Next Section: ", next)
-				accept_event()
-				get_tree().set_input_as_handled()
+			_jump_to_section(_get_next_section_line_idx(cursor_get_line() + 1), "Next")
 
 		elif event.scancode == KEY_PAGEUP:
-			var prev = _get_prev_section_line_idx(cursor_get_line() - 1)
-			if prev != -1:
-				cursor_set_line(prev)
-				cursor_set_column(0)
-				center_viewport_to_cursor()
-				print("[JUMP] Prev Section: ", prev)
-				accept_event()
-				get_tree().set_input_as_handled()
+			_jump_to_section(_get_prev_section_line_idx(cursor_get_line() - 1), "Prev")
 
 		elif HotkeyManager and HotkeyManager.is_action_pressed("text_jump_ball_index") and LnzLiveUtils.shortcut_modifier(event):
 			var ball_no = get_current_ball_index()
 			var current_line_idx = cursor_get_line()
 			
-			var raw_section = ""
-			var clean_section = ""
-			for i in range(current_line_idx, -1, -1):
-				var line = get_line(i).strip_edges()
-				if line.begins_with("["):
-					raw_section = line
-					clean_section = line.split(";")[0].strip_edges()
-					break
+			var clean_section = _find_section_header_above(current_line_idx)
 
 			var max_base = KeyBallsData.max_base_ball_num if KeyBallsData else 67
 			var addball_count = _get_addball_count_from_parser()
@@ -1037,9 +994,8 @@ func _on_LnzTextEdit_gui_input(event):
 						if b_name != "":
 							console_log.log_message("%s #%d (%s)" % [prefix, ball_no, b_name])
 					else:
-						print("[WARNING] LnzTextEdit: Jump ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1])
-						if console_log:
-							console_log.log_message("[JUMP] Ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1])
+						_log_status("[WARNING] LnzTextEdit: Jump ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1],
+								"[JUMP] Ball #%d out of valid range (0-%d)" % [ball_no, total_valid_balls - 1])
 			
 			var data_line_idx = _get_line_no_from_line_index(current_line_idx, clean_section)
 			if data_line_idx != -1 and data_line_idx >= 0:
@@ -1061,9 +1017,7 @@ func _on_LnzTextEdit_gui_input(event):
 						if b_name != "":
 							console_log.log_message("%s #%d (%s)" % [prefix, fallback_no, b_name])
 					else:
-						print("[WARNING] LnzTextEdit: Word under cursor '%s' out of valid range (0-%d)" % [word, total_valid_balls - 1])
-						if console_log:
-							console_log.log_message("[JUMP] Word under cursor '%s' is not a valid ball index (0-%d)" % [word, total_valid_balls - 1])
+						_log_status("[WARNING] LnzTextEdit: Word under cursor '%s' out of valid range (0-%d)" % [word, total_valid_balls - 1], "[JUMP] Word under cursor '%s' is not a valid ball index (0-%d)" % [word, total_valid_balls - 1])
 
 func _get_user_preferred_delimiter() -> String:
 	var settings = get_tree().root.get_node_or_null("Root/SceneRoot")
@@ -1100,7 +1054,7 @@ func _on_AutowrapButton_pressed():
 	else:
 		button.text = "Wrap: Off"
 	var values = {"wrap_enabled": self.wrap_enabled}
-	LnzLiveUtils.save_config("EditorSettings", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("EditorSettings", values, LnzLiveUtils.SETTINGS_PATH)
 	update() # Force a redraw just in case
 
 func _on_FindReplaceButton_pressed():
@@ -1167,7 +1121,7 @@ func _ensure_section_exists(section_name: String) -> Dictionary:
 		var all_lines = get_text().split("\n")
 		all_lines.insert(first_section_line, section_name)
 		all_lines.insert(first_section_line + 1, "")
-		text = all_lines.join("\n")
+		text = PoolStringArray(all_lines).join("\n")
 		_set_text_preserve(text)
 	else:
 		var insert_line = get_line_count()
@@ -1186,9 +1140,7 @@ func _safe_commit_logical(action_name: String, section: String, id: int, old_lin
 	var success = commit_logical_change(action_name, section, id, old_line, new_line, line_idx)
 	if not success:
 		var msg = "[HISTORY] Fallback: Line not found for ball %d in section %s. Committing full snapshot." % [id, section]
-		print(msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status(msg)
 		commit_full_snapshot(action_name + " [FULL COMMIT]")
 
 func _wrap_angle_deg(a: int) -> int:
@@ -1456,15 +1408,17 @@ func _on_ReplaceAllButton_pressed():
 # _offset_to_pos
 # _get_next_section_line_idx
 # _get_prev_section_line_idx
+# _find_nth_data_line
+# _find_addball_raw_idx
 # find_line_in_ball_section
 # find_line_in_addball_section
 # find_line_in_move_section
 # find_line_in_project_section
 # find_line_in_linez_section
 # find_line_in_paintball_section
-# find_line_in_ball_or_addball_section
 # _get_line_no_from_line_index
 # _find_insertion_line
+# _append_lines_to_section
 # _count_section_entries
 
 func _pos_to_offset(line: int, col: int) -> int:
@@ -1504,25 +1458,42 @@ func _get_prev_section_line_idx(from_line: int) -> int:
 
 ###
 
+func _find_nth_data_line(section_name: String, nth: int) -> int:
+	var bounds = get_section_bounds(section_name)
+	if bounds.empty():
+		return -1
+	var data_index = 0
+	for i in range(bounds.start, bounds.end):
+		var line = get_line(i).strip_edges()
+		if line.empty() or line.begins_with(";") or line.begins_with("#"):
+			continue
+		if data_index == nth:
+			return i
+		data_index += 1
+	return -1
+
+func _find_addball_raw_idx(target_ball_no: int) -> int:
+	if not is_instance_valid(pet_node):
+		return -1
+	if pet_node.get("lnz") == null or pet_node.lnz.get("addball_raw_to_ball_map") == null:
+		return -1
+	var map = pet_node.lnz.addball_raw_to_ball_map
+	for raw_idx in map:
+		if map[raw_idx] == target_ball_no:
+			return raw_idx
+	return -1
+
 func find_line_in_ball_section(ball_no):
-	var section_find = search('[Ballz Info]', 0, 0, 0)
-	if section_find.empty(): return -1
-	var start_point = section_find[SEARCH_RESULT_LINE] + 1
-	return find_line_in_ball_or_addball_section(ball_no, start_point)
+	return _find_nth_data_line("[Ballz Info]", ball_no)
 	
 func find_line_in_addball_section(addball_idx):
 	var max_base = KeyBallsData.max_base_ball_num if KeyBallsData else 67
 	var target_ball_no = addball_idx + max_base
-	if is_instance_valid(pet_node) and pet_node.get("lnz") != null and pet_node.lnz.get("addball_raw_to_ball_map") != null:
-		var map = pet_node.lnz.addball_raw_to_ball_map
-		for raw_idx in map:
-			if map[raw_idx] == target_ball_no:
-				return raw_idx
-				
-	var section_find = search('[Add Ball]', 0, 0, 0)
-	if section_find.empty(): return -1
-	var start_point = section_find[SEARCH_RESULT_LINE] + 1
-	return find_line_in_ball_or_addball_section(addball_idx, start_point)
+	var raw_idx = _find_addball_raw_idx(target_ball_no)
+	if raw_idx != -1:
+		return raw_idx
+	
+	return _find_nth_data_line("[Add Ball]", addball_idx)
 	
 func find_line_in_move_section(ball_no, start_from = -1):
 	return _find_line_in_section_with_match("[Move]", ball_no, "_linez_match_fn", start_from)
@@ -1554,7 +1525,7 @@ func find_nth_paintball_line(ball_no: int, nth: int) -> int:
 		var stripped = line.strip_edges()
 		if stripped.begins_with("["):
 			break
-		if stripped.empty() or stripped.begins_with(";"):
+		if stripped.empty() or stripped.begins_with(";") or stripped.begins_with("#"):
 			i += 1
 			continue
 		var parts = split_line(line)
@@ -1600,7 +1571,7 @@ func _find_line_in_section_with_match(section_name: String, ball_no, match_fn_na
 			break
 		
 		# Skip empty lines and comments
-		if stripped.empty() or stripped.begins_with(";"):
+		if stripped.empty() or stripped.begins_with(";") or stripped.begins_with("#"):
 			i += 1
 			continue
 			
@@ -1617,32 +1588,6 @@ func _find_line_in_section_with_match(section_name: String, ball_no, match_fn_na
 	return -1
 
 ###
-
-func find_line_in_ball_or_addball_section(ball_no, start_point):
-	var line = get_line(start_point)
-	while true:
-		if !line.lstrip(" ").begins_with(";") and !line.lstrip(" ").begins_with("#") and line.strip_edges() != "":
-			break
-		start_point += 1
-		if start_point >= get_line_count(): return -1
-		line = get_line(start_point)
-	
-	var i = 0
-	var j = -1
-	while true:
-		var check_idx = start_point + i
-		if check_idx >= get_line_count(): return -1
-		
-		line = get_line(check_idx)
-		var stripped = line.strip_edges()
-		if stripped.begins_with("["): return -1
-		
-		if !stripped.begins_with(";") and !stripped.begins_with("#") and stripped != "":
-			j += 1
-		if j == ball_no:
-			return check_idx
-		i += 1
-	return -1
 
 func _get_line_no_from_line_index(target_line_index: int, section_tag: String) -> int:
 	if section_tag == "[Add Ball]":
@@ -1693,51 +1638,27 @@ func _find_insertion_line(start_line: int, end_line: int) -> int:
 		
 	return last_true_data_line + 1
 
+func _append_lines_to_section(section_name: String, lines: Array) -> void:
+	if lines.empty():
+		return
+	var bounds = _ensure_section_exists(section_name)
+	var insert_at = _find_insertion_line(bounds.start, bounds.end)
+	_insert_text_at_cursor_at_line(insert_at, _join_array(lines, "\n") + "\n")
+
 func _get_addball_count_from_parser() -> int:
 	if is_instance_valid(pet_node) and pet_node.lnz:
 		return pet_node.lnz.addballs.size()
 	return 0
 
-func _resolve_addball_ball_no_from_raw_line(raw_line_idx: int) -> int:
-	if raw_line_idx < 0 or raw_line_idx >= get_line_count():
-		return -1
-	if is_instance_valid(pet_node) and pet_node.lnz:
-		var lnz = pet_node.lnz
-		if lnz.addball_raw_to_ball_map.has(raw_line_idx):
-			return lnz.addball_raw_to_ball_map[raw_line_idx]
-	return -1
-
-## Check if a Linez start/end reference is valid for the current variation.
-## Returns true if both balls exist in the current compiled output.
-func _is_linez_reference_valid(start_ball: int, end_ball: int) -> bool:
-	if not is_instance_valid(pet_node) or not is_instance_valid(pet_node.lnz):
-		return true
-	
-	var lnz = pet_node.lnz
-	
-	if lnz.addballs.has(start_ball) or lnz.balls.has(start_ball):
-		pass
-	else:
-		# start_ball doesn't exist in compiled output
-		return false
-	
-	if lnz.addballs.has(end_ball) or lnz.balls.has(end_ball):
-		pass
-	else:
-		# end_ball doesn't exist in compiled output
-		return false
-	
-	return true
-
 
 ### LNZ TEXT PARSING ###
 # get_section_bounds
 # get_current_section_name
+# _find_section_header_above
 # _detect_delimiter
 # split_line
 # _update_fields
 # _join_array
-# _for_each_line_in_section
 
 func get_section_bounds(section_tag: String) -> Dictionary:
 	var sec = search(section_tag, 0, 0, 0)
@@ -1782,13 +1703,15 @@ func add_texture_entry(line_content: String) -> void:
 	_insert_text_at_cursor_at_line(insert_line + 1, line_content + "\n")
 	cursor_set_line(insert_line + 1)
 
-func get_current_section_name() -> String:
-	var current_line = cursor_get_line()
-	for i in range(current_line, -1, -1):
+func _find_section_header_above(from_line: int) -> String:
+	for i in range(from_line, -1, -1):
 		var line = get_line(i).strip_edges()
 		if line.begins_with("["):
 			return line.split(";")[0].strip_edges()
 	return ""
+
+func get_current_section_name() -> String:
+	return _find_section_header_above(cursor_get_line())
 
 func _detect_delimiter(start_line: int, end_line: int, test: bool = false) -> String:
 	if !test:
@@ -1879,44 +1802,7 @@ func _update_fields(parts: Array, updates: Dictionary, delim: String) -> String:
 	return _join_array(new_parts, delim)
 
 func _join_array(parts: Array, delimiter: String) -> String:
-	var result = ""
-	for i in range(parts.size()):
-		result += str(parts[i])
-		if i < parts.size() - 1:
-			result += delimiter
-	return result
-
-func _for_each_line_in_section(tag: String, callback):
-	var bounds = get_section_bounds(tag)
-	if bounds.empty():
-		return
-	for i in range(bounds.start, bounds.end):
-		var line = get_line(i)
-		if line.strip_edges() == "" or line.begins_with(";"): continue
-		callback.call(i, line)
-
-func _process_section_lines(section_name: String, line_callback) -> Array:
-	var bounds = get_section_bounds(section_name)
-	if bounds.empty():
-		return []
-	
-	var delim = _detect_delimiter(bounds.start, bounds.end)
-	var results = []
-	
-	for i in range(bounds.start, bounds.end):
-		var line = get_line(i).strip_edges()
-		if line.empty() or line.begins_with(";") or line.begins_with("["):
-			continue
-		
-		var parts = split_line(line)
-		if parts.empty():
-			continue
-		
-		var result = line_callback.call_func(i, parts, delim)
-		if result != null:
-			results.append(result)
-	
-	return results
+	return PoolStringArray(parts).join(delimiter)
 
 
 ### LNZ TEXT EDITING ###
@@ -2012,13 +1898,9 @@ func _replace_section_content(section_name: String, new_lines: Array):
 		return # Nothing to do
 
 	if bounds.empty():
-		# Create the section if it doesn't exist
-		var first_section_line = search("[", 0, 0, 0)[SEARCH_RESULT_LINE]
-		var all_lines = get_text().split("\n")
-		all_lines.insert(first_section_line, section_name)
-		#all_lines.insert(first_section_line + 1, "")
-		_set_text_preserve(all_lines.join("\n"))
-		bounds = get_section_bounds(section_name)
+		bounds = _ensure_section_exists(section_name)
+		if bounds.empty():
+			return
 
 	var start_line = bounds.start
 	var end_line = bounds.end
@@ -2284,13 +2166,7 @@ func _get_omitted_balls() -> Array:
 func get_current_ball_index() -> int:
 	var current_line = cursor_get_line()
 	var line_text = get_line(current_line).strip_edges()
-	var nearest_section = ""
-	
-	for i in range(current_line, -1, -1):
-		var header = get_line(i).strip_edges()
-		if header.begins_with("["):
-			nearest_section = header.split(";")[0].strip_edges()
-			break
+	var nearest_section = _find_section_header_above(current_line)
 	
 	if nearest_section == "":
 		var word = get_word_under_cursor()
@@ -2396,9 +2272,9 @@ func get_project_ball_section() -> Array:
 # apply_batch_presets
 # _transform_paintballz_section
 # _on_apply_paintballz
+# _build_paintball_line
 # _on_palette_selected
 # _on_HeadShotButton_pressed
-# _apply_paintball_preset_no_save
 # apply_batch_moves
 # _apply_batch_sizes
 # set_batch_moves
@@ -2552,6 +2428,7 @@ func _remap_ball_reference_row(row: Dictionary, deleted_ids: Array):
 		return null
 	return line
 
+# TBD: bulk addball-deletion text builder; only caller is batch_delete_addballs
 func _addball_deletion_text_batch(ball_ids: Array, first_addball: int):
 	var token_pattern = RegEx.new()
 	token_pattern.compile("[^\\s,]+")
@@ -2603,9 +2480,7 @@ func update_lnz_section_one_value(section_name, val1):
 	var bounds = get_section_bounds(section_name)
 	if bounds.empty():
 		var msg = "LNZ section not found: " + section_name
-		print("[STATUS] LnzTextEdit: update_lnz_section_one_value: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: update_lnz_section_one_value: " + msg, msg)
 		return
 
 	var start_line = bounds.start
@@ -2615,15 +2490,13 @@ func update_lnz_section_two_values(section_name, val1, val2):
 	var bounds = get_section_bounds(section_name)
 	if bounds.empty():
 		var msg = "LNZ section not found: " + section_name
-		print("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg, msg)
 		return
 
 	var start_line = bounds.start
 	var end_line = bounds.end
 
-	var empty_cnt  = bounds.get("empty", 0)
+	var empty_cnt  = bounds.get("empties", 0)
 	var data_cnt   = (end_line - start_line) - empty_cnt
 
 	if data_cnt == 2:
@@ -2636,6 +2509,9 @@ func update_lnz_section_two_values(section_name, val1, val2):
 		var new_line = str(val1) + delim + str(val2)
 		set_line(start_line, new_line)
 		return
+
+	var msg = "unexpected data line count " + str(data_cnt) + " in " + section_name + ", values not written"
+	_log_status("[STATUS] LnzTextEdit: update_lnz_section_two_values: " + msg, msg)
 
 func write_project_ball_section(projections: Array):
 	save_backup()
@@ -2721,9 +2597,7 @@ func _apply_preset_to_ball(ball_no, properties, do_save = true):
 	var bounds = get_section_bounds(section_tag)
 	if bounds.empty():
 		var msg = "No %s section found" % section_tag
-		print("[WARNING] LnzTextEdit: _apply_preset_to_ball: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _apply_preset_to_ball: " + msg, msg)
 		return
 
 	var start_line = bounds.start
@@ -2757,15 +2631,32 @@ func _apply_preset_to_ball(ball_no, properties, do_save = true):
 			if properties.has("group"): parts[6] = str(properties.group)
 			if properties.has("texture_id"): parts[7] = str(properties.texture_id)
 
-		var new_line = ""
-		for i in range(parts.size()):
-			new_line += parts[i]
-			if i < parts.size() - 1:
-				new_line += delim
+		var new_line = PoolStringArray(parts).join(delim)
 
 		set_line(line_index, new_line)
 		if do_save:
 			save_file()
+
+func _build_paintball_line(ball_no, size, pos, color, outline_color, fuzz, outline, group, texture, \
+		anchored, delim, do_round = false) -> String:
+	var line = str(ball_no) + delim
+	line += str(size) + delim
+	if do_round:
+		line += str(round(pos.x)) + delim
+		line += str(round(pos.y)) + delim
+		line += str(round(pos.z)) + delim
+	else:
+		line += str(pos.x) + delim
+		line += str(pos.y) + delim
+		line += str(pos.z) + delim
+	line += str(color) + delim
+	line += str(outline_color) + delim
+	line += str(fuzz) + delim
+	line += str(outline) + delim
+	line += str(group) + delim
+	line += str(texture) + delim
+	line += str(anchored)
+	return line
 
 func write_preset_to_ball(ball_no, properties, _write_target, should_override):
 	var applied_something = false
@@ -2781,28 +2672,18 @@ func write_preset_to_ball(ball_no, properties, _write_target, should_override):
 				return
 			applied_something = true
 			var bounds = _ensure_section_exists("[Paint Ballz]")
-			var insert_line_num = _find_insertion_line(bounds.start, bounds.end)
 
 			var delim = _detect_delimiter(bounds.start, bounds.end)
-			var new_paintball_lines = ""
+			var new_paintball_lines = []
 			for paintball_info in paintballz:
-				var pos = paintball_info.position
-				var paintball_line = str(ball_no) + delim
-				paintball_line += str(paintball_info.size) + delim
-				paintball_line += str(pos.x) + delim
-				paintball_line += str(pos.y) + delim
-				paintball_line += str(pos.z) + delim
-				paintball_line += str(paintball_info.color_index) + delim
-				paintball_line += str(paintball_info.outline_color_index) + delim
-				paintball_line += str(paintball_info.fuzz) + delim
-				paintball_line += str(paintball_info.outline) + delim
-				paintball_line += str(paintball_info.group) + delim
-				paintball_line += str(paintball_info.texture_id) + delim
-				paintball_line += str(paintball_info.anchored)
+				var paintball_line = _build_paintball_line(ball_no, paintball_info.size, paintball_info.position, \
+						paintball_info.color_index, paintball_info.outline_color_index, paintball_info.fuzz, \
+						paintball_info.outline, paintball_info.group, paintball_info.texture_id, \
+						paintball_info.anchored, delim)
 
-				new_paintball_lines += paintball_line + "\n"
+				new_paintball_lines.append(paintball_line)
 
-			_insert_text_at_cursor_at_line(insert_line_num, new_paintball_lines)
+			_append_lines_to_section("[Paint Ballz]", new_paintball_lines)
 
 	if applied_something:
 		save_file(true)
@@ -2900,12 +2781,8 @@ func _apply_bucket_to_overrides(changes: Dictionary):
 func _write_override_section(section_name: String, entries: Array, entry_type: String, batch_comment: String):
 	var bounds = get_section_bounds(section_name)
 	var section_new: bool = bounds.empty()
-	if section_new:
-		bounds = _ensure_section_exists(section_name)
-	else:
-		bounds = _ensure_section_exists(section_name)
+	bounds = _ensure_section_exists(section_name)
 	var delim = _detect_delimiter(bounds.start, bounds.end)
-	var insert_at = _find_insertion_line(bounds.start, bounds.end)
 
 	var header_comment: String = ""
 	if section_new:
@@ -2965,14 +2842,7 @@ func _write_override_section(section_name: String, entries: Array, entry_type: S
 
 		lines_to_insert.append(line_txt)
 
-	if not lines_to_insert.empty():
-		var text_to_insert = ""
-		for i in range(lines_to_insert.size()):
-			text_to_insert += str(lines_to_insert[i])
-			if i < lines_to_insert.size() - 1:
-				text_to_insert += "\n"
-		text_to_insert += "\n"
-		_insert_text_at_cursor_at_line(insert_at, text_to_insert)
+	_append_lines_to_section(section_name, lines_to_insert)
 
 func _transform_paintballz_section(transforms: Dictionary):
 	print("[STATUS] LnzTextEdit: _transform_paintballz_section: Transforming %d paintballs" % transforms.size())
@@ -3097,19 +2967,9 @@ func apply_paintballz():
 				text_to_insert += "; " + header_name + "\n"
 				var pb_lines = []
 				for pb in layer.paintballs:
-					var relative_pos_lnz = pb.relative_pos_lnz
-					var paintball_line = str(pb.base_ball_no) + delim
-					paintball_line += str(pb.diameter) + delim
-					paintball_line += str(round(relative_pos_lnz.x)) + delim
-					paintball_line += str(round(relative_pos_lnz.y)) + delim
-					paintball_line += str(round(relative_pos_lnz.z)) + delim
-					paintball_line += str(pb.color) + delim
-					paintball_line += str(pb.outline_color) + delim
-					paintball_line += str(pb.fuzz) + delim
-					paintball_line += str(pb.outline_type) + delim
-					paintball_line += str(pb.group) + delim
-					paintball_line += str(pb.texture) + delim
-					paintball_line += str(int(!pb.anchored))
+					var paintball_line = _build_paintball_line(pb.base_ball_no, pb.diameter, pb.relative_pos_lnz, \
+							pb.color, pb.outline_color, pb.fuzz, pb.outline_type, pb.group, pb.texture, \
+							int(!pb.anchored), delim, true)
 					pb_lines.append(paintball_line)
 				pb_lines.invert()
 				for line in pb_lines:
@@ -3118,20 +2978,11 @@ func apply_paintballz():
 			var paintball_lines_list = []
 			for i in range(pending_paintballs.size() - 1, -1, -1):
 				var paintball_info = pending_paintballs[i]
-				var relative_pos_lnz = paintball_info.relative_pos_lnz
 
-				var paintball_line = str(paintball_info.base_ball_no) + delim
-				paintball_line += str(paintball_info.diameter) + delim
-				paintball_line += str(round(relative_pos_lnz.x)) + delim
-				paintball_line += str(round(relative_pos_lnz.y)) + delim
-				paintball_line += str(round(relative_pos_lnz.z)) + delim
-				paintball_line += str(paintball_info.color) + delim
-				paintball_line += str(paintball_info.outline_color) + delim
-				paintball_line += str(paintball_info.fuzz) + delim
-				paintball_line += str(paintball_info.outline_type) + delim
-				paintball_line += str(paintball_info.group) + delim
-				paintball_line += str(paintball_info.texture) + delim
-				paintball_line += str(int(!paintball_info.anchored))
+				var paintball_line = _build_paintball_line(paintball_info.base_ball_no, paintball_info.diameter, \
+						paintball_info.relative_pos_lnz, paintball_info.color, paintball_info.outline_color, \
+						paintball_info.fuzz, paintball_info.outline_type, paintball_info.group, \
+						paintball_info.texture, int(!paintball_info.anchored), delim, true)
 				paintball_lines_list.append(paintball_line)
 
 			for line in paintball_lines_list:
@@ -3241,31 +3092,25 @@ func transfer_paintballs_from_lnz_to_layer(layer_name: String = "Transferred") -
 
 func _on_palette_selected(filename_without_extension):
 	save_backup()
-	var bounds = get_section_bounds("[Palette]")
+	var bounds = _ensure_section_exists("[Palette]")
+	if bounds.empty():
+		return
 	var new_line = filename_without_extension
 
-	if bounds.empty():
-		var first_section = search("[", 0, 0, 0)[SEARCH_RESULT_LINE]
-		var all_lines = get_text().split("\n")
-		all_lines.insert(first_section, "[Palette]")
-		all_lines.insert(first_section + 1, new_line)
-		text = all_lines.join("\n")
-		_set_text_preserve(text)
-	else:
-		var start_line = bounds.start
-		var end_line = bounds.end
-		var found_palette_line = false
-		for i in range(start_line, end_line):
-			var line = get_line(i).strip_edges()
-			if not line.empty() and not line.begins_with(";") and not line.begins_with("#"):
-				set_line(i, new_line)
-				found_palette_line = true
-				break
-		
-		if not found_palette_line:
-			var insert_line = _find_insertion_line(start_line, end_line)
-			_insert_text_at_cursor_at_line(insert_line, new_line)
-	
+	var start_line = bounds.start
+	var end_line = bounds.end
+	var found_palette_line = false
+	for i in range(start_line, end_line):
+		var line = get_line(i).strip_edges()
+		if not line.empty() and not line.begins_with(";") and not line.begins_with("#"):
+			set_line(i, new_line)
+			found_palette_line = true
+			break
+
+	if not found_palette_line:
+		var insert_line = _find_insertion_line(start_line, end_line)
+		_insert_text_at_cursor_at_line(insert_line, new_line)
+
 	save_file(true)
 	commit_full_snapshot("Applied Palette")
 
@@ -3301,16 +3146,9 @@ func capture_headshot():
 		var s = _pad_string_right(shot_lines[i], 24)
 		shot_lines[i] = s + shot_labels[i]
 
-	var bounds = get_section_bounds("[Head Shot]")
+	var bounds = _ensure_section_exists("[Head Shot]")
 	if bounds.empty():
-		var first_section = search("[", 0, 0, 0)[SEARCH_RESULT_LINE]
-		var all_lines = get_text().split("\n")
-		all_lines.insert(first_section, "[Head Shot]")
-		var temp = ""
-		for line in all_lines:
-			temp += line + "\n"
-		_set_text_preserve(temp)
-		bounds = get_section_bounds("[Head Shot]")
+		return
 
 	var lines = get_text().split("\n")
 
@@ -3363,36 +3201,6 @@ func capture_headshot():
 	_set_text_preserve(new_text)
 	save_file(true)
 	commit_full_snapshot("Captured Head Shot")
-
-func _apply_paintball_preset_no_save(ball_no, properties):
-	var paintballz = properties.paintballz
-	if paintballz.size() > 0:
-		if paintballz.size() > 50000:
-			printerr("[ERROR] LnzTextEdit: _apply_paintball_preset_no_save: %d paintballs exceeds 50000 limit. Aborting." % paintballz.size())
-			return
-		var bounds = _ensure_section_exists("[Paint Ballz]")
-		var insert_line_num = _find_insertion_line(bounds.start, bounds.end)
-
-		var delim = _detect_delimiter(bounds.start, bounds.end)
-		var new_paintball_lines = ""
-		for paintball_info in paintballz:
-			var pos = paintball_info.position
-			var paintball_line = str(ball_no) + delim
-			paintball_line += str(paintball_info.size) + delim
-			paintball_line += str(pos.x) + delim
-			paintball_line += str(pos.y) + delim
-			paintball_line += str(pos.z) + delim
-			paintball_line += str(paintball_info.color_index) + delim
-			paintball_line += str(paintball_info.outline_color_index) + delim
-			paintball_line += str(paintball_info.fuzz) + delim
-			paintball_line += str(paintball_info.outline) + delim
-			paintball_line += str(paintball_info.group) + delim
-			paintball_line += str(paintball_info.texture_id) + delim
-			paintball_line += str(paintball_info.anchored)
-
-			new_paintball_lines += paintball_line + "\n"
-
-		_insert_text_at_cursor_at_line(insert_line_num, new_paintball_lines)
 
 func apply_batch_moves(pending_moves: Dictionary):
 	if pending_moves.empty():
@@ -3454,7 +3262,6 @@ func apply_batch_moves(pending_moves: Dictionary):
 	if not paintball_transforms.empty():
 		_transform_paintballz_section(paintball_transforms)
 
-	var move_section_tag = "[Move]"
 	var add_ball_section_tag = "[Add Ball]"
 	
 	var move_sec = _ensure_section_exists("[Move]")
@@ -3628,7 +3435,6 @@ func set_batch_moves(moves_dict: Dictionary):
 	
 	save_backup()
 	
-	var move_section_tag = "[Move]"
 	var move_sec = _ensure_section_exists("[Move]")
 	
 	var move_start = move_sec["start"]
@@ -3665,9 +3471,7 @@ func set_batch_moves(moves_dict: Dictionary):
 			var line_txt = "%d%s%d%s%d%s%d" % [ball_no, delim, x, delim, y, delim, z]
 			new_lines_to_add.append(line_txt)
 			
-	if not new_lines_to_add.empty():
-		var insert_at = _find_insertion_line(move_start, move_end)
-		_insert_text_at_cursor_at_line(insert_at, _join_array(new_lines_to_add, "\n") + "\n")
+	_append_lines_to_section("[Move]", new_lines_to_add)
 		
 	save_file(true)
 	commit_full_snapshot("Randomized [Move] entries")
@@ -3684,10 +3488,7 @@ func write_no_texture_rotate_entry(ball_no: int) -> void:
 	if has_no_texture_rotate_entry(ball_no, bounds):
 		return
 	
-	var insert_line = _find_insertion_line(bounds.start, bounds.end)
-	
-	var line_to_insert = str(ball_no) + "\n"
-	_insert_text_at_cursor_at_line(insert_line, line_to_insert)
+	_append_lines_to_section(section_tag, [str(ball_no)])
 	save_file(true)
 	commit_full_snapshot("Added ball %d to No Texture Rotate" % ball_no)
 
@@ -3779,6 +3580,8 @@ func remove_no_texture_rotate_batch(ball_nos: Array) -> void:
 			new_lines.append(text_lines[i])
 
 	text = _join_array(new_lines, "\n")
+	save_file(true)
+	commit_full_snapshot("Batch removed %d entries from No Texture Rotate" % lines_to_remove.size())
 
 
 func write_no_texture_rotate_batch(ball_nos: Array) -> void:
@@ -3796,14 +3599,7 @@ func write_no_texture_rotate_batch(ball_nos: Array) -> void:
 		if not has_no_texture_rotate_entry(ball_no, bounds):
 			lines_to_add.append(str(ball_no))
 	
-	if not lines_to_add.empty():
-		var insert_line = _find_insertion_line(bounds.start, bounds.end)
-		var text_to_insert = ""
-
-		for entry in lines_to_add:
-			text_to_insert += entry + "\n"
-
-		_insert_text_at_cursor_at_line(insert_line, text_to_insert)
+	_append_lines_to_section(section_tag, lines_to_add)
 	
 	save_file(true)
 	commit_full_snapshot("Batch added %d entries to No Texture Rotate" % lines_to_add.size())
@@ -3836,6 +3632,7 @@ func has_no_texture_rotate_entry(ball_no: int, bounds: Dictionary) -> bool:
 ### VISUAL NODE SIGNALS ###
 # _on_Node_line_created
 # _on_Node_ball_selected
+# _section_start_from_cursor
 # _on_Node_ball_resized
 # _on_Node_ball_moved
 
@@ -3852,9 +3649,7 @@ func create_line(start_ball, end_ball, silent: bool = false):
 
 	if start_line == -1:
 		var msg = "No [Linez] section found. Cannot create line between %d and %d." % [start_ball, end_ball]
-		print("[WARNING] LnzTextEdit: _on_Node_line_created: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_Node_line_created: " + msg, msg)
 		return
 
 	var delim = _detect_delimiter(start_line, end_line)
@@ -3862,7 +3657,7 @@ func create_line(start_ball, end_ball, silent: bool = false):
 	var line_mode_settings = pet_view.line_mode_settings_instance
 	var props = line_mode_settings.get_properties()
 
-	var settings_cfg: Dictionary = LnzLiveUtils.load_config("UserSettings", "user://settings.cfg")
+	var settings_cfg: Dictionary = LnzLiveUtils.load_config("UserSettings", LnzLiveUtils.SETTINGS_PATH)
 	var use_linez_defaults: bool = settings_cfg.get("use_linez_defaults_created_addballz", false)
 
 	if use_linez_defaults:
@@ -4036,13 +3831,13 @@ func batch_duplicate_addballz_and_linez(addballs_data: Array) -> void:
 	save_file(true)
 	commit_full_snapshot("Duplicated Addballz")
 
-	var new_ball_ids: Array = []
-	for i in range(addballs_data.size()):
-		new_ball_ids.append(max_base + current_addball_count + i)
-	emit_signal("duplicated_addballs", new_ball_ids)
-
 func _on_Node_ball_selected(section, ball_no, is_addball, max_addball_no):
 	select_ball(section, ball_no, is_addball, max_addball_no)
+
+func _section_start_from_cursor(section_name: String, current_line: int) -> int:
+	var bounds = get_section_bounds(section_name)
+	var section_start = bounds.get("start", -1)
+	return current_line if section_start != -1 and current_line >= section_start else -1
 
 func select_ball(section, ball_no, is_addball, max_addball_no):
 	var actual_start_point = -1
@@ -4061,22 +3856,13 @@ func select_ball(section, ball_no, is_addball, max_addball_no):
 			actual_start_point = find_line_in_addball_section(ball_no - KeyBallsData.max_base_ball_num)
 			target_section_name = "[Add Ball]"
 		else:
-			var move_bounds = get_section_bounds("[Move]")
-			var move_start = move_bounds.get("start", -1)
-			var start_from = current_line if move_start != -1 and current_line >= move_start else -1
-			actual_start_point = find_line_in_move_section(ball_no, start_from)
+			actual_start_point = find_line_in_move_section(ball_no, _section_start_from_cursor("[Move]", current_line))
 			target_section_name = "[Move]"
 	elif section == Section.Section.PROJECT:
-		var project_bounds = get_section_bounds("[Project Ball]")
-		var project_start = project_bounds.get("start", -1)
-		var start_from = current_line if project_start != -1 and current_line >= project_start else -1
-		actual_start_point = find_line_in_project_section(ball_no, start_from)
+		actual_start_point = find_line_in_project_section(ball_no, _section_start_from_cursor("[Project Ball]", current_line))
 		target_section_name = "[Project Ball]"
 	elif section == Section.Section.LINE:
-		var linez_bounds = get_section_bounds("[Linez]")
-		var linez_start = linez_bounds.get("start", -1)
-		var start_from = current_line if linez_start != -1 and current_line >= linez_start else -1
-		actual_start_point = find_line_in_linez_section(ball_no, start_from)
+		actual_start_point = find_line_in_linez_section(ball_no, _section_start_from_cursor("[Linez]", current_line))
 		target_section_name = "[Linez]"
 	
 	if actual_start_point == -1:
@@ -4123,9 +3909,6 @@ func select_paintball(ball_no: int, flash: bool = false) -> void:
 		if is_instance_valid(ball_node):
 			ball_node.flash()
 
-func get_current_paintball_index() -> int:
-	return _current_paintball_index
-
 func _on_Node_ball_resized(ball_no: int, size_dif: int):
 	resize_ball(ball_no, size_dif)
 
@@ -4141,29 +3924,19 @@ func resize_ball(ball_no: int, size_dif: int):
 		size_field_index = 10  # 11th field is size for addballs
 	
 	var msg = "Resizing ball %d from section %s with size_dif = %d" % [ball_no, section_tag, size_dif]
-	print("[STATUS] LnzTextEdit: _on_Node_ball_resized: " + msg)
-	if console_log:
-		console_log.log_message(msg)
+	_log_status("[STATUS] LnzTextEdit: _on_Node_ball_resized: " + msg, msg)
 
 	var bounds = get_section_bounds(section_tag)
 	if bounds.empty():
 		msg = "No %s section found. Cannot resize ball %d" % [section_tag, ball_no]
-		print("[WARNING] LnzTextEdit: _on_Node_ball_resized: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_Node_ball_resized: " + msg, msg)
 		return
 
 	var start_line = bounds.start
 	var end_line = bounds.end
 
 	if is_addball:
-		var target_line = -1
-		if is_instance_valid(pet_node) and pet_node.get("lnz") != null and pet_node.lnz.get("addball_raw_to_ball_map") != null:
-			var map = pet_node.lnz.addball_raw_to_ball_map
-			for raw_idx in map:
-				if map[raw_idx] == ball_no:
-					target_line = raw_idx
-					break
+		var target_line = _find_addball_raw_idx(ball_no)
 		
 		if target_line != -1:
 			var old_line = get_line(target_line)
@@ -4220,73 +3993,49 @@ func move_ball(ball_no: int, new_pos: Vector3):
 	var delta = new_pos
 	if not is_zero_approx(proj_scale) and not is_equal_approx(proj_scale, 1.0):
 		delta = Vector3(int(round(new_pos.x / proj_scale)), int(round(new_pos.y / proj_scale)), int(round(new_pos.z / proj_scale)))
-	var section = "[Add Ball]" if is_addball else "[Move]"
-	var bounds = get_section_bounds(section)
-	var line_index = -1
-	var section_tag = "[Move]"
-	if is_addball:
-		section_tag = "[Add Ball]"
-	bounds = _ensure_section_exists(section_tag)
-	if bounds.empty():
-		if section_tag == "[Move]":
-			bounds = _ensure_section_exists("[Move]")
-		else:
-			return
-	elif not bounds.empty():
-		for i in range(bounds.start, bounds.end):
-			var parts = split_line(get_line(i))
-			if parts.size() >= 5 and parts[0].is_valid_integer() and int(parts[0]) == ball_no:
-				line_index = i
 
+	var section_tag = "[Add Ball]" if is_addball else "[Move]"
+	var bounds = _ensure_section_exists(section_tag)
+	if bounds.empty():
+		return
 	var start_line = bounds["start"]
 	var end_line = bounds["end"]
 
 	if is_addball:
-		var target_line = -1
-		if is_instance_valid(pet_node) and pet_node.get("lnz") != null and pet_node.lnz.get("addball_raw_to_ball_map") != null:
-			var map = pet_node.lnz.addball_raw_to_ball_map
-			for raw_idx in map:
-				if map[raw_idx] == ball_no:
-					target_line = raw_idx
-					break
+		if not is_instance_valid(moved_ball_node):
+			return
 
-		moved_ball_node = pet_node.ball_map.get(ball_no)
-		if moved_ball_node:
-			var parent_rot = pet_node.get_ball_rotation_bytes(moved_ball_node.base_ball_no)
-			var local_delta = LnzLiveUtils.s_rotate_point_inverse(delta, parent_rot)
+		var target_line = _find_addball_raw_idx(ball_no)
 
-			if target_line != -1:
-				var old_line = get_line(target_line)
-				var parts = split_line(old_line)
-				var lx = int(round((parts[1].to_float() if parts.size() > 1 else 0.0) + local_delta.x))
-				var ly = int(round((parts[2].to_float() if parts.size() > 2 else 0.0) + local_delta.y))
-				var lz = int(round((parts[3].to_float() if parts.size() > 3 else 0.0) + local_delta.z))
-				_modify_line_parts(target_line, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
-				save_file(true)
-				_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(target_line), target_line)
-				return
-					
+		if target_line == -1:
 			var idx = ball_no - KeyBallsData.max_base_ball_num
 			var count = 0
 			for i in range(start_line, end_line):
 				var raw = get_line(i).strip_edges()
 				if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
 				if count == idx:
-					var old_line = get_line(i)
-					var parts = split_line(raw)
-					if parts.size() >= 4:
-						var lx = int(round(parts[1].to_float() + local_delta.x))
-						var ly = int(round(parts[2].to_float() + local_delta.y))
-						var lz = int(round(parts[3].to_float() + local_delta.z))
-						_modify_line_parts(i, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
-						save_file(true)
-						_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(i), i)
+					if split_line(raw).size() >= 4:
+						target_line = i
 					break
 				count += 1
+		if target_line == -1:
+			return
+
+		# [Add Ball] offsets are stored in the base ball's rotated frame
+		var parent_rot = pet_node.get_ball_rotation_bytes(moved_ball_node.base_ball_no)
+		var local_delta = LnzLiveUtils.s_rotate_point_inverse(delta, parent_rot)
+		var old_line = get_line(target_line)
+		var parts = split_line(old_line)
+		var lx = int(round((parts[1].to_float() if parts.size() > 1 else 0.0) + local_delta.x))
+		var ly = int(round((parts[2].to_float() if parts.size() > 2 else 0.0) + local_delta.y))
+		var lz = int(round((parts[3].to_float() if parts.size() > 3 else 0.0) + local_delta.z))
+		_modify_line_parts(target_line, start_line, end_line, {1: str(lx), 2: str(ly), 3: str(lz)})
+		save_file(true)
+		_safe_commit_logical("Moved Addballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(target_line), target_line)
 	else:
-		var updated = false
 		var head_id = KeyBallsData.get_ball_id_by_name("head")
-		
+		var moves_head = KeyBallsData.get_group_balls("Head").has(ball_no)
+
 		for i in range(start_line, end_line):
 			var raw = get_line(i).strip_edges()
 			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
@@ -4294,42 +4043,30 @@ func move_ball(ball_no: int, new_pos: Vector3):
 			
 			if parts.size() >= 4 and parts[0].is_valid_integer() and parts[0].to_int() == ball_no:
 				var old_line = get_line(i)
-				
 				var nx = parts[1].to_int() + delta.x
 				var ny = parts[2].to_int() + delta.y
 				var nz = parts[3].to_int() + delta.z
-				
 				var updates = {1: str(nx), 2: str(ny), 3: str(nz)}
-				
-				if KeyBallsData.get_group_balls("Head").has(ball_no):
-					if abs(ny) > max_move_head or abs(nz) > max_move_head:
-						parts.resize(5)
-						parts[4] = str(head_id)
-						updates[4] = str(head_id)
+				if moves_head and (abs(ny) > max_move_head or abs(nz) > max_move_head):
+					updates[4] = str(head_id)
 				
 				_modify_line_parts(i, start_line, end_line, updates)
-				updated = true
 				save_file(true)
-
 				_safe_commit_logical("Moved Ballz #%d" % ball_no, section_tag, ball_no, old_line, get_line(i), i)
-				break
+				return
 
-		if not updated:
-			var nx = int(delta.x)
-			var ny = int(delta.y)
-			var nz = int(delta.z)
-			var parts = [str(ball_no), str(nx), str(ny), str(nz)]
-			
-			if KeyBallsData.get_group_balls("Head").has(ball_no):
-				if abs(ny) > max_move_head or abs(nz) > max_move_head:
-					parts.append(str(head_id))
-			
-			var delim = _detect_delimiter(start_line, end_line)
-			var line_txt = _join_array(parts, delim)
-			var insert_at = _find_insertion_line(start_line, end_line)
-			_insert_text_at_cursor_at_line(insert_at, line_txt + "\n")
-			save_file(true)
-			commit_full_snapshot("Created Move for Ballz #%d" % ball_no)
+		var nx = int(delta.x)
+		var ny = int(delta.y)
+		var nz = int(delta.z)
+		var parts = [str(ball_no), str(nx), str(ny), str(nz)]
+		if moves_head and (abs(ny) > max_move_head or abs(nz) > max_move_head):
+			parts.append(str(head_id))
+		
+		var delim = _detect_delimiter(start_line, end_line)
+		var line_txt = _join_array(parts, delim)
+		_append_lines_to_section(section_tag, [line_txt])
+		save_file(true)
+		commit_full_snapshot("Created Move for Ballz #%d" % ball_no)
 
 
 ### TOOLS MENU SIGNALS ###
@@ -4355,7 +4092,7 @@ func _on_ToolsMenu_create_addball(reference_ball, also_connect_line := false):
 	create_addball(reference_ball, also_connect_line)
 
 func _gather_addball_properties(reference_ball, addball_data, ball_data) -> Dictionary:
-	var settings: Dictionary = LnzLiveUtils.load_config("UserSettings", "user://settings.cfg")
+	var settings: Dictionary = LnzLiveUtils.load_config("UserSettings", LnzLiveUtils.SETTINGS_PATH)
 	var use_linez_defaults: bool = settings.get("use_linez_defaults_created_addballz", false)
 	
 	var props = {
@@ -4466,9 +4203,7 @@ func create_addball(reference_ball, also_connect_line := false):
 	# save_backup()
 	if reference_ball == null:
 		var msg = "No reference ball given. Cannot add new ball."
-		print("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg, msg)
 		return
 
 	var ball_no = reference_ball.ball_no
@@ -4478,15 +4213,13 @@ func create_addball(reference_ball, also_connect_line := false):
 
 	var props = _gather_addball_properties(reference_ball, addball_data, ball_data)
 
-	var section_find = search("[Add Ball]", 0, 0, 0)
-	if section_find.empty():
+	var addball_bounds = get_section_bounds("[Add Ball]")
+	if addball_bounds.empty():
 		var msg = "No [Add Ball] section found. Cannot add new ball."
-		print("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg)
-		if console_log:
-			console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: _on_ToolsMenu_add_ball: " + msg, msg)
 		return
-	var start_line = section_find[SEARCH_RESULT_LINE] + 1
-	var end_line = search("[", 0, start_line, 0)[SEARCH_RESULT_LINE]
+	var start_line = addball_bounds.start
+	var end_line = addball_bounds.end
 	var delim = _detect_delimiter(start_line, end_line)
 	var insert_line = _find_insertion_line(start_line, end_line)
 	var addball_count = 0
@@ -4622,6 +4355,7 @@ func unomit_ball(ball_no: int):
 		
 		i += 1
 
+# TBD: batch-omit balls (add to [Omissions], comment their [Linez]); no callers yet
 func batch_omit_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4664,6 +4398,7 @@ func batch_omit_balls(ball_ids: Array) -> void:
 		save_file(true)
 		commit_full_snapshot("Omitted Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
+# TBD: batch-unomit balls (remove from [Omissions], uncomment their [Linez]); no callers yet
 func batch_unomit_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4702,6 +4437,7 @@ func batch_unomit_balls(ball_ids: Array) -> void:
 			i += 1
 	commit_full_snapshot("Unomitted Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
+# TBD: batch-delete addballs via _addball_deletion_text_batch; no callers yet
 func batch_delete_addballs(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4722,6 +4458,7 @@ func batch_delete_addballs(ball_ids: Array) -> void:
 	save_file(true)
 	commit_full_snapshot("Deleted Addballz %s" % LnzLiveUtils.format_ball_ranges(addball_ids))
 
+# TBD: comment [Linez] lines for a list of balls; no callers yet
 func batch_comment_linez_for_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4745,6 +4482,7 @@ func batch_comment_linez_for_balls(ball_ids: Array) -> void:
 		save_file(true)
 		commit_full_snapshot("Commented Linez for Ballz %s" % LnzLiveUtils.format_ball_ranges(ball_ids))
 
+# TBD: uncomment [Linez] lines for a list of balls; no callers yet
 func batch_uncomment_linez_for_balls(ball_ids: Array) -> void:
 	if ball_ids.empty():
 		return
@@ -4855,12 +4593,6 @@ func _expand_exclusion_list_with_addballs(base_list: Array) -> Array:
 		count += 1
 	return result
 
-func _get_valid_line_parts(line_index: int) -> Array:
-	var line = get_line(line_index).strip_edges()
-	if line.empty() or line.begins_with(";") or line.begins_with("[") or line.begins_with("#"):
-		return []
-	return split_line(line)
-
 func _swap_array_elements(array: Array, idx1: int, idx2: int):
 	var temp = array[idx1]
 	array[idx1] = array[idx2]
@@ -4924,25 +4656,59 @@ func _is_same_decade(color_a_str: String, color_b_str: String) -> bool:
 	var b = int(color_b_str) / 10
 	return a == b
 
-func _apply_multi_color_recolor(parts: Array, recolor_rules: Array, color_indices: Array, info_dict) -> Dictionary:
+func _apply_multi_color_recolor(parts: Array, recolor_rules: Array, color_indices: Array, info_dict, is_outline: bool = false) -> Dictionary:
 	var updates = {}
 	for ci in color_indices:
 		if ci >= parts.size(): continue
 		var current_color = parts[ci]
-		var new_color = _resolve_recolor(current_color, false, recolor_rules, info_dict, "")
+		var new_color = _resolve_recolor(current_color, is_outline, recolor_rules, info_dict, "")
 		if new_color != null:
 			updates[ci] = new_color
 	return updates
 
-func _apply_multi_color_recolor_outline(parts: Array, recolor_rules: Array, color_indices: Array, info_dict) -> Dictionary:
-	var updates = {}
-	for ci in color_indices:
-		if ci >= parts.size(): continue
-		var current_color = parts[ci]
-		var new_color = _resolve_recolor(current_color, true, recolor_rules, info_dict, "")
-		if new_color != null:
-			updates[ci] = new_color
-	return updates
+func _recolor_section(section_name: String, recolor_rules: Array, info_dict, spec: Dictionary) -> void:
+	var bounds = get_section_bounds(section_name)
+	if bounds.empty():
+		return
+	var delim = _detect_delimiter(bounds.start, bounds.end)
+	var color_idx: int = spec.get("color_idx", -1)
+	var outline_idx: int = spec.get("outline_idx", -1)
+	var texture_idx: int = spec.get("texture_idx", -1)
+	var extra_color_idx: int = spec.get("extra_color_idx", -1)
+	var color_indices: Array = spec.get("color_indices", [])
+	var is_outline: bool = spec.get("is_outline", false)
+	var min_parts: int = spec.get("min_parts", 1)
+	var exclude_balls: Array = spec.get("exclude_balls", [])
+	var exclude_by_position: bool = spec.get("exclude_by_position", false)
+	var count: int = 0
+	for i in range(bounds.start, bounds.end):
+		var line = get_line(i).strip_edges()
+		if line.empty() or line.begins_with(";") or line.begins_with("["):
+			continue
+		if exclude_by_position:
+			if exclude_balls.has(count):
+				count += 1
+				continue
+		var parts = split_line(line)
+		if parts.size() < min_parts:
+			if exclude_by_position:
+				count += 1
+			continue
+		if not exclude_by_position and not exclude_balls.empty() and parts.size() > 0 and int(parts[0]) in exclude_balls:
+			continue
+		var updates = {}
+		if not color_indices.empty():
+			updates = _apply_multi_color_recolor(parts, recolor_rules, color_indices, info_dict, is_outline)
+		else:
+			updates = _apply_recolor_rules_to_parts(parts, recolor_rules, color_idx, outline_idx, texture_idx, info_dict)
+			if extra_color_idx != -1:
+				var extra_updates = _apply_recolor_rules_to_parts(parts, recolor_rules, extra_color_idx, -1, texture_idx, info_dict)
+				for key in extra_updates:
+					updates[key] = extra_updates[key]
+		if not updates.empty():
+			set_line(i, _update_fields(parts, updates, delim))
+		if exclude_by_position:
+			count += 1
 
 func _on_ToolsMenu_recolor(all_recolor_info: Dictionary):
 	save_backup()
@@ -4956,142 +4722,41 @@ func _on_ToolsMenu_recolor(all_recolor_info: Dictionary):
 			if n in balls_to_exclude:
 				balls_to_exclude.erase(n)
 
-	# [Ballz Info] - color=0, outline=1, texture=7
 	if all_recolor_info.balls_fill or all_recolor_info.balls_outline:
-		var bounds = get_section_bounds("[Ballz Info]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				if _idx_in_list(count, balls_to_exclude):
-					count += 1
-					continue
-				var parts = split_line(line)
-				if parts.size() < 8:
-					count += 1
-					continue
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 0, 1, 7, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Ballz Info]", recolor_rules, all_recolor_info, {
+			"color_idx": 0, "outline_idx": 1, "texture_idx": 7,
+			"min_parts": 8, "exclude_balls": balls_to_exclude, "exclude_by_position": true
+		})
+		_recolor_section("[Add Ball]", recolor_rules, all_recolor_info, {
+			"color_idx": 4, "outline_idx": 5, "texture_idx": 13,
+			"min_parts": 6, "exclude_balls": balls_to_exclude
+		})
 
-	# [Add Ball] - color=4, outline=5, texture=13
-	if all_recolor_info.balls_fill or all_recolor_info.balls_outline:
-		var bounds = get_section_bounds("[Add Ball]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 6 or int(parts[0]) in balls_to_exclude:
-					count += 1
-					continue
-				var texture_idx = 13 if parts.size() > 13 else -1
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 4, 5, texture_idx, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
-
-	# [Paint Ballz] - color=5, outline=6, texture=10
 	if all_recolor_info.paintballs_fill or all_recolor_info.paintballs_outline:
-		var bounds = get_section_bounds("[Paint Ballz]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 11 or int(parts[0]) in balls_to_exclude:
-					count += 1
-					continue
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 5, 6, 10, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Paint Ballz]", recolor_rules, all_recolor_info, {
+			"color_idx": 5, "outline_idx": 6, "texture_idx": 10,
+			"min_parts": 11, "exclude_balls": balls_to_exclude
+		})
 
-	# [Linez] - main=3 (fill), left=4 (outline), right=5 (outline)
 	if all_recolor_info.lines_fill:
-		var bounds = get_section_bounds("[Linez]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 6:
-					count += 1
-					continue
-				var updates = _apply_multi_color_recolor(parts, recolor_rules, [3], all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Linez]", recolor_rules, all_recolor_info, {
+			"color_indices": [3], "min_parts": 6
+		})
 
 	if all_recolor_info.lines_outline:
-		var bounds = get_section_bounds("[Linez]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 6:
-					count += 1
-					continue
-				var updates = _apply_multi_color_recolor_outline(parts, recolor_rules, [4, 5], all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
+		_recolor_section("[Linez]", recolor_rules, all_recolor_info, {
+			"color_indices": [4, 5], "is_outline": true, "min_parts": 6
+		})
 
-	# [Polygons] - main=4, left=5, right=6, texture=8
 	if all_recolor_info.polygons_fill or all_recolor_info.polygons_outline:
-		var bounds = get_section_bounds("[Polygons]")
-		if not bounds.empty():
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var line = get_line(i).strip_edges()
-				if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-				var parts = split_line(line)
-				if parts.size() < 5:
-					count += 1
-					continue
-				var texture_idx = 8 if parts.size() > 8 else -1
-				var updates = _apply_recolor_rules_to_parts(parts, recolor_rules, 4, 5, texture_idx, all_recolor_info)
-				if not updates.empty():
-					var delim = _detect_delimiter(bounds.start, bounds.end)
-					set_line(i, _update_fields(parts, updates, delim))
-				count += 1
-				# Also apply to right edge if it exists
-				if parts.size() > 6:
-					var updates2 = _apply_recolor_rules_to_parts(parts, recolor_rules, 6, -1, texture_idx, all_recolor_info)
-					if not updates2.empty():
-						var delim = _detect_delimiter(bounds.start, bounds.end)
-						set_line(i, _update_fields(parts, updates2, delim))
-				count += 1
+		_recolor_section("[Polygons]", recolor_rules, all_recolor_info, {
+			"color_idx": 4, "outline_idx": 5, "texture_idx": 8, "extra_color_idx": 6, "min_parts": 5
+		})
 
-	# [256 Eyelid Color] - left=0, right=1 (no texture)
-	var eyelid_bounds = get_section_bounds("[256 Eyelid Color]")
-	if not eyelid_bounds.empty():
-		var count = 0
-		for i in range(eyelid_bounds.start, eyelid_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-			var parts = split_line(line)
-			if parts.size() < 2:
-				count += 1
-				continue
-			var updates = _apply_multi_color_recolor(parts, recolor_rules, [0, 1], all_recolor_info)
-			if not updates.empty():
-				var delim = _detect_delimiter(eyelid_bounds.start, eyelid_bounds.end)
-				set_line(i, _update_fields(parts, updates, delim))
-			count += 1
-				
+	_recolor_section("[256 Eyelid Color]", recolor_rules, all_recolor_info, {
+		"color_indices": [0, 1], "min_parts": 2
+	})
+
 	save_file(true)
 	commit_full_snapshot("Performed Color Swap")
 
@@ -5100,38 +4765,9 @@ func _on_ToolsMenu_apply_global_fuzz(fuzz):
 	var balls_to_exclude: Array = _get_omitted_balls()
 	balls_to_exclude.append_array(KeyBallsData.get_fuzz_exclusions(KeyBallsData.species))
 
-	# [Ballz Info] — field index 3
-	_for_each_matching_line_in_section_with_field("[Ballz Info]", -1, 3, balls_to_exclude, str(fuzz))
-
-	# [Add Ball] — field index 7
-	var addball_bounds = get_section_bounds("[Add Ball]")
-	if not addball_bounds.empty():
-		var delim = _detect_delimiter(addball_bounds.start, addball_bounds.end)
-		var count = 0
-		for i in range(addball_bounds.start, addball_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";"): continue
-			var addball_id = KeyBallsData.max_base_ball_num + count
-			var parts = split_line(line)
-			if parts.size() > 7 and not (addball_id in balls_to_exclude):
-				parts[7] = str(fuzz)
-				set_line(i, _join_array(parts, delim))
-			count += 1
-
-	# [Linez] — field index 2, check both start/end balls
-	var linez_bounds = get_section_bounds("[Linez]")
-	if not linez_bounds.empty():
-		var delim = _detect_delimiter(linez_bounds.start, linez_bounds.end)
-		for i in range(linez_bounds.start, linez_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";"): continue
-			var parts = split_line(line)
-			if parts.size() > 2:
-				var b1 = int(parts[0])
-				var b2 = int(parts[1])
-				if not (b1 in balls_to_exclude or b2 in balls_to_exclude):
-					parts[2] = str(fuzz)
-					set_line(i, _join_array(parts, delim))
+	_for_each_matching_line_in_section_with_field("[Ballz Info]", 3, balls_to_exclude, str(fuzz))
+	_for_each_matching_line_in_section_with_field("[Add Ball]", 7, balls_to_exclude, str(fuzz))
+	_for_each_matching_line_in_section_with_field("[Linez]", 2, balls_to_exclude, str(fuzz))
 
 	save_file(true)
 	commit_full_snapshot("Applied Global Fuzz: " + str(fuzz))
@@ -5179,7 +4815,7 @@ func _apply_section_colors(section_name: String, color_field: int, outline_field
 		if is_addball:
 			check_id += KeyBallsData.max_base_ball_num
 			
-		var in_list = _idx_in_list(check_id, target_list)
+		var in_list = target_list.has(check_id)
 		var should_skip = false
 		
 		if filter_mode == FilterMode.EXCLUDE and in_list:
@@ -5215,17 +4851,11 @@ func _apply_color_to_section_addball_with_filter(section_name: String, color_fie
 ### MIRRORING & SYMMETRY ###
 # _mirror_l_to_r_full
 # _mirror_l_to_r_ball
-# _build_ball_map_for_mirror
 # _get_mirrored_counterpart
-# _process_section_for_mirror
 # _process_move_section_for_mirror
 # _process_linez_line_for_mirror
 # _process_paintball_line_for_mirror
 # _mirror_ball_attributes
-# _mirror_move_processor
-# _mirror_linez_processor
-# _mirror_projection_processor
-# _mirror_paintball_processor
 
 func _find_duplicate_addball_id(target_base: int, target_pos: Vector3) -> int:
 	var bounds = get_section_bounds("[Add Ball]")
@@ -5356,8 +4986,6 @@ func _mirror_l_to_r_full(reverse: bool = false):
 		elif parts.size() > 0:
 			var base_ball = parts[0].to_int()
 			var x_pos = parts[1].to_float() if parts.size() > 1 else 0.0
-			var base_size: float = parts[4].to_float() if parts.size() > 4 else 0.0
-			var addball_size: float = parts[4].to_float() if parts.size() > 4 else 0.0
 			is_source = _is_ball_on_source_side(base_ball, source_list, source_addballs_found, middle_balls_list, x_pos, reverse)
 		
 		if is_source:
@@ -5588,15 +5216,9 @@ func _mirror_l_to_r_full(reverse: bool = false):
 						final_paint_lines_to_append.append(new_sig)
 						existing_paint_sigs[new_sig] = true
 
-	if !final_addball_lines_to_append.empty():
-		var bounds_ab = get_section_bounds("[Add Ball]")
-		var ins_line = _find_insertion_line(bounds_ab.start, bounds_ab.end)
-		_insert_text_at_cursor_at_line(ins_line, _join_array(final_addball_lines_to_append, "\n") + "\n")
-		
-	if !final_linez_lines_to_append.empty():
-		var bounds_l = get_section_bounds("[Linez]")
-		var ins_line = _find_insertion_line(bounds_l.start, bounds_l.end)
-		_insert_text_at_cursor_at_line(ins_line, _join_array(final_linez_lines_to_append, "\n") + "\n")
+	_append_lines_to_section("[Add Ball]", final_addball_lines_to_append)
+
+	_append_lines_to_section("[Linez]", final_linez_lines_to_append)
 
 	if !final_move_lines.empty():
 		_replace_section_content("[Move]", final_move_lines)
@@ -5604,10 +5226,7 @@ func _mirror_l_to_r_full(reverse: bool = false):
 	if !final_proj_lines.empty():
 		_replace_section_content("[Project Ball]", final_proj_lines)
 
-	if !final_paint_lines_to_append.empty():
-		var bounds_p = get_section_bounds("[Paint Ballz]")
-		var ins_line = _find_insertion_line(bounds_p.start, bounds_p.end)
-		_insert_text_at_cursor_at_line(ins_line, _join_array(final_paint_lines_to_append, "\n") + "\n")
+	_append_lines_to_section("[Paint Ballz]", final_paint_lines_to_append)
 
 	# [Polygons]
 	var final_poly_lines_to_append = []
@@ -5678,17 +5297,14 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 
 	if target_ball_no >= KeyBallsData.max_base_ball_num:
 		var err_msg = "[LNZ EDIT] Copy-Mirror is only supported for base ballz (0-%d)" % (KeyBallsData.max_base_ball_num - 1)
-		print(err_msg)
-		if console_log:
-			console_log.log_message(err_msg)
+		_log_status(err_msg)
 		return
 
 	var mirrored_ball_no = find_mirrored_ball(target_ball_no)
 	var is_mirrored = mirrored_ball_no != target_ball_no
 	if !is_mirrored:
-		print("[LNZ EDIT] Ballz #%d is a center ball, so mirroring Addballz/Linez/Paintballz to itself" % target_ball_no)
-		if console_log:
-			console_log.log_message("[LNZ EDIT] Ballz #%d is a center ball, so mirroring Addballz/Linez/Paintballz to itself" % target_ball_no)
+		_log_status("[LNZ EDIT] Ballz #%d is a center ball, so mirroring Addballz/Linez/Paintballz to itself"
+				% target_ball_no)
 
 	var omitted_balls = _get_omitted_balls()
 
@@ -5734,9 +5350,7 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 				continue
 
 			if omitted_balls.has(current_addball_no):
-				print("[LNZ EDIT] Skipping Addballz #%d because it is in [Omissions]" % current_addball_no)
-				if console_log:
-					console_log.log_message("[LNZ EDIT] Skipping Addballz #%d because it is in [Omissions]" % current_addball_no)
+				_log_status("[LNZ EDIT] Skipping Addballz #%d because it is in [Omissions]" % current_addball_no)
 				data_idx += 1
 				continue
 
@@ -5760,9 +5374,7 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 			new_addball_no += 1
 			data_idx += 1
 			
-		if !new_addball_lines.empty():
-			var insert_line = _find_insertion_line(addball_bounds.start, addball_bounds.end)
-			_insert_text_at_cursor_at_line(insert_line, _join_array(new_addball_lines, "\n") + "\n")
+		_append_lines_to_section("[Add Ball]", new_addball_lines)
 
 	var associated_left_balls = [target_ball_no] + temp_addball_map.keys()
 
@@ -5791,9 +5403,7 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 					comment = " ; AUTO-MIRROR src: " + str(target_ball_no)
 				new_lines.append(_join_array(processed_line, delim) + comment)
 		
-		if !new_lines.empty():
-			var insert_line = _find_insertion_line(bounds.start, bounds.end)
-			_insert_text_at_cursor_at_line(insert_line, _join_array(new_lines, "\n") + "\n")
+		_append_lines_to_section(section_name, new_lines)
 
 	# [Polygons]
 	var poly_bounds = get_section_bounds("[Polygons]")
@@ -5866,145 +5476,21 @@ func _mirror_l_to_r_ball(target_ball_no: int):
 					new_poly_lines.append(new_line)
 					existing_poly_sigs[new_line] = true
 		
-		if !new_poly_lines.empty():
-			var poly_bounds2 = get_section_bounds("[Polygons]")
-			var insert_line = _find_insertion_line(poly_bounds2.start, poly_bounds2.end)
-			_insert_text_at_cursor_at_line(insert_line, _join_array(new_poly_lines, "\n") + "\n")
+		_append_lines_to_section("[Polygons]", new_poly_lines)
 
 	# [Move]
 	if is_mirrored:
 		_process_move_section_for_mirror(target_ball_no, mirrored_ball_no)
 
-	print("[LNZ EDIT] Performed Mirror-Copy for Ballz #%dto its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no])
-	if console_log:
-		console_log.log_message("[LNZ EDIT] Performed Mirror-Copy for Ballz #%d to its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no])
+	_log_status("[LNZ EDIT] Performed Mirror-Copy for Ballz #%dto its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no], "[LNZ EDIT] Performed Mirror-Copy for Ballz #%d to its mirror Ballz #%d" % [target_ball_no, mirrored_ball_no])
 	save_file(true)
 	commit_full_snapshot("Mirrored Ballz #%d to #%d" % [target_ball_no, mirrored_ball_no])
-
-func _build_ball_map_for_mirror(left_balls_list: Array, middle_balls_list: Array, right_balls_list: Array) -> Dictionary:
-	var new_ball_map = {}
-	var ballz_bounds = get_section_bounds("[Ballz Info]")
-	var delim = _detect_delimiter(ballz_bounds.start, ballz_bounds.end)
-
-	for i in range(ballz_bounds.start, ballz_bounds.end):
-		var line = get_line(i).strip_edges()
-		if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-
-		var ball_no = _get_line_no_from_line_index(i, "[Ballz Info]")
-		if ball_no == -1: continue
-
-		var entry = {"line": line, "new_ball_no": ball_no, "corresponding_ball": null}
-
-		if ball_no in left_balls_list:
-			var right_ball_no = get_corresponding_right_ball(ball_no)
-			entry.corresponding_ball = right_ball_no
-
-			var parts = split_line(line)
-			var mirrored_attrs = _mirror_ball_attributes(parts, false)
-			var mirrored_line = _update_fields(parts, mirrored_attrs, delim)
-
-			var right_ball_line_idx = find_line_in_ball_section(right_ball_no)
-			set_line(right_ball_line_idx, mirrored_line)
-
-			new_ball_map[right_ball_no] = {"line": mirrored_line, "corresponding_ball": ball_no, "new_ball_no": right_ball_no}
-
-		new_ball_map[ball_no] = entry
-
-	# Process Addballz
-	var addball_bounds = get_section_bounds("[Add Ball]")
-	if !addball_bounds.empty():
-		var delim_addball = _detect_delimiter(addball_bounds.start, addball_bounds.end)
-		var current_addball_no = KeyBallsData.max_base_ball_num
-		var new_ball_count = KeyBallsData.max_base_ball_num
-		var balls_to_add_temp = []
-
-		for i in range(addball_bounds.start, addball_bounds.end):
-			var line = get_line(i).strip_edges()
-			if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-
-			var parts = split_line(line)
-			var base_ball = parts[0].to_int()
-
-			if base_ball in right_balls_list:
-				# Skip right-side addballs; they will be created by mirroring left-side ones.
-				current_addball_no += 1
-				continue
-
-			var is_left_side = base_ball in left_balls_list
-			var is_center_side = base_ball in middle_balls_list
-			var x_pos = parts[1].to_float()
-
-			if is_left_side or (is_center_side and x_pos >= 0):
-				# This is a left or center-left addball that needs to be kept and mirrored.
-				new_ball_map[current_addball_no] = {"line": line, "new_ball_no": new_ball_count}
-				if is_left_side:
-					left_balls_list.append(current_addball_no)
-				new_ball_count += 1
-
-				var mirrored_attrs = _mirror_ball_attributes(parts, true)
-				var mirrored_line_parts = split_line(line)
-
-				var right_base_ball = get_corresponding_right_ball(base_ball)
-				mirrored_line_parts[0] = str(right_base_ball)
-				mirrored_line_parts[1] = mirrored_attrs[1]
-				if mirrored_attrs.has(9):
-					mirrored_line_parts[9] = mirrored_attrs[9]
-
-				var mirrored_line = _join_array(mirrored_line_parts, delim_addball)
-				balls_to_add_temp.append({"line": mirrored_line, "corresponding_ball": current_addball_no})
-
-			elif is_center_side and x_pos < 0:
-				# This is a right-side addball on a center ball; skip it.
-				pass
-
-			else: # Is a center ball with x_pos = 0 or a utility addball
-				new_ball_map[current_addball_no] = {"line": line, "new_ball_no": new_ball_count}
-				middle_balls_list.append(current_addball_no)
-				new_ball_count += 1
-
-			current_addball_no += 1
-
-		# Add the newly created mirrored addballs to the map
-		var max_current_ball = new_ball_map.keys().max()
-		if max_current_ball == null:
-			max_current_ball = KeyBallsData.max_base_ball_num - 1
-			
-		var add_count = max_current_ball + 1
-		
-		for b in balls_to_add_temp:
-			b.new_ball_no = new_ball_count
-			new_ball_map[add_count] = b
-			new_ball_map[b.corresponding_ball].corresponding_ball = add_count
-			add_count += 1
-			new_ball_count += 1
-
-	return new_ball_map
 
 func _get_mirrored_counterpart(ball: int, target: int, mirrored: int, temp_map: Dictionary) -> int:
 	if ball == target: return mirrored
 	if temp_map.has(ball): return temp_map[ball]
 	if ball < KeyBallsData.max_base_ball_num: return find_mirrored_ball(ball)
 	return ball
-
-func _process_section_for_mirror(section_name: String, line_processor, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary) -> Array:
-	var results = []
-	var bounds = get_section_bounds(section_name)
-	if bounds.empty():
-		return results
-
-	var delim = _detect_delimiter(bounds.start, bounds.end)
-
-	for i in range(bounds.start, bounds.end):
-		var line = get_line(i).strip_edges()
-		if line.empty() or line.begins_with(";") or line.begins_with("["): continue
-
-		var parts = split_line(line)
-		if parts.empty(): continue
-
-		var processed_lines = line_processor.call_func(parts, left_balls_list, middle_balls_list, ball_map, delim)
-		results.append_array(processed_lines)
-
-	return results
 
 func _process_move_section_for_mirror(target_ball_no: int, mirrored_ball_no: int):
 	var move_bounds = get_section_bounds("[Move]")
@@ -6044,10 +5530,7 @@ func _process_move_section_for_mirror(target_ball_no: int, mirrored_ball_no: int
 			cut()
 
 		if !new_mirrored_line.empty():
-			move_bounds = get_section_bounds("[Move]")
-			
-			var insert_line = _find_insertion_line(move_bounds.start, move_bounds.end)
-			_insert_text_at_cursor_at_line(insert_line, new_mirrored_line + "\n")
+			_append_lines_to_section("[Move]", [new_mirrored_line])
 
 func _process_linez_line_for_mirror(parts: Array, target_ball_no: int, mirrored_ball_no: int, associated_left_balls: Array, temp_addball_map: Dictionary) -> Array:
 	if parts.size() < 2:
@@ -6098,10 +5581,6 @@ func _is_ball_on_source_side(ball: int, source_list: Array, source_addballs_foun
 		return abs(x_pos) > MIRROR_TOLERANCE
 	return false
 
-func _get_mirror_direction(reverse: bool) -> String:
-	if reverse: return "left"
-	return "right"
-
 func _mirror_ball_attributes(parts: Array, is_addball: bool) -> Dictionary:
 	var mirrored_parts = {}
 	var outline_index = 4 if !is_addball else 9
@@ -6117,254 +5596,11 @@ func _mirror_ball_attributes(parts: Array, is_addball: bool) -> Dictionary:
 
 	return mirrored_parts
 
-func _mirror_move_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var move_ball = parts[0].to_int()
-
-	if move_ball in left_balls_list:
-		processed_lines.append(_join_array(parts, delim)) # Keep original
-
-		var mirrored_parts = parts
-		mirrored_parts[0] = str(get_corresponding_right_ball(move_ball))
-		mirrored_parts[1] = str(parts[1].to_float() * -1.0)
-		if parts.size() > 4:
-			mirrored_parts[4] = str(find_mirrored_ball(parts[4].to_int()))
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	elif move_ball in middle_balls_list:
-		processed_lines.append(_join_array(parts, delim))
-
-	return processed_lines
-
-func _mirror_linez_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var start_ball = parts[0].to_int()
-	var end_ball = parts[1].to_int()
-
-	if not ball_map.has(start_ball) or not ball_map.has(end_ball):
-		return [] # Skip lines with balls that were removed
-
-	var is_left = start_ball in left_balls_list or end_ball in left_balls_list
-	var is_middle = start_ball in middle_balls_list and end_ball in middle_balls_list
-
-	# Update original line with new ball numbers
-	var updated_parts = parts
-	updated_parts[0] = str(ball_map[start_ball].new_ball_no)
-	updated_parts[1] = str(ball_map[end_ball].new_ball_no)
-	processed_lines.append(_join_array(updated_parts, delim))
-
-	if is_left:
-		# Create mirrored line
-		var mirrored_parts = Array(parts)
-		var mirrored_start = ball_map.get(start_ball, {}).get("corresponding_ball", ball_map[start_ball].new_ball_no)
-		var mirrored_end = ball_map.get(end_ball, {}).get("corresponding_ball", ball_map[end_ball].new_ball_no)
-
-		mirrored_parts[0] = str(mirrored_start)
-		mirrored_parts[1] = str(mirrored_end)
-		
-		if mirrored_parts.size() > 5:
-			_swap_array_elements(mirrored_parts, 4, 5)
-
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	return processed_lines
-
-func _mirror_projection_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var base_ball = parts[0].to_int()
-	var move_ball = parts[1].to_int()
-
-	# Remap original line
-	var updated_parts = parts
-	updated_parts[0] = str(ball_map.get(base_ball, {"new_ball_no": base_ball}).new_ball_no)
-	updated_parts[1] = str(ball_map.get(move_ball, {"new_ball_no": move_ball}).new_ball_no)
-	processed_lines.append(_join_array(updated_parts, delim))
-
-	if move_ball in left_balls_list:
-		var mirrored_parts = Array(parts)
-		mirrored_parts[0] = str(find_mirrored_ball(base_ball))
-		mirrored_parts[1] = str(find_mirrored_ball(move_ball))
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	return processed_lines
-
-func _mirror_paintball_processor(parts: Array, left_balls_list: Array, middle_balls_list: Array, ball_map: Dictionary, delim: String) -> Array:
-	var processed_lines = []
-	var base_ball = parts[0].to_int()
-	var x_pos = parts[2].to_float()
-
-	if not ball_map.has(base_ball):
-		return []
-
-	# Update original line
-	var updated_parts = parts
-	updated_parts[0] = str(ball_map[base_ball].new_ball_no)
-	processed_lines.append(_join_array(updated_parts, delim))
-
-	if base_ball in left_balls_list or (base_ball in middle_balls_list and x_pos > 0):
-		# Create mirrored line
-		var mirrored_parts = Array(parts)
-		mirrored_parts[0] = str(find_mirrored_ball(base_ball))
-		mirrored_parts[2] = str(x_pos * -1.0)
-		processed_lines.append(_join_array(mirrored_parts, delim))
-
-	return processed_lines
-
 ### BATCH OPERATIONS ###
 
 ### HELPER FUNCTIONS ###
 
-func _for_each_matching_line_in_section(section_name: String, ball_no: int, callback) -> void:
-	var bounds = get_section_bounds(section_name)
-	if bounds.empty():
-		return
-
-	var delim = _detect_delimiter(bounds.start, bounds.end)
-	var matched = false
-
-	if section_name == "[Ballz Info]":
-		var line_idx = find_line_in_ball_section(ball_no)
-		if line_idx != -1:
-			var line = get_line(line_idx).strip_edges()
-			var parts = split_line(line)
-			if not parts.empty():
-				callback.call(line_idx, parts, delim)
-				matched = true
-
-	elif section_name == "[Add Ball]":
-		var target_ball_no = ball_no
-		var map_matched = false
-		if is_instance_valid(pet_node) and pet_node.get("lnz") != null and pet_node.lnz.get("addball_raw_to_ball_map") != null:
-			var map = pet_node.lnz.addball_raw_to_ball_map
-			for raw_idx in map:
-				if map[raw_idx] == target_ball_no:
-					var raw_line = get_line(raw_idx).strip_edges()
-					if raw_line != "" and not raw_line.begins_with(";") and not raw_line.begins_with("#"):
-						var parts = split_line(raw_line)
-						if not parts.empty():
-							callback.call(raw_idx, parts, delim)
-							matched = true
-							map_matched = true
-					break
-		
-		if not map_matched:
-			var idx = ball_no - KeyBallsData.max_base_ball_num
-			var count = 0
-			for i in range(bounds.start, bounds.end):
-				var raw = get_line(i).strip_edges()
-				if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-				if count == idx:
-					var parts = split_line(raw)
-					if not parts.empty():
-						callback.call(i, parts, delim)
-						matched = true
-					break
-				count += 1
-
-	elif section_name == "[Move]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 0 and parts[0].to_int() == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Paint Ballz]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 0 and parts[0].to_int() == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Linez]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() >= 2 and (parts[0].to_int() == ball_no or parts[1].to_int() == ball_no):
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Polygons]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() >= 4 and (ball_no in [parts[0].to_int(), parts[1].to_int(), parts[2].to_int(), parts[3].to_int()]):
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Omissions]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with("[") or raw.begins_with("#"): continue
-			if raw.to_int() == ball_no:
-				var parts = Array([str(ball_no)])
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Ball Size Override]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 0 and parts[0].to_int() == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Fuzz Override]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 0 and parts[0].to_int() == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Color Info Override]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 0 and parts[0].to_int() == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Outline Color Override]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 0 and parts[0].to_int() == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Add Ball Override]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			var rel = parts[0].to_int()
-			if rel + KeyBallsData.max_base_ball_num == ball_no:
-				callback.call(i, parts, delim)
-				matched = true
-
-	elif section_name == "[Project Ball]":
-		for i in range(bounds.start, bounds.end):
-			var raw = get_line(i).strip_edges()
-			if raw == "" or raw.begins_with(";") or raw.begins_with("#"): continue
-			var parts = split_line(raw)
-			if parts.size() > 1 and (parts[0].to_int() == ball_no or parts[1].to_int() == ball_no):
-				callback.call(i, parts, delim)
-				matched = true
-
-	if not matched:
-		print("[WARNING] LnzTextEdit: _for_each_matching_line_in_section: no matching line found for ball %d in %s" % [ball_no, section_name])
-
-func _for_each_matching_line_in_section_with_field(section_name: String, ball_no: int, field_idx: int, exclude_list: Array, value: String) -> void:
+func _for_each_matching_line_in_section_with_field(section_name: String, field_idx: int, exclude_list: Array, value: String) -> void:
 	var bounds = get_section_bounds(section_name)
 	if bounds.empty(): return
 	var delim = _detect_delimiter(bounds.start, bounds.end)
@@ -6375,7 +5611,22 @@ func _for_each_matching_line_in_section_with_field(section_name: String, ball_no
 			var line = get_line(i).strip_edges()
 			if line.empty() or line.begins_with(";") or line.begins_with("["): continue
 			var ball_no_check = count
-			if _idx_in_list(ball_no_check, exclude_list):
+			if exclude_list.has(ball_no_check):
+				count += 1
+				continue
+			var parts = split_line(line)
+			if parts.size() > field_idx:
+				parts[field_idx] = value
+				set_line(i, _join_array(parts, delim))
+			count += 1
+
+	elif section_name == "[Add Ball]":
+		var count = 0
+		for i in range(bounds.start, bounds.end):
+			var line = get_line(i).strip_edges()
+			if line.empty() or line.begins_with(";") or line.begins_with("["): continue
+			var addball_id = KeyBallsData.max_base_ball_num + count
+			if exclude_list.has(addball_id):
 				count += 1
 				continue
 			var parts = split_line(line)
@@ -6389,7 +5640,7 @@ func _for_each_matching_line_in_section_with_field(section_name: String, ball_no
 			var line = get_line(i).strip_edges()
 			if line.empty() or line.begins_with(";"): continue
 			var parts = split_line(line)
-			if parts.size() > 0 and _idx_in_list(parts[0].to_int(), exclude_list): continue
+			if parts.size() > 0 and exclude_list.has(parts[0].to_int()): continue
 			if parts.size() > field_idx:
 				parts[field_idx] = value
 				set_line(i, _join_array(parts, delim))
@@ -6399,7 +5650,7 @@ func _for_each_matching_line_in_section_with_field(section_name: String, ball_no
 			var line = get_line(i).strip_edges()
 			if line.empty() or line.begins_with(";"): continue
 			var parts = split_line(line)
-			if parts.size() >= 2 and (_idx_in_list(parts[0].to_int(), exclude_list) or _idx_in_list(parts[1].to_int(), exclude_list)): continue
+			if parts.size() >= 2 and (exclude_list.has(parts[0].to_int()) or exclude_list.has(parts[1].to_int())): continue
 			if parts.size() > field_idx:
 				parts[field_idx] = value
 				set_line(i, _join_array(parts, delim))
@@ -6417,58 +5668,35 @@ func write_polygon_section(ball_ids: Array) -> void:
 	if is_instance_valid(pet_view) and is_instance_valid(pet_view.line_mode_settings_instance):
 		props = pet_view.line_mode_settings_instance.get_properties()
 
-	var apply_color: bool = props.get("apply_color", true)
-	var apply_l_edge: bool = props.get("apply_left_outline", true)
-	var apply_r_edge: bool = props.get("apply_right_outline", true)
-	var apply_fuzz: bool = props.get("apply_fuzz", true)
-
-	var color_val: int = -1
-	if apply_color and props.has("color"):
-		var color_str = str(props["color"])
-		if color_str.is_valid_integer():
-			color_val = color_str.to_int()
-
-	var l_edge_val: int = -1
-	if apply_l_edge and props.has("left_outline_color"):
-		var l_str = str(props["left_outline_color"])
-		if l_str.is_valid_integer():
-			l_edge_val = l_str.to_int()
-
-	var r_edge_val: int = -1
-	if apply_r_edge and props.has("right_outline_color"):
-		var r_str = str(props["right_outline_color"])
-		if r_str.is_valid_integer():
-			r_edge_val = r_str.to_int()
+	var poly_vals: Dictionary = {"color": -1, "l_edge": -1, "r_edge": -1}
+	var poly_field_specs: Array = [
+		["color", "apply_color", "color"],
+		["l_edge", "apply_left_outline", "left_outline_color"],
+		["r_edge", "apply_right_outline", "right_outline_color"]
+	]
+	for spec in poly_field_specs:
+		if props.get(spec[1], true) and props.has(spec[2]):
+			var val_str = str(props[spec[2]])
+			if val_str.is_valid_integer():
+				poly_vals[spec[0]] = val_str.to_int()
 
 	var fuzz_val: int = 0
-	if apply_fuzz and props.has("fuzz"):
+	if props.get("apply_fuzz", true) and props.has("fuzz"):
 		fuzz_val = int(props["fuzz"])
-
-	var poly_bounds = _ensure_section_exists("[Polygons]")
-	var insert_line = _find_insertion_line(poly_bounds.start, poly_bounds.end)
 
 	var poly_line = _join_array([
 		str(ball_ids[0]),
 		str(ball_ids[1]),
 		str(ball_ids[2]),
 		str(ball_ids[3]),
-		str(color_val),
-		str(l_edge_val),
-		str(r_edge_val),
+		str(poly_vals["color"]),
+		str(poly_vals["l_edge"]),
+		str(poly_vals["r_edge"]),
 		str(fuzz_val),
 		"-1"
 	], delim)
 
-	_insert_text_at_cursor_at_line(insert_line, poly_line + "\n")
-
-### HELPER FUNCTIONS ###
-# _idx_in_list
-
-func _idx_in_list(idx: int, list: Array) -> bool:
-	for v in list:
-		if v == idx:
-			return true
-	return false
+	_append_lines_to_section("[Polygons]", [poly_line])
 
 func rebase_addballz() -> void:
 	save_backup()
@@ -6476,8 +5704,7 @@ func rebase_addballz() -> void:
 	var bounds = get_section_bounds("[Add Ball]")
 	if bounds.empty():
 		var msg = "No [Add Ball] section found to rebase."
-		print("[WARNING] LnzTextEdit: " + msg)
-		if console_log: console_log.log_message(msg)
+		_log_status("[WARNING] LnzTextEdit: " + msg, msg)
 		return
 		
 	var delim = _detect_delimiter(bounds.start, bounds.end)
@@ -6556,9 +5783,7 @@ func rebase_addballz() -> void:
 		commit_full_snapshot("Rebased Addballz")
 		
 		var msg = "Rebased addballz to basal-most parent base ballz."
-		print("[STATUS] LnzTextEdit: " + msg)
-		if console_log: console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: " + msg, msg)
 	else:
 		var msg = "No addballz needing rebase."
-		print("[STATUS] LnzTextEdit: " + msg)
-		if console_log: console_log.log_message(msg)
+		_log_status("[STATUS] LnzTextEdit: " + msg, msg)

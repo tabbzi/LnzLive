@@ -215,7 +215,7 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.control:
+	if event is InputEventKey and event.pressed and not event.echo and LnzLiveUtils.shortcut_modifier(event):
 		var mode: int = -1
 		if HotkeyManager:
 			if HotkeyManager.is_action_pressed("design_sync_brush"):
@@ -636,7 +636,7 @@ func save_settings() -> void:
 	values["walk_spread"] = _walk_spread.value
 	values["exclude_eye_ballz"] = _exclude_eye_ballz.pressed
 	values["use_layers"] = _use_layers_checkbox.pressed if _use_layers_checkbox else false
-	LnzLiveUtils.save_config("PaintballProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("PaintballProperties", values, LnzLiveUtils.SETTINGS_PATH)
 	var design_values: Dictionary = {}
 	design_values["design_paintballs"] = _design_canvas.design_paintballs
 	design_values["brush_size"] = _brush_size_slider.value
@@ -653,12 +653,12 @@ func save_settings() -> void:
 	design_values["rotate_jitter"] = _rotate_jitter.value
 	design_values["design_rotation"] = _design_rotation.value
 	design_values["spread_jitter"] = _spread_jitter.value
-	LnzLiveUtils.save_config("DesignMode", design_values, "user://settings.cfg")
+	LnzLiveUtils.save_config("DesignMode", design_values, LnzLiveUtils.SETTINGS_PATH)
 
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("PaintballProperties", "user://settings.cfg")
-	var design_data: Dictionary = LnzLiveUtils.load_config("DesignMode", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("PaintballProperties", LnzLiveUtils.SETTINGS_PATH)
+	var design_data: Dictionary = LnzLiveUtils.load_config("DesignMode", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty() and design_data.empty():
 		return
 
@@ -767,7 +767,8 @@ func _apply_settings_dict(data: Dictionary) -> void:
 	if data.has("texture"): _texture.text = str(data["texture"])
 	if data.has("group"): _group.value = data["group"]
 	if data.has("anchored"): _anchored.pressed = data["anchored"]
-	if data.has("target_mode"): _target.selected = data["target_mode"]
+	if data.has("target_mode") or data.has("target"):
+		_target.selected = data.get("target_mode", data.get("target", 0))
 	if data.has("freeline"): _freeline_checkbox.pressed = data["freeline"]
 	if data.has("straight_line"): _straight_line_checkbox.pressed = data["straight_line"]
 	if data.has("line_mode"): _sync_design_line_mode(data["line_mode"])
@@ -2003,14 +2004,6 @@ func _on_MergeButton_pressed() -> void:
 	if not is_instance_valid(selected):
 		return
 	var layer_id: int = int(selected.get_metadata(0))
-	var idx: int = -1
-	for i in range(PaintballLayerManager.layers.size()):
-		if PaintballLayerManager.layers[i].layer_id == layer_id:
-			idx = i
-			break
-	if idx <= 0:
-		print("[WARNING] PaintballSettings: cannot merge layer %d — it is already the top layer" % layer_id)
-		return
 	if PaintballLayerManager.merge_layer_to_below(layer_id):
 		_rebuild_3d_pending_visuals()
 		_refresh_layers_tree()
@@ -2065,6 +2058,7 @@ func _delete_layer(layer_id: int) -> void:
 		var merge_btn: Button = _delete_layer_dialog.find_node("MergeButton")
 		var discard_btn: Button = _delete_layer_dialog.find_node("DiscardButton")
 		if is_instance_valid(merge_btn):
+			merge_btn.visible = PaintballLayerManager.has_layer_below(layer_id)
 			if not merge_btn.is_connected("pressed", self, "_on_delete_layer_merge"):
 				merge_btn.connect("pressed", self, "_on_delete_layer_merge")
 		if is_instance_valid(discard_btn):

@@ -799,10 +799,10 @@ func save_settings() -> void:
 	values["include_paintballz"] = include_paintballz_chk.pressed
 	values["scale_paintballz"] = scale_paintballz_chk.pressed
 	values["paintballz_data"] = _base_paintballz_data
-	LnzLiveUtils.save_config("PresetProperties", values, "user://settings.cfg")
+	LnzLiveUtils.save_config("PresetProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config("PresetProperties", "user://settings.cfg")
+	var data: Dictionary = LnzLiveUtils.load_config("PresetProperties", LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	
@@ -917,6 +917,12 @@ func _on_remove_recolor_line(line: Control) -> void:
 		_update_recolor_rules_previews()
 
 
+func _get_recolor_field_edit(line: Control, field_name: String):
+	var wrapped = line.get_node_or_null(field_name + "_" + str(line.get_instance_id()) + "Wrapper/" + field_name)
+	if wrapped != null:
+		return wrapped
+	return line.get_node_or_null(field_name)
+
 func _on_ApplyRecolorsButton_pressed() -> void:
 	var rules: Array = []
 	for line in recolor_rules_container.get_children():
@@ -926,37 +932,15 @@ func _on_ApplyRecolorsButton_pressed() -> void:
 		if not ramp_btn:
 			continue
 			
-		var before_color_edit = line.get_node_or_null("BeforeColorWrapper/BeforeColor")
-		var after_color_edit = line.get_node_or_null("AfterColorWrapper/AfterColor")
+		var before_color_edit = _get_recolor_field_edit(line, "BeforeColor")
+		var after_color_edit = _get_recolor_field_edit(line, "AfterColor")
+		var before_texture_edit = _get_recolor_field_edit(line, "BeforeTexture")
+		var after_texture_edit = _get_recolor_field_edit(line, "AfterTexture")
 		
-		var before_color: String = ""
-		var after_color: String = ""
-		
-		if before_color_edit:
-			before_color = before_color_edit.text.strip_edges()
-		else:
-			before_color = line.get_node("BeforeColor").text.strip_edges()
-			
-		if after_color_edit:
-			after_color = after_color_edit.text.strip_edges()
-		else:
-			after_color = line.get_node("AfterColor").text.strip_edges()
-
-		var before_texture_edit = line.get_node_or_null("BeforeTextureWrapper/BeforeTexture")
-		var after_texture_edit = line.get_node_or_null("AfterTextureWrapper/AfterTexture")
-		
-		var before_texture: String = ""
-		var after_texture: String = ""
-		
-		if before_texture_edit:
-			before_texture = before_texture_edit.text.strip_edges()
-		else:
-			before_texture = line.get_node("BeforeTexture").text.strip_edges()
-			
-		if after_texture_edit:
-			after_texture = after_texture_edit.text.strip_edges()
-		else:
-			after_texture = line.get_node("AfterTexture").text.strip_edges()
+		var before_color: String = before_color_edit.text.strip_edges() if before_color_edit != null else ""
+		var after_color: String = after_color_edit.text.strip_edges() if after_color_edit != null else ""
+		var before_texture: String = before_texture_edit.text.strip_edges() if before_texture_edit != null else ""
+		var after_texture: String = after_texture_edit.text.strip_edges() if after_texture_edit != null else ""
 
 		rules.append({
 			"before_color": before_color,

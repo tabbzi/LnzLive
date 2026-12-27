@@ -311,10 +311,7 @@ The core UI, Viewport, and Text Editor functionalities.
 
 #### **Core Editors & Interaction**
 
-* `LnzTextEdit.gd`: Manages LNZ text as the source of truth. Manages the raw string array, handles file saving, backup creation. Core text finding/parsing/editing and ball operations. Undo/redo extracted to `LnzHistoryManager.gd`, find/replace extracted to `FindReplaceController.gd`, and mirroring extracted to `LnzMirrorController.gd`.  
-* `LnzHistoryManager.gd`: Extracted from `LnzTextEdit.gd`. Manages the dual undo/redo history (SNAPSHOT full-text checkpoints and LOGICAL single-line diffs). Uses Callable callbacks to interface with the text editor.  
-* `FindReplaceController.gd`: Extracted from `LnzTextEdit.gd`. Handles all find/replace UI callbacks and unified regex compilation. Provides `find_text()`, `replace_current()`, and `replace_all()` methods with shared pattern caching.  
-* `LnzMirrorController.gd`: Extracted from `LnzTextEdit.gd`. Handles all mirroring and symmetry operations (full left-to-right/right-to-left mirror and per-ball mirror-copy). Routes all mirror ID resolution through `_resolve_mirror_id`.  
+* `LnzTextEdit.gd`: Manages LNZ text as the source of truth. Manages the raw string array, handles file saving, backup creation. Core text finding/parsing/editing and ball operations. Also contains the dual undo/redo history (SNAPSHOT full-text checkpoints and LOGICAL single-line diffs, `commit_full_snapshot()` / `commit_logical_change()`), find/replace with shared search-regex caching (`_find_text()`), and mirroring/symmetry operations (`_mirror_l_to_r_full()` / `_mirror_l_to_r_ball()`).  
 * `PetViewContainer.gd`: The 2D viewport overlay translating mouse inputs (clicks, drags) into 3D raycasts. It also manages all the Tools / Modes (Select, Move, Recolor, Paintball). Calculates 3D-to-2D dragging math and commits visual edits to `LnzTextEdit.gd`.  
 * `editor.tscn`: The root UI scene containing all layouts, panels, buttons, and viewports.
 

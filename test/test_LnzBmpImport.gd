@@ -25,7 +25,7 @@ class ImportTree:
 func before_each():
 	var dir: Directory = Directory.new()
 	if dir.dir_exists(TEST_DIR):
-		_delete_dir_recursive(dir, TEST_DIR)
+		_delete_dir_recursive(TEST_DIR)
 	tree = ImportTree.new()
 	tree.user_file_location = TEST_DIR
 	autofree(tree)
@@ -33,16 +33,18 @@ func before_each():
 func after_each():
 	var dir: Directory = Directory.new()
 	if dir.dir_exists(TEST_DIR):
-		_delete_dir_recursive(dir, TEST_DIR)
+		_delete_dir_recursive(TEST_DIR)
 
-func _delete_dir_recursive(dir: Directory, path: String) -> void:
+# Each recursion level needs its own Directory handle; reusing one corrupts the outer listing
+func _delete_dir_recursive(path: String) -> void:
+	var dir: Directory = Directory.new()
 	if dir.open(path) == OK:
 		dir.list_dir_begin(true, true)
 		var entry: String = dir.get_next()
 		while not entry.empty():
 			var full: String = path.plus_file(entry)
 			if dir.current_is_dir():
-				_delete_dir_recursive(dir, full)
+				_delete_dir_recursive(full)
 			else:
 				dir.remove(full)
 			entry = dir.get_next()
@@ -73,7 +75,7 @@ func _bmp(index: int, width: int = 1, height: int = 1) -> PoolByteArray:
 	bytes = _put(bytes, 26, 1, 2)
 	bytes = _put(bytes, 28, 8, 2)
 	bytes = _put(bytes, 34, row_size * height)
-	var palette: Array = LnzLiveUtils.extract_palette_from_image(LnzLiveUtils.DEFAULT_PALETTE)
+	var palette: Array = LnzLiveUtils.extract_palette_from_rampimg(LnzLiveUtils.DEFAULT_PALETTE)
 	for i in range(256):
 		bytes[54 + i * 4] = int(round(palette[i].b * 255))
 		bytes[55 + i * 4] = int(round(palette[i].g * 255))

@@ -4,7 +4,6 @@ extends Panel
 ## 1. Allows a `Panel` or `PanelContainer` node be clicked and dragged
 ## 2. Saves last position that panels have been dragged but not off-screen
 
-const SETTINGS_PATH: String = "user://settings.cfg"
 const CONFIG_SECTION: String = "PanelPositions"
 
 var dragging: bool = false
@@ -127,13 +126,13 @@ func _on_resize_grip_input(event: InputEvent) -> void:
 func save_position() -> void:
 	if is_docked: return
 	var config: ConfigFile = ConfigFile.new()
-	config.load(SETTINGS_PATH)
+	config.load(LnzLiveUtils.SETTINGS_PATH)
 	config.set_value(CONFIG_SECTION, self.name, _get_clamped_position())
-	config.save(SETTINGS_PATH)
+	config.save(LnzLiveUtils.SETTINGS_PATH)
 
 func restore_position(default_pos: Vector2) -> void:
 	var config: ConfigFile = ConfigFile.new()
-	if config.load(SETTINGS_PATH) == OK and config.has_section_key(CONFIG_SECTION, self.name):
+	if config.load(LnzLiveUtils.SETTINGS_PATH) == OK and config.has_section_key(CONFIG_SECTION, self.name):
 		rect_global_position = config.get_value(CONFIG_SECTION, self.name)
 	else:
 		rect_global_position = default_pos

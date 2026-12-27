@@ -82,7 +82,6 @@ var is_docked: bool = false
 
 var _is_loading_settings: bool = false
 
-const SETTINGS_PATH: String = "user://settings.cfg"
 const RECOLOR_SECTION: String = "RecolorSettings"
 
 const NATURAL_COLORS: Array = [10, 20, 30, 40, 50, 60, 90, 100, 110, 120]
@@ -431,9 +430,6 @@ func queue_bucket_change(ball_node: Node) -> void:
 						ball_node.texture_size = tex_info.texture_size
 			else:
 				ball_node.texture = null
-
-	if ball_node.has_method("update_ball"):
-		ball_node.update_ball()
 
 func _on_ClearBucket_pressed() -> void:
 	clear_buckets()
@@ -1033,10 +1029,10 @@ func save_settings() -> void:
 	values["checks"] = checks
 	values["swaps"] = _gather_swap_data()
 	save_eye_colors_settings(values)
-	LnzLiveUtils.save_config(RECOLOR_SECTION, values, SETTINGS_PATH)
+	LnzLiveUtils.save_config(RECOLOR_SECTION, values, LnzLiveUtils.SETTINGS_PATH)
 
 func load_settings() -> void:
-	var data: Dictionary = LnzLiveUtils.load_config(RECOLOR_SECTION, SETTINGS_PATH)
+	var data: Dictionary = LnzLiveUtils.load_config(RECOLOR_SECTION, LnzLiveUtils.SETTINGS_PATH)
 	if data.empty():
 		return
 	print("[STATUS] RecolorSettings: loading settings configuration")
@@ -1286,15 +1282,17 @@ func _write_eye_colors_to_lnz(info: Dictionary) -> void:
 		var bounds = lnz_text_edit.get_section_bounds("[256 Eyelid Color]")
 		if not bounds.empty():
 			var start_line = bounds.start
+			var delim = lnz_text_edit._detect_delimiter(bounds.start, bounds.end)
 			var current_line = lnz_text_edit.get_line(start_line).strip_edges()
 			var parts = lnz_text_edit.split_line(current_line)
 			if parts.size() > 0:
 				parts[0] = info.eyelid_color_index
-			lnz_text_edit.set_line(start_line, lnz_text_edit._join_array(parts, " "))
+			lnz_text_edit.set_line(start_line, PoolStringArray(parts).join(delim))
 	
 	var ballz_bounds = lnz_text_edit.get_section_bounds("[Ballz Info]")
 	if ballz_bounds.empty():
 		return
+	var ballz_delim = lnz_text_edit._detect_delimiter(ballz_bounds.start, ballz_bounds.end)
 	
 	var eye_balls = KeyBallsData.get_eyes(KeyBallsData.species)
 	if eye_balls.empty():
@@ -1367,7 +1365,7 @@ func _write_eye_colors_to_lnz(info: Dictionary) -> void:
 				changed = true
 				
 		if changed:
-			lnz_text_edit.set_line(i, lnz_text_edit._join_array(parts, " "))
+			lnz_text_edit.set_line(i, PoolStringArray(parts).join(ballz_delim))
 			
 		current_ball_no += 1
 	

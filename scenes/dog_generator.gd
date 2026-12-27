@@ -141,13 +141,17 @@ signal ball_selected(ball_no, is_addball)
 signal ball_moved(ball_no, new_position)
 signal ball_resized(ball_no, size_dif)
 
-signal addball_created(reference_ball)
 signal line_created(start_ball, end_ball)
 signal delete_ball(ball_no)
 signal omit_ball(ball_no)
 signal hidden_balls_changed(count)
 
 signal palette_changed(palette_name)
+
+func _log_error(print_text: String, log_text = null) -> void:
+	print(print_text)
+	if console_log:
+		console_log.log_message(log_text if log_text != null else print_text)
 
 ### SETUP & INITIALIZATION ###
 # _ready
@@ -246,9 +250,7 @@ func _select_option_item(option_button: OptionButton, name: String):
 func _validate_bhd(path: String) -> bool:
 	var test_bhd = BhdParser.new(path)
 	if test_bhd == null or test_bhd.animation_ranges.empty():
-		print("[ERROR] dog_generator: _validate_bhd: BHD validation failed: " + path)
-		if console_log:
-			console_log.log_message("BHD validation failed: " + path)
+		_log_error("[ERROR] dog_generator: _validate_bhd: BHD validation failed: " + path, "BHD validation failed: " + path)
 		return false
 	return true
 
@@ -536,9 +538,8 @@ func generate_pet(file_path):
 
 	var lnz_info = LnzParser.new(file_path)
 	if not _validate_lnz_file(lnz_info):
-		print("[ERROR] dog_generator: generate_pet: LNZ file validation failed, aborting load of: " + file_path)
-		if console_log:
-			console_log.log_message("LNZ file validation failed: " + file_path)
+		_log_error("[ERROR] dog_generator: generate_pet: LNZ file validation failed, aborting load of: " + file_path,
+				"LNZ file validation failed: " + file_path)
 		return
 
 	lnz = lnz_info
@@ -580,18 +581,12 @@ func generate_pet(file_path):
 				var line = f.get_line()
 				if line.begins_with("; MODEL: "):
 					comment_model = line.substr(9).strip_edges()
-					print("[STATUS] dog_generator: Auto-detected model: " + comment_model)
-					if console_log:
-						console_log.log_message(
-							"Auto-detected %s as game model from LNZ comment!" % comment_model
-						)
+					_log_error("[STATUS] dog_generator: Auto-detected model: " + comment_model,
+							"Auto-detected %s as game model from LNZ comment!" % comment_model)
 				elif line.begins_with("; GAME: "):
 					comment_game = line.substr(8).strip_edges()
-					print("[STATUS] dog_generator: Auto-detected game: " + comment_game)
-					if console_log:
-						console_log.log_message(
-							"Auto-detected %s as game palette from LNZ comment!" % comment_game
-						)
+					_log_error("[STATUS] dog_generator: Auto-detected game: " + comment_game,
+							"Auto-detected %s as game palette from LNZ comment!" % comment_game)
 			f.close()
 
 	if game_option_button:
@@ -806,9 +801,8 @@ func recompose_model():
 			lnz.whisker_connections.append(conn)
 
 	if not _validate_parsed_lnz_data(lnz):
-		print("[ERROR] dog_generator: recompose_model: LNZ validation failed, old model preserved")
-		if console_log:
-			console_log.log_message("Model recomposition failed: LNZ validation failed")
+		_log_error("[ERROR] dog_generator: recompose_model: LNZ validation failed, old model preserved",
+				"Model recomposition failed: LNZ validation failed")
 		return
 
 	init_visual_balls(lnz, true)
@@ -928,41 +922,33 @@ func init_visual_balls(lnz_info: LnzParser, new_create: bool = false):
 
 func _validate_lnz_file(lnz_data) -> bool:
 	if lnz_data == null:
-		print("[ERROR] dog_generator: _validate_lnz_file: parser is null")
-		if console_log:
-			console_log.log_message("LNZ validation failed: parser is null")
+		_log_error("[ERROR] dog_generator: _validate_lnz_file: parser is null", "LNZ validation failed: parser is null")
 		return false
 
 	if lnz_data.sections_map.empty():
-		print("[ERROR] dog_generator: _validate_lnz_file: no sections parsed from LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: no sections parsed from file")
+		_log_error("[ERROR] dog_generator: _validate_lnz_file: no sections parsed from LNZ data",
+				"LNZ validation failed: no sections parsed from file")
 		return false
 		
 	if not lnz_data.sections_map.has("Ballz Info"):
-		print("[ERROR] dog_generator: _validate_lnz_file: no [Ballz Info] section in LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: no [Ballz Info] section found")
+		_log_error("[ERROR] dog_generator: _validate_lnz_file: no [Ballz Info] section in LNZ data",
+				"LNZ validation failed: no [Ballz Info] section found")
 		return false
 	return true
 
 func _validate_parsed_lnz_data(lnz_data) -> bool:
 	if lnz_data == null:
-		print("[ERROR] dog_generator: _validate_parsed_lnz_data: parser is null")
-		if console_log:
-			console_log.log_message("LNZ validation failed: parser is null")
+		_log_error("[ERROR] dog_generator: _validate_parsed_lnz_data: parser is null", "LNZ validation failed: parser is null")
 		return false
 
 	if lnz_data.balls.empty() and lnz_data.addballs.empty():
-		print("[ERROR] dog_generator: _validate_parsed_lnz_data: no balls or addballs in parsed LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: no balls or addballs parsed")
+		_log_error("[ERROR] dog_generator: _validate_parsed_lnz_data: no balls or addballs in parsed LNZ data",
+				"LNZ validation failed: no balls or addballs parsed")
 		return false
 		
 	if lnz_data.scales == null or lnz_data.scales.x == 0:
-		print("[ERROR] dog_generator: _validate_parsed_lnz_data: invalid scales in parsed LNZ data")
-		if console_log:
-			console_log.log_message("LNZ validation failed: invalid scales in parsed data")
+		_log_error("[ERROR] dog_generator: _validate_parsed_lnz_data: invalid scales in parsed LNZ data",
+				"LNZ validation failed: invalid scales in parsed data")
 		return false
 	return true
 
@@ -1040,7 +1026,6 @@ func _build_from_section(val, variation_id):
 ### TEXTURES & PALETTES ###
 # load_texture
 # load_texture_from_list
-# clear_texture_cache_for
 # clear_texture_cache
 # generate_color_icon
 # load_palette_resource
@@ -1055,13 +1040,10 @@ func _build_from_section(val, variation_id):
 
 
 func load_texture(texture_filename: String, preloader: ResourcePreloader, custom_lnz_palette: Array = []):
-	return _tex_mgr.load_texture(texture_filename, preloader, is_babyz_mode, custom_lnz_palette)
+	return _tex_mgr.load_texture(texture_filename, preloader, is_babyz_mode, custom_lnz_palette, last_loaded_filepath)
 
 func load_texture_from_list(texture_id: int, texture_list: Array, preloader: ResourcePreloader, custom_lnz_palette: Array = [], is_babyz_mode: bool = false):
-	return _tex_mgr.load_texture_from_list(texture_id, texture_list, preloader, custom_lnz_palette, is_babyz_mode)
-
-func clear_texture_cache_for(filename: String):
-	_tex_mgr.clear_texture_cache_for(filename)
+	return _tex_mgr.load_texture_from_list(texture_id, texture_list, preloader, custom_lnz_palette, is_babyz_mode, last_loaded_filepath)
 
 func clear_texture_cache():
 	_tex_mgr.clear_texture_cache()
@@ -1984,9 +1966,6 @@ func restore_ball_visual_states(ball_nos: Array):
 			visual_node.transparent_color = 0
 			visual_node.texture_size = Vector2(256, 256)
 
-		if visual_node.has_method("update_ball"):
-			visual_node.update_ball()
-
 func _index_ball_to_feature(map: Dictionary, ball_no: int, index: int):
 	if not map.has(ball_no):
 		map[ball_no] = []
@@ -2125,12 +2104,10 @@ func _apply_native_leg_extension(balls: Dictionary, lnz: LnzParser, species: int
 			if not balls.has(ball_no):
 				continue
 			_add_ball_offset(balls[ball_no], front_disp)
+			
 		var chest_no: int = KeyBallsData.get_chest(species)
 		if chest_no >= 0 and balls.has(chest_no):
 			_add_ball_offset(balls[chest_no], front_disp)
-		if balls.has(65):
-			_add_ball_offset(balls[65], front_disp)
-			_add_ball_offset(balls[65], front_disp)
 
 	if belly_no >= 0 and balls.has(belly_no):
 		var belly: BallData = balls[belly_no]
@@ -2191,9 +2168,6 @@ func _apply_native_face_extension(balls: Dictionary, lnz: LnzParser, species: in
 		if not balls.has(ball_no):
 			continue
 		_add_ball_offset(balls[ball_no], offset)
-	if balls.has(65):
-		_add_ball_offset(balls[65], offset)
-		_add_ball_offset(balls[65], offset)
 
 
 func _apply_native_head_enlargement(balls: Dictionary, lnz: LnzParser, species: int) -> void:
@@ -2591,20 +2565,8 @@ func apply_move(all_ball_dict: Dictionary, lnz: LnzParser):
 		paintballs = all_ball_dict.paintballs
 	}
 
-func _move_rotation_basis(_rot_euler: Vector3) -> Basis:
-	return Basis.IDENTITY
-
 func apply_movement_with_rotation(vec: Vector3, rot_bytes: Vector3) -> Vector3:
 	return LnzLiveUtils.s_rotate_point(vec, rot_bytes)
-
-func get_move_anchor_basis(ball_no: int) -> Basis:
-	# Use s_rotate_point for all balls including ball 0 (raw BDT rotation bytes)
-	for ball in balls:
-		if ball.ball_no == ball_no:
-			var raw_rot: Vector3 = Vector3(float(ball.rotation.x), float(ball.rotation.y), float(ball.rotation.z))
-			var _result: Vector3 = LnzLiveUtils.s_rotate_point(Vector3.RIGHT, raw_rot)
-			return Basis.IDENTITY
-	return Basis.IDENTITY
 
 func get_projection_scale(ball_no: int) -> float:
 	# Summarize [Project Ball] effects on target ballz
@@ -2792,6 +2754,57 @@ func apply_projections_int_addball(all_ball_dict: Dictionary, lnz_info: LnzParse
 			all_ball_dict.balls[proj_ball].position.y = float(proj_y2)
 			all_ball_dict.balls[proj_ball].position.z = float(proj_z2)
 	return all_ball_dict
+
+
+func get_projection_preview_deltas(moved: Dictionary) -> Dictionary:
+	# Preview displacement by [Project Ball] entries 
+	var delta: Dictionary = {}
+	for ball_no in moved:
+		delta[ball_no] = moved[ball_no]
+
+	for pb in lnz.project_ball:
+		if lnz.addballs.has(pb.fixed_ball) or lnz.addballs.has(pb.project_ball):
+			continue
+		if moved.has(pb.project_ball):
+			continue
+		delta[pb.project_ball] = _preview_entry_delta(delta, pb)
+
+	for ab_no in lnz.addballs:
+		if moved.has(ab_no):
+			continue
+		var ab = lnz.addballs[ab_no]
+		if ab == null or ab.add_group != 0:
+			continue
+		var parent_no: int = ab.base
+		var guard: int = 0
+		while guard < 64:
+			if delta.has(parent_no):
+				delta[ab_no] = delta[parent_no]
+				break
+			if not lnz.addballs.has(parent_no):
+				break
+			parent_no = lnz.addballs[parent_no].base
+			guard += 1
+
+	for pb in lnz.project_ball:
+		if not (lnz.addballs.has(pb.fixed_ball) or lnz.addballs.has(pb.project_ball)):
+			continue
+		if moved.has(pb.project_ball):
+			continue
+		delta[pb.project_ball] = _preview_entry_delta(delta, pb)
+
+	var result: Dictionary = {}
+	for ball_no in delta:
+		if moved.has(ball_no) or delta[ball_no] == Vector3.ZERO:
+			continue
+		result[ball_no] = delta[ball_no]
+	return result
+
+func _preview_entry_delta(delta: Dictionary, pb) -> Vector3:
+	var amount: float = float(pb.amount) / 100.0
+	var delta_fixed: Vector3 = delta.get(pb.fixed_ball, Vector3.ZERO)
+	var delta_proj: Vector3 = delta.get(pb.project_ball, Vector3.ZERO)
+	return delta_fixed * (1.0 - amount) + delta_proj * amount
 
 
 func _apply_sizes_final(all_ball_dict: Dictionary, lnz_info: LnzParser) -> Dictionary:
