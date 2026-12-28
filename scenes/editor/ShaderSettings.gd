@@ -8,6 +8,7 @@ signal texture_affected_by_size_changed(is_affected)
 signal texture_affected_by_rotation_changed(is_affected)
 signal texture_flat_colors_changed(is_flat)
 signal petza_noses_changed(is_on)
+signal petzx_features_changed(is_on)
 
 var _is_loading_settings: bool = false
 
@@ -17,6 +18,7 @@ var _pending_affected_by_size: bool = true
 var _pending_affected_by_rotation: bool = false
 var _pending_render_flat_colors: bool = false
 var _pending_petza_noses: bool = true
+var _pending_petzx_features: bool = false
 
 onready var mode_option: OptionButton = $MarginContainer/VBoxContainer/ModeOptionButton
 onready var input_x_spinbox: SpinBox = $MarginContainer/VBoxContainer/HBoxContainer/InputX
@@ -25,6 +27,7 @@ onready var size_checkbox: CheckBox = $MarginContainer/VBoxContainer/HBoxContain
 onready var rotation_checkbox: CheckBox = $MarginContainer/VBoxContainer/HBoxContainer2/RotationCheckBox
 onready var flat_colors_checkbox: CheckBox = $MarginContainer/VBoxContainer/HBoxContainer3/FlatColorsCheckBox
 onready var petza_noses_checkbox: CheckBox = $MarginContainer/VBoxContainer/HBoxContainer4/PetzANosesCheckBox
+onready var petzx_checkbox: CheckBox = $MarginContainer/VBoxContainer/HBoxContainer5/PetzXCheckBox
 
 func _ready() -> void:
 	# Apply initial pending values before connecting signals
@@ -35,6 +38,7 @@ func _ready() -> void:
 	rotation_checkbox.pressed = _pending_affected_by_rotation
 	flat_colors_checkbox.pressed = _pending_render_flat_colors
 	petza_noses_checkbox.pressed = _pending_petza_noses
+	petzx_checkbox.pressed = _pending_petzx_features
 
 	mode_option.connect("item_selected", self, "_on_mode_selected")
 	input_x_spinbox.connect("value_changed", self, "_on_input_changed")
@@ -43,6 +47,7 @@ func _ready() -> void:
 	rotation_checkbox.connect("toggled", self, "_on_rotation_toggled")
 	flat_colors_checkbox.connect("toggled", self, "_on_flat_colors_toggled")
 	petza_noses_checkbox.connect("toggled", self, "_on_petza_noses_toggled")
+	petzx_checkbox.connect("toggled", self, "_on_petzx_toggled")
 
 	# Load stored values to overwrite defaults
 	_load_settings()
@@ -72,6 +77,14 @@ func get_petza_noses() -> bool:
 
 func _on_petza_noses_toggled(is_on: bool) -> void:
 	emit_signal("petza_noses_changed", is_on)
+	if not _is_loading_settings:
+		_save_settings()
+
+func get_petzx_features() -> bool:
+	return petzx_checkbox.pressed
+
+func _on_petzx_toggled(is_on: bool) -> void:
+	emit_signal("petzx_features_changed", is_on)
 	if not _is_loading_settings:
 		_save_settings()
 
@@ -112,6 +125,7 @@ func _save_settings() -> void:
 	values["affected_by_rotation"] = rotation_checkbox.pressed
 	values["flat_colors"] = flat_colors_checkbox.pressed
 	values["petza_noses"] = petza_noses_checkbox.pressed
+	values["petzx_features"] = petzx_checkbox.pressed
 	LnzLiveUtils.save_config("ShaderProperties", values, LnzLiveUtils.SETTINGS_PATH)
 
 func _load_settings() -> void:
@@ -127,4 +141,5 @@ func _load_settings() -> void:
 	rotation_checkbox.pressed = data.get("affected_by_rotation", false)
 	flat_colors_checkbox.pressed = data.get("flat_colors", false)
 	petza_noses_checkbox.pressed = data.get("petza_noses", true)
+	petzx_checkbox.pressed = data.get("petzx_features", false)
 	_is_loading_settings = false

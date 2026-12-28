@@ -413,6 +413,7 @@ func _ready() -> void:
 		shader_settings_instance.connect("texture_affected_by_rotation_changed", self, "_on_texture_affected_by_rotation_changed")
 		shader_settings_instance.connect("texture_flat_colors_changed", self, "_on_texture_flat_colors_changed")
 		shader_settings_instance.connect("petza_noses_changed", self, "_on_petza_noses_changed")
+		shader_settings_instance.connect("petzx_features_changed", self, "_on_petzx_features_changed")
 		# shader_settings_instance.connect("texture_use_quadrants_changed", self, "_on_texture_use_quadrants_changed")
 
 		if is_instance_valid(pet_node):
@@ -3127,6 +3128,9 @@ func _on_petza_noses_changed(is_on: bool) -> void:
 	if is_instance_valid(pet_node):
 		pet_node.petza_noses_global = is_on
 
+func _on_petzx_features_changed(is_on: bool) -> void:
+	if not is_instance_valid(pet_node):
+		return
 
 # MODES
 # _on_ModePopup_about_to_show
