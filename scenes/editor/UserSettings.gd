@@ -8,7 +8,10 @@ extends Control
 onready var color_picker: ColorPickerButton = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/BackgroundColorPickerButton")
 onready var color_rect: ColorRect = get_node("BackgroundColorRect")
 onready var view_palette_button: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/ToolOptionButton/PopupPanel/ToolOptionContainer/ViewPaletteButton")
-onready var shrink_spinner: SpinBox = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/ShrinkSpinBox")
+onready var scale_down_btn: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/ScaleDownButton")
+onready var scale_label: Label = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/ScaleLabel")
+onready var scale_up_btn: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/ScaleUpButton")
+onready var stretch_mode_btn: Button = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/StretchModeButton")
 onready var file_tree: Tree = get_tree().get_root().get_node("Root/SceneRoot/HSplitContainer/VBoxContainer/SidebarTabs/FileTree/Tree")
 onready var pet_view_container: Control = get_node("HSplitContainer/HSplitContainer/PetViewContainer")
 
@@ -45,6 +48,7 @@ var max_history_size: int = 25
 var append_dimensions: bool = false
 var stretch_mode: int = SceneTree.STRETCH_MODE_2D
 var stretch_aspect: int = SceneTree.STRETCH_ASPECT_EXPAND
+var _screen_scale: float = 1.0
 var default_texture_path: String = "\\resource\\textures\\"
 var default_transparent_color: int = 0
 var ball_picking_mode: int = 1
@@ -72,7 +76,9 @@ func _ready() -> void:
 	_cached_window_size = OS.window_size
 	_cached_window_pos = OS.window_position
 	
-	shrink_spinner.connect("value_changed", self, "_on_shrink_changed")
+	scale_down_btn.connect("pressed", self, "_on_scale_down_pressed")
+	scale_up_btn.connect("pressed", self, "_on_scale_up_pressed")
+	stretch_mode_btn.connect("pressed", self, "_on_stretch_mode_cycle_pressed")
 
 	load_settings()
 	
@@ -109,7 +115,7 @@ func _on_toggle_ref_image_btn_pressed() -> void:
 		ref_settings.toggle_reference_image()
 
 func _on_user_settings_pressed() -> void:
-	settings_dialog.init_settings(preferred_delimiter, color_rect.color, shrink_spinner.value, max_history_size, stretch_mode, stretch_aspect, append_dimensions, default_texture_path, 		default_transparent_color, ball_picking_mode, warn_for_linez_limit, use_linez_defaults_created_addballz)
+	settings_dialog.init_settings(preferred_delimiter, color_rect.color, _screen_scale, max_history_size, stretch_mode, stretch_aspect, append_dimensions, default_texture_path, 		default_transparent_color, ball_picking_mode, warn_for_linez_limit, use_linez_defaults_created_addballz)
 	settings_dialog.popup_centered()
 
 func _on_hotkey_settings_pressed() -> void:
@@ -131,12 +137,12 @@ func _on_max_history_changed(new_val) -> void:
 
 func _on_stretch_mode_changed(new_mode: int) -> void:
 	stretch_mode = new_mode
-	_apply_screen_shrink(shrink_spinner.value)
+	_apply_screen_shrink(_screen_scale)
 	save_settings()
 
 func _on_stretch_aspect_changed(new_aspect: int) -> void:
 	stretch_aspect = new_aspect
-	_apply_screen_shrink(shrink_spinner.value)
+	_apply_screen_shrink(_screen_scale)
 	save_settings()
 
 func _on_texture_path_changed(new_path: String) -> void:
@@ -200,7 +206,7 @@ func save_settings() -> void:
 	config.set_value("Display", "window_size", _cached_window_size)
 	config.set_value("Display", "window_position", _cached_window_pos)
 	config.set_value("Display", "background_color", color_rect.color)
-	config.set_value("Display", "shrink", shrink_spinner.value)
+	config.set_value("Display", "shrink", _screen_scale)
 	config.set_value("Display", "stretch_mode", stretch_mode)
 	config.set_value("Display", "stretch_aspect", stretch_aspect)
 	
@@ -238,7 +244,7 @@ func load_settings() -> void:
 		color_picker.color = bg_color
 
 		var saved_shrink: float = config.get_value("Display", "shrink", 1)
-		shrink_spinner.value = saved_shrink
+		_screen_scale = saved_shrink
 		
 		stretch_mode = config.get_value("Display", "stretch_mode", SceneTree.STRETCH_MODE_2D)
 		stretch_aspect = config.get_value("Display", "stretch_aspect", SceneTree.STRETCH_ASPECT_EXPAND)
@@ -310,7 +316,7 @@ func load_settings() -> void:
 		if lnz_text_edit:
 			lnz_text_edit.max_history_size = 50
 
-		shrink_spinner.value = 1.0
+		_screen_scale = 1.0
 		stretch_mode = SceneTree.STRETCH_MODE_2D
 		stretch_aspect = SceneTree.STRETCH_ASPECT_EXPAND
 		_apply_screen_shrink(1.0)
@@ -443,11 +449,36 @@ func _on_color_changed(new_color: Color) -> void:
 
 func _on_shrink_changed(value: float) -> void:
 	_apply_screen_shrink(value)
-	if shrink_spinner.value != value:
-		shrink_spinner.value = value
 	save_settings()
 
+func _on_scale_down_pressed() -> void:
+	_on_shrink_changed(max(1.0, round((_screen_scale - 0.1) * 10.0) / 10.0))
+
+func _on_scale_up_pressed() -> void:
+	_on_shrink_changed(min(2.0, round((_screen_scale + 0.1) * 10.0) / 10.0))
+
+func _on_stretch_mode_cycle_pressed() -> void:
+	match stretch_mode:
+		SceneTree.STRETCH_MODE_DISABLED:
+			stretch_mode = SceneTree.STRETCH_MODE_2D
+		SceneTree.STRETCH_MODE_2D:
+			stretch_mode = SceneTree.STRETCH_MODE_VIEWPORT
+		_:
+			stretch_mode = SceneTree.STRETCH_MODE_DISABLED
+	_apply_screen_shrink(_screen_scale)
+	save_settings()
+
+func _stretch_mode_label() -> String:
+	match stretch_mode:
+		SceneTree.STRETCH_MODE_DISABLED:
+			return "Stretch: Off"
+		SceneTree.STRETCH_MODE_2D:
+			return "Stretch: 2D"
+		_:
+			return "Stretch: Viewport"
+
 func _apply_screen_shrink(shrink_value: float) -> void:
+	_screen_scale = shrink_value
 	var base_size: Vector2 = Vector2(ProjectSettings.get_setting("display/window/size/width"), ProjectSettings.get_setting("display/window/size/height"))
 	
 	get_tree().set_screen_stretch(
@@ -456,3 +487,7 @@ func _apply_screen_shrink(shrink_value: float) -> void:
 		base_size, 
 		shrink_value
 	)
+	scale_label.text = str(int(round(shrink_value * 100))) + "%"
+	stretch_mode_btn.text = _stretch_mode_label()
+	scale_down_btn.disabled = shrink_value <= 1.0
+	scale_up_btn.disabled = shrink_value >= 2.0

@@ -246,6 +246,12 @@ The text editor displays the raw LNZ data. You can edit the data directly and se
 - **Open User Folder:** Opens folder used to store local files including `.lnz` generated in LnzLive.
 - **User Settings:** Store settings that will persist across LnzLive sessions including number of saved actions for undo/redo, background color, and screen resolution.
 
+#### Shader Settings
+
+The Shader Settings dialog (accessible via `File > Shader Settings`) allows you to adjust rendering parameters that affect how ballz, linez, and paintballz are rendered in the viewport. Changes to shader settings are applied in real-time and persist across sessions via the user settings config file.
+
+The `PetzA Noses` toggle (on by default) renders noses with the layered highlight ramps used by the PetzA beta. The more accurate shading can reveal breeds with incorrect nose ball colors (e.g., Mutt); toggle it off if you prefer the classic rendering.
+
 ### Tool
 
 #### Auto Paintballer
@@ -547,24 +553,21 @@ Special ballz refers to transient ballz like tears in Babyz that do not usually 
 - **Export OBJ 3D Model:** Experimental feature to export a 3D model of the loaded LNZ and animation frame! Your mileage may vary.
 - **Export to Clothes CLZ:** Prepare clothes LNZ from all addballz and linez attached to a ball that can be copied to a `.clo` game file.
 
-### Shader Settings
+#### Export OBJ 3D Model
 
-The Shader Settings dialog (accessible via `File > Shader Settings`) allows you to adjust rendering parameters that affect how ballz, linez, and paintballz are rendered in the viewport. Changes to shader settings are applied in real-time and persist across sessions via the user settings config file.
+The Export OBJ 3D Model feature generates a Wavefront `.obj` mesh file from the current 3D viewport state.
 
-The `PetzA Noses` toggle (on by default) renders noses with the layered highlight ramps used by the PetzA beta. The more accurate shading can reveal breeds with incorrect nose ball colors (e.g., Mutt); toggle it off if you prefer the classic rendering.
+**How it works:**
 
-### Export
+1. Load an LNZ file and navigate to the desired animation frame.
+2. Go to `Export > Export OBJ 3D Model`.
+3. Choose a save location for the `.obj` file.
 
-- **Export OBJ 3D Model:** Experimental feature to export a 3D model of the loaded LNZ and animation frame! Your mileage may vary.
-- **Export to Clothes CLZ:** Prepare clothes LNZ from all addballz and linez attached to a ball that can be copied to a `.clo` game file.
+> **Note:** This is an experimental feature. The exported mesh may not perfectly match in-game rendering due to differences in billboard rendering, shader effects, and texture mapping. The export captures the current visual state of the model including all active variations and animation frames.
 
 ### Help
 
 This option offers links to several handy resources, including [Carolyn Horn's hexing information](https://github.com/melissamcewen/carolyns-bible) and this [User Guide](https://github.com/tabbzi/LnzLive/blob/master/GUIDE.md)!
-
-### Axis Helper
-
-This XYZ axis indicates model's left (L) and right (R) and negative/positive directions for X, Y, and Z axes.
 
 ### Background Color Selector
 
@@ -590,17 +593,9 @@ Use these controls to preview and navigate animations:
 
 Forces the model into a symmetric T-pose using animation frame 0, ignoring the current animation. Useful for symmetric editing.
 
-### Export OBJ 3D Model
+### Axis Helper
 
-The Export OBJ 3D Model feature generates a Wavefront `.obj` mesh file from the current 3D viewport state.
-
-**How it works:**
-
-1. Load an LNZ file and navigate to the desired animation frame.
-2. Go to `Export > Export OBJ 3D Model`.
-3. Choose a save location for the `.obj` file.
-
-> **Note:** This is an experimental feature. The exported mesh may not perfectly match in-game rendering due to differences in billboard rendering, shader effects, and texture mapping. The export captures the current visual state of the model including all active variations and animation frames.
+This XYZ axis indicates model's left (L) and right (R) and negative/positive directions for X, Y, and Z axes.
 
 ## Visual editing
 
@@ -684,11 +679,11 @@ Right-click a ball to clear all its paintballz. Technically, it will just commen
 
 Right-click a ball to jump directly to its LNZ entry by ball number.
 
-## Backups
+## Important Notes
+
+### Backups
 
 Destructive tools like `Color Swap` and `Copy-Mirror` will trigger an automatic backup. The visual editing tools like move and scale ballz are especially hard to reverse without backups, as these take effect immediately. LnzLive creates a rolling backup rotation of the 3 most recent backups (`{filename}_backup_1.lnz`, `{filename}_backup_2.lnz`, `{filename}_backup_3.lnz`).
-
-## Important Notes
 
 ### Color Index 0 Warning
 
@@ -702,7 +697,7 @@ LNZ files may use different delimiters (comma-space `, `, comma `,`, tab `\t`, o
 
 P.F. Magic games are flexible with what constitutes valid LNZ. There is no canonical order or organization enforced by the games. LnzLive parses whatever valid LNZ it can find, but the order of entries (especially `[Project Ball]` entries) matters for how ballz get placed and influence each other.
 
-## Textures and Palettes
+### Textures and Palettes
 
 Custom BMP files can be loaded from local storage by clicking "Import Texture" button. These should now appear under `User Textures` in the file tree. You can now apply textures as normal in the LNZ data. LnzLive doesn't care about the full filepath, only the filename.
 

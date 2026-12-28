@@ -36,10 +36,10 @@ enum ModeMenu {
 }
 
 enum HelpMenu {
-	BASIC_CONTROLS,
+	USER_GUIDE,
+	LNZ_DOCS,
 	TOGGLE_HOTKEY_OVERLAY,
 	LNZLIVE_SITE,
-	USER_GUIDE,
 	CAROLYNS_BIBLE,
 	PALETTEIARE
 }
@@ -62,6 +62,8 @@ enum ExportMenu {
 	EXPORT_CLOTHES
 }
 
+const LNZ_DOCS_DIALOG = preload("res://scenes/editor/LnzDocsDialog.gd")
+
 onready var file_menu_btn: MenuButton = $FileOptionButton
 onready var tool_menu_btn: MenuButton = $ToolOptionButton
 onready var mode_menu_btn: MenuButton = $ModeOptionButton
@@ -72,6 +74,9 @@ onready var help_menu_btn: MenuButton = $HelpOptionButton
 onready var pet_view_container: Control = get_parent().get_parent()
 onready var scene_root: Node = get_tree().root.get_node("Root/SceneRoot")
 onready var lnz_text_edit: Control = scene_root.get_node("HSplitContainer/HSplitContainer/TextPanelContainer/VBoxContainer/LnzTextEdit")
+
+var _lnz_docs_dialog: WindowDialog
+var _user_guide_dialog: WindowDialog
 
 onready var _tool_checkboxes: Array = [
 	$ToolOptionButton/PopupPanel/ToolOptionContainer/AutoPaintballerModeCheckBox,
@@ -269,11 +274,11 @@ func _setup_export_menu() -> void:
 func _setup_help_menu() -> void:
 	var popup: PopupMenu = help_menu_btn.get_popup()
 	_style_popup(popup)
-	popup.add_item("Basic Controls", HelpMenu.BASIC_CONTROLS)
+	popup.add_item("View User Guide", HelpMenu.USER_GUIDE)
+	popup.add_item("View LNZ Docs", HelpMenu.LNZ_DOCS)
 	popup.add_item("Toggle Hotkey Overlay (F1)", HelpMenu.TOGGLE_HOTKEY_OVERLAY)
 	popup.add_separator()
-	popup.add_item("LnzLive Guides", HelpMenu.LNZLIVE_SITE)
-	popup.add_item("User Guide", HelpMenu.USER_GUIDE)
+	popup.add_item("LnzLive Online Guides", HelpMenu.LNZLIVE_SITE)
 	popup.add_item("Carolyn's Bible", HelpMenu.CAROLYNS_BIBLE)
 	popup.add_item("Petz Paletteiare", HelpMenu.PALETTEIARE)
 	popup.connect("id_pressed", self, "_on_help_menu_id_pressed")
@@ -397,8 +402,8 @@ func _toggle_legacy(node: CheckBox, emit_pressed: bool = false) -> void:
 
 func _on_help_menu_id_pressed(id: int) -> void:
 	match id:
-		HelpMenu.BASIC_CONTROLS:
-			scene_root.get_node("HelpPopupDialog").popup_centered()
+		HelpMenu.LNZ_DOCS:
+			_show_lnz_docs()
 		HelpMenu.TOGGLE_HOTKEY_OVERLAY:
 			var overlay = pet_view_container.get_node_or_null("HotkeyOverlay")
 			if overlay:
@@ -410,11 +415,27 @@ func _on_help_menu_id_pressed(id: int) -> void:
 		HelpMenu.LNZLIVE_SITE:
 			OS.shell_open("https://tabbloza.com/lnzlive/")
 		HelpMenu.USER_GUIDE:
-			OS.shell_open("https://github.com/tabbzi/LnzLive/blob/master/docs/GUIDE.md")
+			_show_user_guide()
 		HelpMenu.CAROLYNS_BIBLE:
 			OS.shell_open("https://github.com/melissamcewen/carolyns-bible")
 		HelpMenu.PALETTEIARE:
 			OS.shell_open("https://tabbzi.github.io/petz-paletteiare/")
+
+func _show_lnz_docs() -> void:
+	if _lnz_docs_dialog == null:
+		_lnz_docs_dialog = LNZ_DOCS_DIALOG.new()
+		_lnz_docs_dialog.name = "LnzDocsDialog"
+		scene_root.add_child(_lnz_docs_dialog)
+	_lnz_docs_dialog.popup_centered()
+
+func _show_user_guide() -> void:
+	if _user_guide_dialog == null:
+		var dialog = LNZ_DOCS_DIALOG.new()
+		dialog.name = "UserGuideDialog"
+		dialog.use_user_guide()
+		scene_root.add_child(dialog)
+		_user_guide_dialog = dialog
+	_user_guide_dialog.popup_centered()
 
 func _on_hotkey_settings_pressed() -> void:
 	var dialog = scene_root.get_node_or_null("HotkeySettingsDialog")
