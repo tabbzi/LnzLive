@@ -68,6 +68,7 @@ const DOC_FILES = [
 
 var doc_set: int = DocSet.LNZ
 var _doc_paths: Array = []
+var _guide_sections: Array = []
 var _base_dir: String = DOCS_DIR
 var _item_list: ItemList
 var _scroll: ScrollContainer
@@ -102,26 +103,26 @@ func _build_ui() -> void:
 	split.margin_bottom = -10.0
 	add_child(split)
 
-	if doc_set == DocSet.LNZ:
-		var sidebar = VBoxContainer.new()
-		sidebar.rect_min_size = Vector2(230, 0)
-		split.add_child(sidebar)
+	var sidebar = VBoxContainer.new()
+	# The guide contents list holds longer indented entries than the docs list.
+	sidebar.rect_min_size = Vector2(260 if doc_set == DocSet.USER_GUIDE else 230, 0)
+	split.add_child(sidebar)
 
-		var sidebar_label = Label.new()
-		sidebar_label.text = "LNZ Sections"
-		sidebar_label.set("custom_fonts/font", load(NORMAL_FONT))
-		sidebar_label.set("custom_colors/font_color", HEADER_COLOR)
-		sidebar.add_child(sidebar_label)
+	var sidebar_label = Label.new()
+	sidebar_label.text = "LNZ Sections" if doc_set == DocSet.LNZ else "Contents"
+	sidebar_label.set("custom_fonts/font", load(NORMAL_FONT))
+	sidebar_label.set("custom_colors/font_color", HEADER_COLOR)
+	sidebar.add_child(sidebar_label)
 
-		var sidebar_gap = Control.new()
-		sidebar_gap.rect_min_size = Vector2(0, 6)
-		sidebar.add_child(sidebar_gap)
+	var sidebar_gap = Control.new()
+	sidebar_gap.rect_min_size = Vector2(0, 6)
+	sidebar.add_child(sidebar_gap)
 
-		_item_list = ItemList.new()
-		_item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_item_list.set("custom_fonts/font", load(NORMAL_FONT))
-		_item_list.connect("item_selected", self, "_on_doc_selected")
-		sidebar.add_child(_item_list)
+	_item_list = ItemList.new()
+	_item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_item_list.set("custom_fonts/font", load(NORMAL_FONT))
+	_item_list.connect("item_selected", self, "_on_doc_selected")
+	sidebar.add_child(_item_list)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -168,13 +169,31 @@ func _select_first() -> void:
 		_on_doc_selected(0)
 
 func _on_doc_selected(index: int) -> void:
+	if doc_set == DocSet.USER_GUIDE:
+		_scroll_to_guide_section(index)
+		return
 	if index < 0 or index >= _doc_paths.size():
 		return
 	_render_doc(_doc_paths[index])
 
+func _populate_guide_sidebar() -> void:
+	_item_list.clear()
+	for section in _guide_sections:
+		var indent = "      ".repeat(section.depth)
+		_item_list.add_item(indent + section.title)
+		_item_list.set_item_tooltip(_item_list.get_item_count() - 1, section.title)
+
+func _scroll_to_guide_section(index: int) -> void:
+	if index < 0 or index >= _guide_sections.size():
+		return
+	var node: Control = _guide_sections[index].node
+	var target_y = node.get_global_position().y - _scroll.get_global_position().y + _scroll.scroll_vertical
+	_scroll.scroll_vertical = int(target_y) - 6
+
 func _render_doc(path: String) -> void:
 	for child in _content.get_children():
 		child.queue_free()
+	_guide_sections.clear()
 	var f = File.new()
 	if f.open(path, File.READ) != OK:
 		_add_plain_label("Could not open " + path)
@@ -183,6 +202,8 @@ func _render_doc(path: String) -> void:
 	f.close()
 	_parse_and_render(text)
 	_scroll.scroll_vertical = 0
+	if doc_set == DocSet.USER_GUIDE:
+		_populate_guide_sidebar()
 
 func _add_plain_label(msg: String) -> void:
 	var lbl = Label.new()
@@ -249,6 +270,8 @@ func _add_heading(text: String, level: int) -> void:
 	else:
 		lbl.set("custom_fonts/font", load(H5_FONT))
 	_content.add_child(lbl)
+	if doc_set == DocSet.USER_GUIDE and (level == 2 or level == 3):
+		_guide_sections.append({"title": text, "node": lbl, "depth": level - 2})
 
 func _add_rich_text(bbcode: String) -> void:
 	var rtl = RichTextLabel.new()
