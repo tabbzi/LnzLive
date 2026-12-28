@@ -29,13 +29,17 @@ Example:
 ## Notes
 
 - Some breeds list color areas 0 to 7 and others, such as the Russian Blue and the Calico, list only 0 to 3.
-- Changing a ball's group number together with the trait number can force offspring colors to come from the breed file or from the mother, and the working combination varies by base breed.
-- Balls with a group number of -1 cannot be painted with the paint brush, which can be used for stubborn ballz.
-- The Scottie file includes a rampbase variant that the programmers' comment limits to black ballz.
+- Changing a ball's group number with the trait number can force offspring colors from the breed file or the mother; the working combination varies by base breed.
+- A ball in group -1 can't be painted with the brush, a trick for stubborn ballz.
+- The Scottie file includes a variant named rampbase. A programmers' comment in the file limits it to black ballz.
 - LnzLive does not read this section.
 
 ## Related sections
 
-- [Ballz Info](BALLZ-INFO.md): the group numbers of the base ballz.
-- [Add Ball](ADD-BALL.md): the group numbers of the add ballz.
-- [Fur Markings](FUR-MARKINGS.md): the sibling section for markings.
+- [[Ballz Info]](BALLZ-INFO.md)
+- [[Add Ball]](ADD-BALL.md)
+- [[Fur Markings]](FUR-MARKINGS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

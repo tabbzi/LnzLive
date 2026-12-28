@@ -1,6 +1,6 @@
 # [Feet Enlargement]
 
-Resizes the feet. It works the same way as [Head Enlargement](HEAD-ENLARGEMENT.md): the first value is the percent enlargement and the second balances vector expansion against ball size increase.
+Resizes the feet. It works the same way as [[Head Enlargement]](HEAD-ENLARGEMENT.md): the percent value is how much bigger or smaller the feet get, and the balance value splits the extra size between bigger balls and a wider spread.
 
 ## Format
 
@@ -22,14 +22,24 @@ Example:
 
 | # | ID | Name | Description |
 |---|-----|------|-------------|
-| 0 | percent | Percent | The total foot extension percentage |
-| 1 | balance | Balance | Balances vector expansion against ball size increase |
+| 0 | percent | Percent | The enlargement percentage |
+| 1 | balance | Balance | Splits the enlargement: higher values make each ball bigger, lower values spread the balls further apart |
 
 ## Notes
 
-- Stock files use 100 and 0 for no change.
-- LnzLive uses this section to scale the hands of Babyz models.
+- 100 and 0 leave the feet unchanged. The base game breed files vary the percent but most leave the balance close to 0.
+- In Babyz, only the hands are affected.
 
 ## Related sections
 
-- [Head Enlargement](HEAD-ENLARGEMENT.md): the same two values for the head.
+- [[Default Scales]](DEFAULT-SCALES.md)
+- [[Head Enlargement]](HEAD-ENLARGEMENT.md)
+- [[Face Extension]](FACE-EXTENSION.md)
+- [[Ear Extension]](EAR-EXTENSION.md)
+- [[Body Extension]](BODY-EXTENSION.md)
+- [[Leg Extension]](LEG-EXTENSION.md)
+- [[Feet Enlargement]](FEET-ENLARGEMENT.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

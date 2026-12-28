@@ -46,14 +46,19 @@ Example:
 
 ## Notes
 
-- The base rows apply first, then the active variation's rows, so the variation wins for any ball it lists. A ball it does not list keeps its base value.
+- In LnzLive, the variation tree lists each block and lets you pick the active variation.
 - An empty block, a number with no rows before the next number or `##`, registers the variation but changes nothing, so the base values show through.
 - A letter after the variation number, like the A in `#3.A`, links it across sections so the override sections change together instead of each picking at random.
-- Most sections hold variations. Real files use them in [Move](MOVE.md), [Add Ball](ADD-BALL.md), [Omissions](OMISSIONS.md), [Paint Ballz](PAINT-BALLZ.md), and the override sections.
-- In LnzLive, the variation tree lists each block and lets you pick the active variation.
 
 ## Related sections
 
-- [Ballz Info](BALLZ-INFO.md): the base values the variations override.
-- [Color Info Override](COLOR-INFO-OVERRIDE.md), [Outline Color Override](OUTLINE-COLOR-OVERRIDE.md), [Fuzz Override](FUZZ-OVERRIDE.md), [Ball Size Override](BALL-SIZE-OVERRIDE.md), and [Add Ball Override](ADD-BALL-OVERRIDE.md): override sections built on variations.
-- [Omissions](OMISSIONS.md): variations can hide ballz by listing them here.
+- [[Ballz Info]](BALLZ-INFO.md)
+- [[Omissions]](OMISSIONS.md)
+- [[Color Info Override]](COLOR-INFO-OVERRIDE.md)
+- [[Outline Color Override]](OUTLINE-COLOR-OVERRIDE.md)
+- [[Fuzz Override]](FUZZ-OVERRIDE.md)
+- [[Ball Size Override]](BALL-SIZE-OVERRIDE.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

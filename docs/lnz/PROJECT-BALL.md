@@ -1,6 +1,6 @@
 # [Project Ball]
 
-Holds one ball at a fixed distance from another ball. This is the classic way to anchor tails, legs, whiskers, and eyes. Each row names a stationary ball, a projected ball, and the distance between them.
+Moves a ball relative to another ball. Each row names a stationary ball, a project ball to move, and a percentage of the distance from the stationary ball to where it already exists.
 
 ## Format
 
@@ -23,20 +23,21 @@ Example:
 | # | ID | Name | Description |
 |---|-----|------|-------------|
 | 0 | fixed_ball | Stationary ball | The ball that stays put |
-| 1 | project_ball | Projected ball | The ball held at a distance from the stationary ball |
-| 2 | amount | Distance | The distance between the two ballz, in raw LNZ units |
+| 1 | project_ball | Projected ball | The ball that gets moved relative to the stationary ball |
+| 2 | amount | Percentage | The percentage of the distance to keep. 100 leaves the ball in place, 0 moves it towards the stationary ball, and higher values push it farther out |
 
 ## Notes
 
-- Projections can be used to space out tail ballz, where each tail ball anchors to the one before it, setting whisker length, and holding eyes in place.
-- A distance of 0 presses the ballz together. To remove a body part entirely, use [Omissions](OMISSIONS.md).
-- Row order matters in breeding as the game can reorder these rows when building a model file, and the same data in a different order can produce different shapes.
-- To anchor add ball eyes, list the add ball first and the eye ball second, with a distance of 0.
+- Projections apply after other sections that move ballz like [[Move]](MOVE.md).
 
 ## Related sections
 
-- [Ballz Info](BALLZ-INFO.md): the base ballz this section anchors, along with the ball number maps.
-- [Move](MOVE.md): the softer way to hold ballz in place.
-- [Omissions](OMISSIONS.md): removes parts instead of projecting them.
-- [Eyes](EYES.md): anchors eyes.
-- [Whiskers](WHISKERS.md): the whisker lines, whose length Project Ball sets.
+- [[Ballz Info]](BALLZ-INFO.md)
+- [[Move]](MOVE.md)
+- [[Omissions]](OMISSIONS.md)
+- [[Eyes]](EYES.md)
+- [[Whiskers]](WHISKERS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

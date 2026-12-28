@@ -1,6 +1,6 @@
 # [Head Shot]
 
-A snapshot of the head pose for the picture the game shows. It has no noticeable effect on the live model. For Oddballz users this is the same idea as [Get Info], the animation loop that plays in the Get Info dialog.
+A snapshot of the head pose for the adoption picture in game.
 
 ## Format
 
@@ -36,28 +36,28 @@ Example:
 
 ## Columns
 
-| # | ID | Name | Description |
-|---|-----|------|-------------|
-| 0 | frame | Frame | The frame number |
-| 1 | rotation | Rotation | The rotation |
-| 2 | roll | Roll | The roll |
-| 3 | tilt | Tilt | The tilt |
-| 4 | head_rotation | Head Rotation | The head rotation |
-| 5 | head_tilt | Head Tilt | The head tilt |
-| 6 | head_cock | Head Cock | The head cock |
-| 7 | eyelid_height | Eyelid Height | The right and left eyelid heights |
-| 8 | eyelid_tilt | Eyelid Tilt | The right and left eyelid tilts |
-| 9 | eye_target | Eye Target | The X and Y eye target |
+| # | ID | Name |
+|---|-----|------|
+| 0 | frame | Frame |
+| 1 | rotation | Rotation |
+| 2 | roll | Roll |
+| 3 | tilt | Tilt |
+| 4 | head_rotation | Head rotation |
+| 5 | head_tilt | Head tilt |
+| 6 | head_cock | Head cock |
+| 7 | eyelid_height | Eyelid height R/L |
+| 8 | eyelid_tilt | Eyelid tilt R/L |
+| 9 | eye_target | Eye target X/Y |
 
 ## Notes
 
-- Each line holds one value, except the last three lines, which hold a pair.
-- Changing the head rotation or tilt amounts gives flexible or inflexible results in the picture.
-- The eyelids in the picture can be altered too.
-- The model's picture can be made to look totally different from the model itself.
-- LnzLive does not read this section.
+- LnzLive does not read this section, but can set it using the Capture Head Shot function!
 
 ## Related sections
 
-- [Head Rotation Limits](HEAD-ROTATION-LIMITS.md): the rotation limit section.
-- [Head Tilt Limits](HEAD-TILT-LIMITS.md): the tilt limit section.
+- [[Head Rotation Limits]](HEAD-ROTATION-LIMITS.md)
+- [[Head Tilt Limits]](HEAD-TILT-LIMITS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

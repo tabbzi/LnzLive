@@ -1,6 +1,6 @@
 # [Eyes]
 
-Tells the game which ballz are the eyes and which are the irises. The first row lists the eye ballz and the second row the iris ballz, right side first, then left. Any ballz can be listed, so custom or add ball eyes work too.
+Tells the game which ballz are the eyes and which are the irises. The first row lists the eye ballz and the second row the iris ballz, right then left. Any ballz can be listed, so custom add ball eyez work too.
 
 ## Format
 
@@ -27,18 +27,17 @@ Example:
 
 ## Notes
 
-- Stock defaults, right then left: Catz eyes 15 and 14, irises 28 and 27. Dogz eyes 32 and 8, irises 38 and 14.
+- For the base game defaults, look up the eye and iris ball numbers in the [[Ballz Info]](BALLZ-INFO.md) maps.
 - If you change any of the four, list all four, because the section works as a pair of rows.
-- To make a model eyeless, omit the eye ballz with [Omissions](OMISSIONS.md). Shrinking them to -999 makes them reappear in offspring.
-- Omitting only the iris does nothing. The eye ball has to be omitted too.
-- Eyelids, from [256 Eyelid Color], only show when the eye ballz are present. Omitting the eyes hides the lids as well.
-- You can point [Eyes] at add ballz. Omit the original eye ballz, otherwise the old eyes still show from their default spots.
-- Eyes in oddly shaped breeds can drift. Holding them with [Project Ball](PROJECT-BALL.md) at distance 0, or pointing [Eyes] at stable ballz, keeps them put.
+- To make a model eyeless, omit the eye ballz with [[Omissions]](OMISSIONS.md). I don't think (but haven't tested) that empty section here works like [[Whiskers]](WHISKERS.md).
+- Eyelids, from [[256 Eyelid Color]](256-EYELID-COLOR.md), only show when the eye ballz are present.
 
 ## Related sections
 
-- [Ballz Info](BALLZ-INFO.md): the default eye and iris ballz, along with the ball number maps.
-- [Omissions](OMISSIONS.md): removes eyes.
-- [Project Ball](PROJECT-BALL.md): anchors eyes in place.
-- [256 Eyelid Color](256-EYELID-COLOR.md): the eyelid color drawn on the eyes.
-- [Whiskers](WHISKERS.md): the face lines that ignore omissions.
+- [[Ballz Info]](BALLZ-INFO.md)
+- [[256 Eyelid Color]](256-EYELID-COLOR.md)
+- [[Whiskers]](WHISKERS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

@@ -1,6 +1,6 @@
 # [Ballz Info]
 
-The list of a model's base ballz: one row per ball, giving its color, outline, fuzz, size, and texture. Every model is built from these ballz connected by lines. The first row is ball 0, the second row is ball 1, and so on, so the row's position *is* the ball's number. Most breed edits start here. Recoloring, resizing, outlines, fuzz, and textures all live in these rows.
+The list of properties for a model's base ballz.
 
 ## Format
 
@@ -24,16 +24,16 @@ Example:
 |---|-----|------|-------------|
 | 0 | color | Color | Ball fill color index from palette 0 to 255 |
 | 1 | outline_color | Outline color | Ball outline color index from palette 0 to 255 |
-| 2 | speckle | Speckle color | Has no visible effect in Petz 2 to 5. Leave it at -1 or 0 otherwise |
+| 2 | speckle | Speckle color | Has no visible effect so leave it at -1 or 0 |
 | 3 | fuzz | Fuzz | -1 = no fuzz, 0 = a little fuzz, 1+ more fuzz |
 | 4 | outline | Outline type | -1 = no outline, 0 = a thin outline, 1 and up = thicker. -2 gives a relief edge instead of a hard line |
 | 5 | size | Size | Ball size relative to its default for this breed: 0 = the normal size, negative = smaller, positive = larger |
-| 6 | group | Group | Shared paint and inheritance behavior where -1 = no group. Ballz in the same group tend to change color together when painted or bred |
-| 7 | texture | Texture | Ball texture index from [Texture List](TEXTURE-LIST.md) where -1 = no texture, 0 = the first row, 1 = the second, and so on |
+| 6 | group | Group | Shared paint and inheritance group; -1 = no group where ballz in the same group change color together when painted or bred |
+| 7 | texture | Texture | Ball texture index from [[Texture List]](TEXTURE-LIST.md); -1 = no texture, 0 = the first row, 1 = the second, and so on |
 
 ## Ball numbers
 
-Standard Catz and Dogz breeds have **67 base ballz**, numbered 0 to 66, matching [Num Ballz]. Babyz has **120 base ballz**, numbered 0 to 119. Added ballz from [Add Ball](ADD-BALL.md) continue the count after the base ballz.
+Every breed has a fixed count of base ballz, numbered from 0; [[Num Ballz]](NUM-BALLZ.md) gives the total count. The first row is ball 0, the second row is ball 1, and so on, so the row's position is the ball's number. Added ballz from [[Add Ball]](ADD-BALL.md) continue the count after the base ballz.
 
 Catz and Dogz use different maps. L and R mean the model's left and right side:
 
@@ -80,21 +80,21 @@ Catz and Dogz use different maps. L and R mean the model's left and right side:
 | 38 | shoulder L | iris R |
 | 39 | shoulder R | jowl R |
 | 40 | snout | knee R |
-| 41 | sole L (foot) | nostril R |
-| 42 | sole R (foot) | shoulder R |
-| 43 | tail 1 (at the butt) | hip R |
+| 41 | sole L | nostril R |
+| 42 | sole R | shoulder R |
+| 43 | tail 1 | hip R |
 | 44 | tail 2 | toe R1 |
 | 45 | tail 3 | toe R2 |
 | 46 | tail 4 | toe R3 |
 | 47 | tail 5 | wrist R |
-| 48 | tail 6 (tip) | belly |
+| 48 | tail 6 | belly |
 | 49 | toe L1 | butt |
 | 50 | toe L2 | chest |
 | 51 | toe L3 | chin |
 | 52 | toe R1 | head |
 | 53 | toe R2 | jaw |
 | 54 | toe R3 | neck |
-| 55 | tongue 1 | nose |
+| 55 | tongue 1 | nose bottom |
 | 56 | tongue 2 | snout |
 | 57 | whisker L1 | tail 1 |
 | 58 | whisker L2 | tail 2 |
@@ -154,25 +154,25 @@ Babyz map (0 to 119):
 
 ## Notes
 
-- Individual breeds can differ slightly from the stock maps. When in doubt, trust the name comments in the file you are editing.
-- Ballz 65 and 66 for Catz and Dogz, and 118 and 119 for Babyz, are orientation helpers. Leave them alone.
-- The row count must match [Num Ballz]: 67 for Catz and Dogz, 120 for Babyz. Don't add or remove rows. To hide a ball, list it in [Omissions](OMISSIONS.md) instead.
-- Hiding a ball by shrinking it to something like -999 causes glitches in offspring. Use [Omissions](OMISSIONS.md).
-- The header comments for the fuzz and outline columns are identical and misleading (both describe outlines). The meanings in the table above are the correct ones.
-- Group -1 freezes a ball: it cannot be painted and will not change in offspring, so it also blocks mutations breeders sometimes want.
-- Outline colors other than black usually do not pass to offspring, with the exception of iris outlines.
-- Size (column 5) is an offset from the breed's default size for that ball, not an absolute size.
-- Eyes and whiskers have their own sections ([Eyes](EYES.md), [Whiskers]). Changing ball rows here does not remap them.
+- The zorient and ztrans ballz at the end of each map are orientation helpers. Leave them alone.
+- The row count match [[Num Ballz]](NUM-BALLZ.md). Don't add or remove rows. To hide a ball, list it in [[Omissions]](OMISSIONS.md) instead.
+- Some hexers hide base ballz by shrinking to a size difference like -999 but best practice is to use [[Omissions]](OMISSIONS.md).
+- The size difference value is an offset from the breed's default size for that ball, not an absolute size.
+- Eyes and whiskers have their own sections ([[Eyes]](EYES.md), [Whiskers]) that control rendering.
 
 ## Related sections
 
-- [Add Ball](ADD-BALL.md): ballz you add on top of the base set, such as ears, tails, and decorations. Numbering continues after the base ballz.
-- [Linez](LINEZ.md): the lines that connect ballz into a shape.
-- [Paint Ballz](PAINT-BALLZ.md): spots and patches painted on ball surfaces.
-- [Texture List](TEXTURE-LIST.md): the textures column 7 points into.
-- [Omissions](OMISSIONS.md): hiding ballz without deleting rows.
-- [Eyes](EYES.md): which ballz act as eyes and irises.
-- [Move](MOVE.md) and [Project Ball](PROJECT-BALL.md): repositioning and anchoring ballz.
-- [Color Info Override](COLOR-INFO-OVERRIDE.md), [Outline Color Override](OUTLINE-COLOR-OVERRIDE.md), [Fuzz Override](FUZZ-OVERRIDE.md), [Ball Size Override](BALL-SIZE-OVERRIDE.md): give one variation its own colors, outlines, fuzz, and sizes instead of the ones set here.
-- [Num Ballz](NUM-BALLZ.md): the number of base ballz.
-- [Whiskers](WHISKERS.md): the whisker lines built from these ballz.
+- [[Add Ball]](ADD-BALL.md)
+- [[Linez]](LINEZ.md)
+- [[Paint Ballz]](PAINT-BALLZ.md)
+- [[Texture List]](TEXTURE-LIST.md)
+- [[Omissions]](OMISSIONS.md)
+- [[Eyes]](EYES.md)
+- [[Move]](MOVE.md) and [[Project Ball]](PROJECT-BALL.md)
+- [[Color Info Override]](COLOR-INFO-OVERRIDE.md), [[Outline Color Override]](OUTLINE-COLOR-OVERRIDE.md), [[Fuzz Override]](FUZZ-OVERRIDE.md), [[Ball Size Override]](BALL-SIZE-OVERRIDE.md)
+- [[Num Ballz]](NUM-BALLZ.md)
+- [[Whiskers]](WHISKERS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

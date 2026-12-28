@@ -1,6 +1,6 @@
 # [Fur Pattern Balls]
 
-Lists the cosmetic add ballz that form fur patterns, so their colors stay true in offspring.
+Lists the add ballz that form fur patterns, so their colors stay true in offspring.
 
 ## Format
 
@@ -20,17 +20,17 @@ addballs: 92 93 94 95
 
 | # | ID | Name | Description |
 |---|-----|------|-------------|
-| 0 | addballs | Addballs | The add ball numbers that form the pattern, listed after addballs: |
+| 0 | addballs | Addballs | Pattern ball numbers, listed after `addballs:` |
 
 ## Notes
 
-- Use this for cosmetic add ballz, such as tabby tail and leg stripes or a Maine Coon ruff, that join each other but not structural ballz.
-- Listed pattern ballz keep their color in offspring, so tabby stripes stay black while the rest of the model mutates.
-- List each body area on its own line.
-- Structural add ballz, such as the Great Dane's extra tail ballz, are not listed and mutate with the rest of the body.
 - LnzLive does not read this section.
 
 ## Related sections
 
-- [Add Ball](ADD-BALL.md): the add ballz this section references.
-- [Fur Color Areas](FUR-COLOR-AREAS.md): the sibling section for fur colors.
+- [[Add Ball]](ADD-BALL.md)
+- [[Fur Color Areas]](FUR-COLOR-AREAS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

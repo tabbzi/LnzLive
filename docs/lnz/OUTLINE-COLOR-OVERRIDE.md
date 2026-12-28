@@ -25,18 +25,22 @@ Example:
 
 | # | ID | Name | Description |
 |---|-----|------|-------------|
-| 0 | ball | Ball | The ball whose outline changes: a [Ballz Info](BALLZ-INFO.md) base ball or an [Add Ball](ADD-BALL.md) ball |
+| 0 | ball | Ball | The ball whose outline changes: a [[Ballz Info]](BALLZ-INFO.md) base ball or an [[Add Ball]](ADD-BALL.md) ball |
 | 1 | outline_color | Outline color | Ball outline color index from palette 0 to 255 |
 
 ## Notes
 
-- A variation that should keep the base outline colors needs an empty block with no rows before the next number or `##`. Without it, the override always wins for the listed ballz and the base outline colors never show through.
-- The example above lets the base outlines show through. Variations 3 and 2 are empty, so ballz 27 and 28 keep their base outlines there. Variation 1 gives them outline color 2.
-- Iris outlines are the exception to the rule that outline colors revert to black in offspring. They are also the outlines newcomers most often break.
-- Link the variation across the override sections so outline color changes together with fill color, fuzz, and size. See [Variations](VARIATIONS.md).
+- To keep the base colors in a variation, leave the block empty; see [[Variations]](VARIATIONS.md). Otherwise the override wins for every listed ball.
 
 ## Related sections
 
-- [Ballz Info](BALLZ-INFO.md): the base outline colors this section replaces.
-- [Color Info Override](COLOR-INFO-OVERRIDE.md), [Fuzz Override](FUZZ-OVERRIDE.md), [Ball Size Override](BALL-SIZE-OVERRIDE.md): the other override sections.
-- [Variations](VARIATIONS.md): how the `#N` blocks work.
+- [[Ballz Info]](BALLZ-INFO.md)
+- [[Color Info Override]](COLOR-INFO-OVERRIDE.md)
+- [[Outline Color Override]](OUTLINE-COLOR-OVERRIDE.md)
+- [[Fuzz Override]](FUZZ-OVERRIDE.md)
+- [[Ball Size Override]](BALL-SIZE-OVERRIDE.md)
+- [Variations](VARIATIONS.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

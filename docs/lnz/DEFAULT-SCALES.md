@@ -27,15 +27,18 @@ Example:
 
 ## Notes
 
-- A small model scale with a large ball scale gives a cute ball; reversed, it gives a ghostly skeleton.
-- 0 and 0 makes the model completely invisible.
-- Adults below 75 and 75 tend to make offspring grow up at 75 and 75.
-- Young files can go as low as 45 and 45 or 48 and 48 and still pass the values on.
-- Adults above 170 and 170 force offspring to be smaller.
-- LnzLive rejects a first value of 0 and keeps the previous model.
 - LnzLive falls back to 100 and 130 when the section is missing.
 
 ## Related sections
 
-- [Head Enlargement](HEAD-ENLARGEMENT.md): local head resizing.
-- [Feet Enlargement](FEET-ENLARGEMENT.md): local foot resizing.
+- [[Default Scales]](DEFAULT-SCALES.md)
+- [[Head Enlargement]](HEAD-ENLARGEMENT.md)
+- [[Face Extension]](FACE-EXTENSION.md)
+- [[Ear Extension]](EAR-EXTENSION.md)
+- [[Body Extension]](BODY-EXTENSION.md)
+- [[Leg Extension]](LEG-EXTENSION.md)
+- [[Feet Enlargement]](FEET-ENLARGEMENT.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

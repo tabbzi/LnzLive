@@ -39,16 +39,15 @@ Example:
 
 ## Notes
 
-- The game knows the lengths line has ended when it reaches -1.
-- Lashes that sit too close together merge.
-- The eyebrow lines tell the game to draw the lashes in front of the eyebrow ballz.
-- If each eyebrow line holds only -1, the eyelashes disappear entirely.
-- Removing the two eyebrow lines entirely crashes the game. Leave them alone.
-- Boy and girl Babyz look the same apart from eyelashes, so lashes can be added to the boy file or removed from the girl file.
 - LnzLive reads only the first four lines and ignores the eyebrow lines.
-- An eyelash color of -1 falls back to the eyelid color from [256 Eyelid Color](256-EYELID-COLOR.md) in LnzLive.
+- Lnzlive falls back to using the eyelid color from [[256 Eyelid Color]](256-EYELID-COLOR.md) when eyelash color is -1.
+- If each eyebrow line holds only -1, the eyelashes disappear entirely.
 
 ## Related sections
 
-- [256 Eyelid Color](256-EYELID-COLOR.md): the eyelid color the lashes fall back to.
-- [Eyes](EYES.md): the eye ballz the lashes attach to.
+- [[256 Eyelid Color]](256-EYELID-COLOR.md)
+- [[Eyes]](EYES.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!

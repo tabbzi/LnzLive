@@ -1,6 +1,6 @@
 # [Head Enlargement]
 
-Resizes the head. The first value is the percent enlargement and the second balances vector expansion against ball size increase.
+Resizes the head ballz.
 
 ## Format
 
@@ -23,16 +23,22 @@ Example:
 | # | ID | Name | Description |
 |---|-----|------|-------------|
 | 0 | percent | Percent | The enlargement percentage |
-| 1 | balance | Balance | Balances vector expansion against ball size increase |
+| 1 | balance | Balance | Splits the enlargement: higher values make each ball bigger, lower values spread the balls further apart |
 
 ## Notes
 
-- 110 and 0 is pretty normal, and stock files use 100 and 0 for no change.
-- 10 and 10 gives a head like a praying mantis.
-- 200 and 100 gives a large head that still looks proportionate.
-- 100 and 10 gives a swollen head with the eyes squished together.
-- The young file carries its own values, and the adoption center shows those.
+- 100 and 0 leave the head unchanged. The base game breed files vary the percent but most leave the balance close to 0.
 
 ## Related sections
 
-- [Feet Enlargement](FEET-ENLARGEMENT.md): the same two values for the feet.
+- [[Default Scales]](DEFAULT-SCALES.md)
+- [[Head Enlargement]](HEAD-ENLARGEMENT.md)
+- [[Face Extension]](FACE-EXTENSION.md)
+- [[Ear Extension]](EAR-EXTENSION.md)
+- [[Body Extension]](BODY-EXTENSION.md)
+- [[Leg Extension]](LEG-EXTENSION.md)
+- [[Feet Enlargement]](FEET-ENLARGEMENT.md)
+
+## Credits
+
+Adapted from information compiled by members of the P.F. Magic game communities, especially Carolyn Horn of Carolyn's Creations, ButterflyChaser of ButterflyFieldz, and Reflet and members of the Petz Hacking and Modding server on Discord for their hard work in deciphering how LNZ renders in game, as well as personal hexing experience and how LnzLive handles LNZ data to render models. For more help in hexing using these LNZ sections, please reach out online in Petz or Babyz forums and servers!
