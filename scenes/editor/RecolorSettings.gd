@@ -4,6 +4,9 @@ signal recolor(recolor_info)
 signal apply_bucket(ball_no, properties)
 signal apply_batch_bucket(changes, write_to_overrides)
 signal apply_eye_colors(eye_colors_info)
+signal select_balls_by_ids(ids)
+signal unselect_all
+signal select_recolor_body_part(part)
 
 onready var swap_scroll = find_node("SwapScrollContainer")
 onready var swap_lines_container = find_node("RecolorLines")
@@ -67,6 +70,7 @@ var recolor_line_scene: PackedScene = preload("res://scenes/editor/RecolorLine.t
 var queued_bucket_changes: Dictionary = {} # ball_no -> properties
 var _saved_visual_states: Dictionary = {} # ball_no -> {tile_texture: bool, _no_texture_rotate: bool}
 var _pending_bucket_count: int = 0
+var _affected_ballz = null
 
 var dog_generator: Node = null
 var cached_palette_colors: Array = []
@@ -98,6 +102,7 @@ func _ready() -> void:
 			scene_root.connect("global_font_updated", self, "_on_global_font_updated")
 	
 	_setup_swap_lines()
+	_setup_ballz_list_ui()
 
 	_setup_grid_preview(bucket_color_edit, bucket_color_icon, "BucketColor")
 	_setup_grid_preview(bucket_outline_edit, bucket_outline_icon, "BucketOutline")
@@ -452,6 +457,7 @@ func clear_buckets() -> void:
 	var pet_view = LnzLiveUtils.get_pet_view_container(get_tree().root)
 	if is_instance_valid(pet_view) and pet_view.has_method("_update_unapplied_changes_label"):
 		pet_view._update_unapplied_changes_label()
+	emit_signal("unselect_all")
 
 func _update_bucket_buttons() -> void:
 	if _pending_bucket_count > 0:
@@ -463,6 +469,13 @@ func _update_bucket_buttons() -> void:
 		bucket_clear_button.disabled = _pending_bucket_count == 0
 
 func _on_ApplyBucket_pressed() -> void:
+	var pet_view = LnzLiveUtils.get_pet_view_container(get_tree().root)
+	if is_instance_valid(pet_view) and not pet_view.selected_balls.empty():
+		print("[STATUS] RecolorSettings: bulk-queueing ", pet_view.selected_balls.size(), " selected ballz")
+		for ball_node in pet_view.selected_balls:
+			if is_instance_valid(ball_node):
+				queue_bucket_change(ball_node)
+
 	if not queued_bucket_changes.empty():
 		var to_add: Array = []
 		var to_remove: Array = []
@@ -491,7 +504,8 @@ func _on_ApplyBucket_pressed() -> void:
 		if is_instance_valid(bucket_write_overrides_check):
 			write_to_overrides = bucket_write_overrides_check.pressed
 		emit_signal("apply_batch_bucket", changes, write_to_overrides)
-	
+		emit_signal("unselect_all")
+
 	_pending_bucket_count = 0
 	_update_bucket_buttons()
 
@@ -636,6 +650,63 @@ func _on_bucket_palette_color_selected(index: int) -> void:
 	if bucket_color_edit:
 		bucket_color_edit.text = str(index)
 	_refresh_all_previews()
+
+func _setup_ballz_list_ui() -> void:
+	var apply_idx: int = bucket_container.get_children().find(bucket_apply_button)
+	var row: HBoxContainer = HBoxContainer.new()
+	bucket_container.add_child(row)
+	bucket_container.move_child(row, apply_idx)
+	_affected_ballz = LineEdit.new()
+	_affected_ballz.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_affected_ballz.placeholder_text = "Ballz range, e.g. 1-10,25"
+	_affected_ballz.connect("text_entered", self, "_on_AffectedBallz_text_entered")
+	_affected_ballz.connect("text_changed", self, "_on_AffectedBallz_text_changed")
+	row.add_child(_affected_ballz)
+	var unselect_btn: Button = _make_bucket_button("Unselect All")
+	unselect_btn.connect("pressed", self, "_on_UnselectAll_pressed")
+	row.add_child(unselect_btn)
+
+	var body_row: HBoxContainer = HBoxContainer.new()
+	body_row.alignment = BoxContainer.ALIGN_CENTER
+	bucket_container.add_child(body_row)
+	bucket_container.move_child(body_row, apply_idx + 1)
+	for part in ["Legs", "Tail", "Head", "Snout", "Ears", "Paws", "Nose", "Tongue"]:
+		var btn: Button = _make_bucket_button(part, true)
+		btn.connect("pressed", self, "_on_body_part_pressed", [part])
+		body_row.add_child(btn)
+
+func _make_bucket_button(text: String, small_font: bool = false) -> Button:
+	var btn: Button = Button.new()
+	btn.text = text
+	if small_font and is_instance_valid(bucket_no_texture_rotate_check):
+		btn.add_font_override("font", bucket_no_texture_rotate_check.get_font("font"))
+	else:
+		btn.add_font_override("font", bucket_apply_button.get_font("font"))
+	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
+		btn.add_stylebox_override(s, bucket_apply_button.get_stylebox(s))
+	return btn
+
+func _on_AffectedBallz_text_entered(new_text: String) -> void:
+	var ids: Array = LnzLiveUtils.parse_number_list(new_text)
+	emit_signal("select_balls_by_ids", ids)
+	if _affected_ballz:
+		_affected_ballz.release_focus()
+
+func _on_AffectedBallz_text_changed(_new_text: String) -> void:
+	if _affected_ballz and _affected_ballz.has_focus():
+		return
+	var ids: Array = LnzLiveUtils.parse_number_list(_affected_ballz.text)
+	emit_signal("select_balls_by_ids", ids)
+
+func update_selected_balls_text(ball_ids: Array) -> void:
+	if _affected_ballz:
+		LnzLiveUtils.update_ball_text(_affected_ballz, ball_ids)
+
+func _on_UnselectAll_pressed() -> void:
+	emit_signal("unselect_all")
+
+func _on_body_part_pressed(part: String) -> void:
+	emit_signal("select_recolor_body_part", part)
 
 func _gather_swap_data() -> Array:
 	var swaps: Array = []

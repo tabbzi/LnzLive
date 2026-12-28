@@ -398,6 +398,9 @@ func _ready() -> void:
 		recolor_settings_instance.connect("recolor", lnz_text_edit, "_on_ToolsMenu_recolor")
 		recolor_settings_instance.connect("apply_batch_bucket", self, "_on_recolor_settings_apply_batch_bucket")
 		recolor_settings_instance.connect("apply_batch_bucket", self, "_update_unapplied_changes_label")
+		recolor_settings_instance.connect("select_balls_by_ids", self, "_on_select_balls_by_ids")
+		recolor_settings_instance.connect("unselect_all", self, "_on_unselect_all")
+		recolor_settings_instance.connect("select_recolor_body_part", self, "_on_recolor_select_body_part")
 
 	var shader_settings_btn: Button = get_tree().root.get_node_or_null("Root/SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/FileOptionButton/PopupPanel/FileOptionContainer/ShaderSettingsButton")
 	if is_instance_valid(shader_settings_btn):
@@ -756,7 +759,7 @@ func _process(_delta: float) -> void:
 				Input.set_custom_mouse_cursor(bigbrush, 0, Vector2(30, 31))
 
 	elif recolor_mode:
-		body = "Recolor Mode: Use Color Swap to replace colors or Paint Bucket to queue changes.\n(" + _get_hotkey_display("select_cycle_nearby") + " / " + _get_hotkey_display("select_cycle_nearby_alt") + " to cycle nearby ballz)"
+		body = "Recolor Mode: Use Color Swap to replace colors or Paint Bucket to queue changes.\n" + _get_hotkey_display("global_multi_select") + "+Click/Drag to select ballz, then Apply Bucket queues them all.\n(" + _get_hotkey_display("select_cycle_nearby") + " / " + _get_hotkey_display("select_cycle_nearby_alt") + " to cycle nearby ballz)"
 		Input.set_custom_mouse_cursor(paintbucket, 0, Vector2(30, 31))
 
 	elif selecting_on:
@@ -1024,7 +1027,7 @@ func _get_screen_pos_from_viewport_pos(viewport_pos: Vector2) -> Vector2:
 
 func _handle_box_selection(event: InputEvent) -> bool:
 	if (
-		not (move_mode or preset_mode or auto_paintballer_mode)
+		not (move_mode or preset_mode or auto_paintballer_mode or recolor_mode)
 		or not LnzLiveUtils.shortcut_modifier_pressed()
 	):
 		return false
@@ -3236,7 +3239,7 @@ func get_visual_state_for_ball(b: Spatial):
 				if b.ball_no == pivot_id:
 					return b.OutlineState.PIVOT
 
-		if (move_mode or preset_mode or auto_paintballer_mode) and b in selected_balls:
+		if (move_mode or preset_mode or auto_paintballer_mode or recolor_mode) and b in selected_balls:
 			return b.OutlineState.ACTIVE_SELECTED
 		elif move_mode and pending_moves.has(b.ball_no):
 			return b.OutlineState.MODIFIED
@@ -3769,6 +3772,9 @@ func _update_selected_ballz_in_settings() -> void:
 
 	move_mode_settings_instance.update_selected_balls_text(ids)
 	preset_settings_instance.update_selected_balls_text(ids)
+
+	if is_instance_valid(recolor_settings_instance):
+		recolor_settings_instance.update_selected_balls_text(ids)
 
 	if auto_paintballer_mode:
 		auto_paintballer_settings_instance.update_selected_balls_text(ids)
@@ -5489,6 +5495,26 @@ func _on_move_mode_select_group(group_name: String) -> void:
 				if not "ball_no" in b:
 					continue
 				b.apply_outline_state(b.OutlineState.ACTIVE_SELECTED)
+	_update_selected_ballz_in_settings()
+
+func _on_recolor_select_body_part(part: String) -> void:
+	if not LnzLiveUtils.shortcut_modifier_pressed():
+		_on_unselect_all()
+
+	var part_key: String = part.to_upper()
+	var core_ball_nos: Array = KeyBallsData.get_recolor_targets(KeyBallsData.species, part_key)
+	var balls_to_exclude: Array = KeyBallsData.get_recolor_exclusions(KeyBallsData.species, part_key)
+	if is_instance_valid(lnz_text_edit):
+		core_ball_nos = lnz_text_edit._expand_exclusion_list_with_addballs(core_ball_nos)
+		balls_to_exclude = lnz_text_edit._expand_exclusion_list_with_addballs(balls_to_exclude)
+
+	for b_no in core_ball_nos:
+		if b_no in balls_to_exclude:
+			continue
+		var b: Spatial = find_visual_ball_by_no(b_no)
+		if b and is_instance_valid(b) and not (b in selected_balls):
+			selected_balls.append(b)
+			b.apply_outline_state(b.OutlineState.ACTIVE_SELECTED)
 	_update_selected_ballz_in_settings()
 
 func _apply_eye_iris_binding(ball: Spatial, delta: Vector3) -> void:
