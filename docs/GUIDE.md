@@ -679,11 +679,11 @@ Right-click a ball to clear all its paintballz. Technically, it will just commen
 
 Right-click a ball to jump directly to its LNZ entry by ball number.
 
-## Backups
+## Important Notes
+
+### Backups
 
 Destructive tools like `Color Swap` and `Copy-Mirror` will trigger an automatic backup. The visual editing tools like move and scale ballz are especially hard to reverse without backups, as these take effect immediately. LnzLive creates a rolling backup rotation of the 3 most recent backups (`{filename}_backup_1.lnz`, `{filename}_backup_2.lnz`, `{filename}_backup_3.lnz`).
-
-## Important Notes
 
 ### Color Index 0 Warning
 
@@ -697,7 +697,7 @@ LNZ files may use different delimiters (comma-space `, `, comma `,`, tab `\t`, o
 
 P.F. Magic games are flexible with what constitutes valid LNZ. There is no canonical order or organization enforced by the games. LnzLive parses whatever valid LNZ it can find, but the order of entries (especially `[Project Ball]` entries) matters for how ballz get placed and influence each other.
 
-## Textures and Palettes
+### Textures and Palettes
 
 Custom BMP files can be loaded from local storage by clicking "Import Texture" button. These should now appear under `User Textures` in the file tree. You can now apply textures as normal in the LNZ data. LnzLive doesn't care about the full filepath, only the filename.
 
