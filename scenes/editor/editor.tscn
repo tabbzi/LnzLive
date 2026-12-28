@@ -898,25 +898,52 @@ hint_tooltip = "Toggle eyelids"
 icon = ExtResource( 15 )
 flat = true
 
-[node name="ShrinkLabel" type="Label" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu"]
-margin_left = 531.0
-margin_top = 2.0
-margin_right = 643.0
-margin_bottom = 22.0
+[node name="ScaleDownButton" type="Button" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu"]
+rect_min_size = Vector2( 25, 25 )
+hint_tooltip = "Smaller UI"
+size_flags_horizontal = 0
 custom_fonts/font = ExtResource( 27 )
-text = "Expand Screen:"
-align = 2
+custom_styles/hover = ExtResource( 25 )
+custom_styles/pressed = ExtResource( 25 )
+custom_styles/focus = ExtResource( 25 )
+custom_styles/disabled = ExtResource( 25 )
+custom_styles/normal = ExtResource( 25 )
+text = "-"
+flat = true
 
-[node name="ShrinkSpinBox" type="SpinBox" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu"]
-margin_left = 647.0
-margin_right = 722.0
-margin_bottom = 25.0
-rect_min_size = Vector2( 75, 0 )
-hint_tooltip = "Change window resolution"
-min_value = 1.0
-max_value = 2.0
-step = 0.1
-value = 1.0
+[node name="ScaleLabel" type="Label" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu"]
+rect_min_size = Vector2( 38, 0 )
+hint_tooltip = "Current UI scale"
+custom_fonts/font = ExtResource( 27 )
+text = "100%"
+align = 1
+valign = 1
+
+[node name="ScaleUpButton" type="Button" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu"]
+rect_min_size = Vector2( 25, 25 )
+hint_tooltip = "Larger UI"
+size_flags_horizontal = 0
+custom_fonts/font = ExtResource( 27 )
+custom_styles/hover = ExtResource( 25 )
+custom_styles/pressed = ExtResource( 25 )
+custom_styles/focus = ExtResource( 25 )
+custom_styles/disabled = ExtResource( 25 )
+custom_styles/normal = ExtResource( 25 )
+text = "+"
+flat = true
+
+[node name="StretchModeButton" type="Button" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu"]
+rect_min_size = Vector2( 136, 25 )
+hint_tooltip = "Screen stretch mode (click to cycle: Off / 2D / Viewport)"
+size_flags_horizontal = 0
+custom_fonts/font = ExtResource( 27 )
+custom_styles/hover = ExtResource( 25 )
+custom_styles/pressed = ExtResource( 25 )
+custom_styles/focus = ExtResource( 25 )
+custom_styles/disabled = ExtResource( 25 )
+custom_styles/normal = ExtResource( 25 )
+text = "Stretch: 2D"
+flat = true
 
 [node name="AnimationContainer" type="HBoxContainer" parent="SceneRoot/HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer"]
 margin_top = 29.0
