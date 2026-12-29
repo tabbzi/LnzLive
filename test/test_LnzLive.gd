@@ -443,6 +443,45 @@ func test_lnzlive_requantize_bmp_data():
 	# Index 0 (red) maps to target index 10 (red)
 	assert_eq(new_data[0], 10, "Red should map to target index 10.")
 
+func test_lnzlive_build_indexed_bmp():
+	var palette: Array = []
+	for i in range(256):
+		palette.append(Color(float(i) / 255.0, 0, 0))
+	var index_data = PoolByteArray([1, 2, 3, 4])
+	var bytes: PoolByteArray = LnzLiveUtils.build_indexed_bmp(2, 2, index_data, palette)
+
+	assert_eq(bytes.size(), 54 + 1024 + 8, "BMP should be header + palette + 4-byte aligned rows.")
+	assert_eq(bytes[0], 66, "First byte should be 'B'.")
+	assert_eq(bytes[1], 77, "Second byte should be 'M'.")
+	assert_eq(bytes[18], 2, "Width should be 2.")
+	assert_eq(bytes[28], 8, "BPP should be 8.")
+	assert_eq(bytes[54 + 5 * 4 + 2], 5, "Palette entry 5 should store red 5 in the RGB slot.")
+	assert_eq(bytes[1078], 3, "First stored row should be the image bottom.")
+	assert_eq(bytes[1079], 4, "Bottom row second pixel should be 4.")
+	assert_eq(bytes[1082], 1, "Second stored row should be the image top.")
+	assert_eq(bytes[1083], 2, "Top row second pixel should be 2.")
+
+func test_lnzlive_build_indexed_texture_bytes_roundtrip():
+	var palette: Array = LnzLiveUtils.extract_palette_from_rampimg(LnzLiveUtils.DEFAULT_PALETTE)
+	var index_data = PoolByteArray([10, 25, 40, 55, 70, 85, 100, 115])
+	var source_bytes: PoolByteArray = LnzLiveUtils.build_indexed_bmp(4, 2, index_data, palette)
+	var source_path = "user://gut_temp_test_indexed.bmp"
+	var file = File.new()
+	assert_eq(file.open(source_path, File.WRITE), OK, "Temp source BMP should open for writing.")
+	file.store_buffer(source_bytes)
+	file.close()
+
+	var exported: PoolByteArray = LnzLiveUtils.build_indexed_texture_bytes(source_path, false)
+	assert_eq(exported.size(), source_bytes.size(), "Exported BMP should match the source size.")
+	var identical: bool = exported.size() == source_bytes.size()
+	for i in range(source_bytes.size()):
+		if exported[i] != source_bytes[i]:
+			identical = false
+			break
+	assert_true(identical, "Exported bytes should be identical for a palette-matching source.")
+
+	Directory.new().remove(source_path)
+
 func test_lnzlive_update_color_list_previews():
 	# Verify that update_color_list_previews handles empty palette gracefully.
 	var container = autofree(Control.new())

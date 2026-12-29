@@ -47,6 +47,9 @@ const INDEX_GAME_TEXTURES: int = 3
 const INDEX_USER_TEXTURES: int = 4
 const INDEX_USER_PALETTES: int = 5
 
+const EXPORT_INDEX_PETZ: int = 0
+const EXPORT_INDEX_BABYZ: int = 1
+
 onready var pet_view_container: Control = LnzLiveUtils.get_pet_view_container(get_tree().root)
 onready var lnz_text_edit: Control = LnzLiveUtils.get_lnz_text_edit(get_tree().root) as Control
 
@@ -63,6 +66,9 @@ var new_folder_input
 
 var move_dialog: ConfirmationDialog
 var move_dropdown: OptionButton
+var export_choice_menu: PopupMenu
+var pending_export_path: String = ""
+var last_rmb_position: Vector2 = Vector2()
 
 export var example_file_location: String = "res://resources/"
 export var user_file_location: String = "user://resources/"
@@ -241,6 +247,12 @@ func _setup_dynamic_dialogs() -> void:
 	
 	move_dialog.connect("confirmed", self, "_on_MoveFileDialog_confirmed")
 	add_child(move_dialog)
+
+	export_choice_menu = PopupMenu.new()
+	export_choice_menu.add_item("Export as Petz-indexed", EXPORT_INDEX_PETZ)
+	export_choice_menu.add_item("Export as Babyz-indexed", EXPORT_INDEX_BABYZ)
+	export_choice_menu.connect("id_pressed", self, "_on_ExportChoiceMenu_id_pressed")
+	add_child(export_choice_menu)
 
 func _setup_sort_ui() -> void:
 	var sort_hbox = HBoxContainer.new()
@@ -1205,6 +1217,7 @@ func _on_Tree_item_rmb_selected(position: Vector2) -> void:
 	if items.size() == 0: return
 	
 	$ItemPopupMenu.rect_global_position = position
+	last_rmb_position = position
 
 	if items.size() > 1:
 		for i in range($ItemPopupMenu.get_item_count()):
@@ -1252,6 +1265,8 @@ func _on_Tree_item_rmb_selected(position: Vector2) -> void:
 				is_user_texture = true
 			curr = parent
 
+		var is_exportable: bool = is_valid_filepath(meta) and not is_dir and (is_local_file or is_game_texture)
+
 		for i in range($ItemPopupMenu.get_item_count()):
 			var id: int = $ItemPopupMenu.get_item_id(i)
 			if id == RmbAction.DELETE:
@@ -1263,7 +1278,7 @@ func _on_Tree_item_rmb_selected(position: Vector2) -> void:
 			elif id == RmbAction.COPY_FILENAME:
 				$ItemPopupMenu.set_item_disabled(i, false) # Copy Filename - always enabled
 			elif id == RmbAction.EXPORT_FILE:
-				$ItemPopupMenu.set_item_disabled(i, !is_local_file or is_dir) # Export File
+				$ItemPopupMenu.set_item_disabled(i, !is_exportable) # Export File
 			elif id == RmbAction.NEW_FOLDER:
 				$ItemPopupMenu.set_item_disabled(i, !(is_local_file or is_user_texture)) # New Folder
 			elif id == RmbAction.MOVE_TO:
@@ -1341,7 +1356,13 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 		
 		var item_filepath: String = str(item_meta)
 		if item_filepath.ends_with("/"): return
-		
+
+		if item_filepath.begins_with("res://"):
+			pending_export_path = item_filepath
+			export_choice_menu.rect_global_position = last_rmb_position
+			export_choice_menu.popup()
+			return
+
 		var filename: String = item.get_text(0)
 		var file: File = File.new()
 		if file.open(item_filepath, File.READ) != OK:
@@ -1349,7 +1370,7 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 			return
 		var content_bytes: PoolByteArray = file.get_buffer(file.get_len())
 		file.close()
-		
+
 		_save_file_as(filename, content_bytes)
 		
 	elif id == RmbAction.NEW_FOLDER: # New Folder
@@ -1468,6 +1489,20 @@ func _on_ItemPopupMenu_id_pressed(id: int) -> void:
 			check_parent = check_parent.get_parent()
 		
 		_add_to_texture_list(item_filepath, is_user_tex)
+
+func _on_ExportChoiceMenu_id_pressed(target_id: int) -> void:
+	if pending_export_path.empty(): return
+
+	var target_is_babyz: bool = target_id == EXPORT_INDEX_BABYZ
+	var game_label: String = "babyz" if target_is_babyz else "petz"
+	var bytes: PoolByteArray = LnzLiveUtils.build_indexed_texture_bytes(pending_export_path, target_is_babyz)
+	if bytes.empty():
+		print("[ERROR] FileTree: _on_ExportChoiceMenu_id_pressed: could not export: ", pending_export_path)
+		return
+
+	print("[STATUS] FileTree: exported '", pending_export_path.get_file(), "' as ", game_label, "-indexed BMP")
+	_save_file_as(pending_export_path.get_file(), bytes)
+	pending_export_path = ""
 
 func _add_to_texture_list(source_path: String, is_user_texture: bool = false) -> void:
 	var pet_node = LnzLiveUtils.get_pet_node(get_tree().root)

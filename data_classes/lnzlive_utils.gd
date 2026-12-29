@@ -928,6 +928,46 @@ static func requantize_bmp_data(raw_data: PoolByteArray, bmp_palette: Array, tar
 	lut.resize(0)
 	return new_data
 
+static func build_indexed_texture_bytes(source_path: String, target_is_babyz: bool) -> PoolByteArray:
+	var raw: Dictionary = load_raw_8bit_bmp(source_path, target_is_babyz)
+	if raw.empty():
+		return PoolByteArray()
+	var target_palette: Array = extract_palette_from_rampimg(BABYZ_PALETTE if target_is_babyz else DEFAULT_PALETTE)
+	return build_indexed_bmp(int(raw["w"]), int(raw["h"]), raw["data"], target_palette)
+
+static func build_indexed_bmp(width: int, height: int, index_data: PoolByteArray, palette: Array) -> PoolByteArray:
+	if width <= 0 or height <= 0 or index_data.size() < width * height:
+		return PoolByteArray()
+	var row_size: int = int((width + 3) / 4) * 4
+	var bytes: PoolByteArray = PoolByteArray()
+	bytes.append_array(PoolByteArray([66, 77]))
+	bytes.append_array(_bmp_u32(54 + 1024 + row_size * height))
+	bytes.append_array(PoolByteArray([0, 0, 0, 0]))
+	bytes.append_array(_bmp_u32(54 + 1024))
+	bytes.append_array(_bmp_u32(40))
+	bytes.append_array(_bmp_u32(width))
+	bytes.append_array(_bmp_u32(height))
+	bytes.append_array(PoolByteArray([1, 0, 8, 0]))
+	bytes.append_array(_bmp_u32(0))
+	bytes.append_array(_bmp_u32(row_size * height))
+	bytes.append_array(_bmp_u32(0))
+	bytes.append_array(_bmp_u32(0))
+	bytes.append_array(_bmp_u32(256))
+	bytes.append_array(_bmp_u32(256))
+	for i in range(256):
+		var color: Color = palette[i] if i < palette.size() else Color.black
+		bytes.append_array(PoolByteArray([int(round(color.b * 255.0)), int(round(color.g * 255.0)), int(round(color.r * 255.0)), 0]))
+	for y in range(height):
+		var src_row: int = (height - 1 - y) * width
+		for x in range(width):
+			bytes.append(index_data[src_row + x])
+		for p in range(row_size - width):
+			bytes.append(0)
+	return bytes
+
+static func _bmp_u32(value: int) -> PoolByteArray:
+	return PoolByteArray([value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >> 24) & 0xff])
+
 
 ### COLOR UTILITIES ###
 static func get_luminance(color: Color, bt709: bool = false) -> float:
