@@ -23,6 +23,7 @@ signal select_balls_by_ids(ids)
 signal flip_selection(axis_vector, pivot_id)
 signal pivot_changed
 signal apply_scale(factor, scale_dist, scale_size, pivot_id)
+signal increment_size(delta)
 signal lock_all
 signal unlock_all
 signal select_locked_balls_by_ids
@@ -65,6 +66,9 @@ onready var _rotate_yaw: SpinBox = find_node("RotateYaw")
 onready var _scale_factor: SpinBox = find_node("ScaleFactor")
 onready var _scale_dist: CheckBox = find_node("ScaleDist")
 onready var _scale_size: CheckBox = find_node("ScaleSize")
+onready var _size_minus: Button = find_node("SizeMinus")
+onready var _size_plus: Button = find_node("SizePlus")
+onready var _size_step: SpinBox = find_node("SizeStep")
 onready var _mirror_x: CheckBox = find_node("MirrorX")
 onready var _mirror_y: CheckBox = find_node("MirrorY")
 onready var _mirror_z: CheckBox = find_node("MirrorZ")
@@ -142,6 +146,8 @@ func _ready() -> void:
 
 	_apply_rotate.connect("pressed", self, "_on_ApplyRotate_pressed")
 	_apply_scale.connect("pressed", self, "_on_ApplyScale_pressed")
+	_size_minus.connect("pressed", self, "_on_SizeStep_pressed", [-1.0])
+	_size_plus.connect("pressed", self, "_on_SizeStep_pressed", [1.0])
 	
 	if _affected_ballz:
 		_affected_ballz.connect("text_entered", self, "_on_AffectedBallz_text_entered")
@@ -188,6 +194,7 @@ func _connect_settings_signals() -> void:
 	_scale_factor.connect("value_changed", self, "_on_setting_changed")
 	_scale_dist.connect("toggled", self, "_on_setting_changed")
 	_scale_size.connect("toggled", self, "_on_setting_changed")
+	_size_step.connect("value_changed", self, "_on_setting_changed")
 
 	if _reset_defaults:
 		_reset_defaults.connect("pressed", self, "_on_reset_defaults_pressed")
@@ -205,6 +212,7 @@ func save_settings() -> void:
 	values["scale_factor"] = _scale_factor.value if _scale_factor else 1.0
 	values["scale_dist"] = _scale_dist.pressed if _scale_dist else true
 	values["scale_size"] = _scale_size.pressed if _scale_size else true
+	values["size_step"] = _size_step.value if _size_step else 5.0
 	values["mirror_x"] = _mirror_x.pressed if _mirror_x else false
 	values["mirror_y"] = _mirror_y.pressed if _mirror_y else false
 	values["mirror_z"] = _mirror_z.pressed if _mirror_z else false
@@ -236,6 +244,7 @@ func load_settings() -> void:
 	if _scale_factor: _scale_factor.value = data.get("scale_factor", 1.0)
 	if _scale_dist: _scale_dist.pressed = data.get("scale_dist", true)
 	if _scale_size: _scale_size.pressed = data.get("scale_size", true)
+	if _size_step: _size_step.value = data.get("size_step", 5.0)
 
 	if _mirror_x: _mirror_x.pressed = data.get("mirror_x", false)
 	if _mirror_y: _mirror_y.pressed = data.get("mirror_y", false)
@@ -256,6 +265,7 @@ func load_settings() -> void:
 # _on_ApplyNudge_pressed
 # _on_ApplyRotate_pressed
 # _on_ApplyScale_pressed
+# _on_SizeStep_pressed
 # _on_Flip_pressed
 
 func _on_ApplyButton_pressed() -> void:
@@ -300,6 +310,10 @@ func _on_ApplyScale_pressed() -> void:
 		pivot_id = int(_pivot_ball.value)
 
 	emit_signal("apply_scale", factor, scale_dist, scale_size, pivot_id)
+
+func _on_SizeStep_pressed(direction: float) -> void:
+	var step: float = round(_size_step.value) if _size_step else 1.0
+	emit_signal("increment_size", step * direction)
 
 func _on_Flip_pressed(axis: String) -> void:
 	var vec: Vector3 = Vector3.ONE
@@ -410,6 +424,7 @@ func _on_reset_defaults_pressed() -> void:
 	if _scale_factor: _scale_factor.value = 1.0
 	if _scale_dist: _scale_dist.pressed = true
 	if _scale_size: _scale_size.pressed = true
+	if _size_step: _size_step.value = 5.0
 
 	if _mirror_x: _mirror_x.pressed = false
 	if _mirror_y: _mirror_y.pressed = false

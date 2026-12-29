@@ -949,9 +949,61 @@ custom_styles/normal = SubResource( 6 )
 custom_fonts/font = SubResource( 7 )
 text = "Apply Scale"
 
+[node name="SizeLabel" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 1029.0
+margin_right = 483.0
+margin_bottom = 1050.0
+custom_fonts/font = SubResource( 7 )
+text = "Size"
+align = 1
+
+[node name="SizeGrid" type="HBoxContainer" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 1054.0
+margin_right = 483.0
+margin_bottom = 1079.0
+
+[node name="SizeMinus" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/SizeGrid"]
+margin_right = 40.0
+margin_bottom = 25.0
+rect_min_size = Vector2( 40, 25 )
+hint_tooltip = "Decrease size of selected ballz"
+custom_styles/hover = SubResource( 5 )
+custom_styles/pressed = SubResource( 5 )
+custom_styles/focus = SubResource( 6 )
+custom_styles/disabled = SubResource( 6 )
+custom_styles/normal = SubResource( 6 )
+custom_fonts/font = SubResource( 7 )
+text = "-"
+
+[node name="SizeStep" type="SpinBox" parent="VBoxContainer/ScrollContainer/VBoxContainer/SizeGrid"]
+margin_left = 44.0
+margin_right = 439.0
+margin_bottom = 25.0
+size_flags_horizontal = 3
+hint_tooltip = "Size increment per click"
+custom_icons/updown = ExtResource( 4 )
+min_value = 1.0
+max_value = 500.0
+step = 1.0
+value = 5.0
+
+[node name="SizePlus" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer/SizeGrid"]
+margin_left = 443.0
+margin_right = 483.0
+margin_bottom = 25.0
+rect_min_size = Vector2( 40, 25 )
+hint_tooltip = "Increase size of selected ballz"
+custom_styles/hover = SubResource( 5 )
+custom_styles/pressed = SubResource( 5 )
+custom_styles/focus = SubResource( 6 )
+custom_styles/disabled = SubResource( 6 )
+custom_styles/normal = SubResource( 6 )
+custom_fonts/font = SubResource( 7 )
+text = "+"
+
 [node name="ResetDefaultsButton" type="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
 margin_left = 175.0
-margin_top = 1029.0
+margin_top = 1083.0
 margin_right = 307.0
 margin_bottom = 1054.0
 size_flags_horizontal = 4

@@ -389,6 +389,7 @@ func _ready() -> void:
 	move_mode_settings_instance.connect("flip_selection", self, "_on_flip_selection")
 	move_mode_settings_instance.connect("pivot_changed", self, "_on_pivot_changed")
 	move_mode_settings_instance.connect("apply_scale", self, "_on_apply_scale")
+	move_mode_settings_instance.connect("increment_size", self, "_on_increment_size")
 	move_mode_settings_instance.connect("lock_all", self, "_on_lock_all")
 	move_mode_settings_instance.connect("unlock_all", self, "_on_unlock_all")
 	move_mode_settings_instance.connect("select_locked_balls_by_ids", self, "_on_select_locked_balls_by_ids")
@@ -5599,16 +5600,30 @@ func _apply_mirror_scale(targets: Array, factor: float, scale_dist: bool, scale_
 			var initial_size: float = mb.ball_size
 			if is_interactive and _scale_mirror_initial_data.has(partner_id):
 				initial_size = _scale_mirror_initial_data[partner_id].size
-			var target_visual: float = clamp(initial_size * factor, 1.0, 500.0)
-			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, partner_id)
-			var is_ab: bool = sizing_info.is_addball
-			var bhd_s: int = sizing_info.bhd_size
-			var engine_scale: float = pet_node.lnz.scales[1]
-			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
-				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
-			)
-			mb.set_ball_size(snapped_visual)
+			_apply_ball_size_target(mb, clamp(initial_size * factor, 1.0, 500.0))
 
+		_track_pending_move(mb)
+
+func _apply_mirror_size_delta(targets: Array, delta: float) -> void:
+	var selected_nos: Dictionary = {}
+	for b in targets:
+		selected_nos[b.ball_no] = true
+
+	for b in targets:
+		if not is_instance_valid(b):
+			continue
+
+		var partner_id: int = lnz_text_edit.find_mirrored_ball(b.ball_no)
+		if partner_id == -1 or partner_id == b.ball_no or selected_nos.has(partner_id):
+			continue
+
+		var mb: Spatial = find_visual_ball_by_no(partner_id)
+		if not is_instance_valid(mb):
+			continue
+		if _is_ball_locked(mb):
+			continue
+
+		_apply_ball_size_target(mb, clamp(mb.ball_size + delta, 1.0, 500.0))
 		_track_pending_move(mb)
 
 func _get_rotation_pivot_origin(pivot_id: int) -> Vector3:
@@ -5735,16 +5750,7 @@ func _on_apply_scale(factor: float, scale_dist: bool, scale_size: bool, pivot_id
 			b.global_transform.origin = new_pos
 			_apply_eye_iris_binding(b, delta)
 		if scale_size:
-			var original_s: float = b.ball_size
-			var target_visual: float = clamp(original_s * factor, 1.0, 500.0)
-			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, b.ball_no)
-			var is_ab: bool = sizing_info.is_addball
-			var bhd_s: int = sizing_info.bhd_size
-			var engine_scale: float = pet_node.lnz.scales[1]
-			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
-				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
-			)
-			b.set_ball_size(snapped_visual)
+			_apply_ball_size_target(b, clamp(b.ball_size * factor, 1.0, 500.0))
 
 	_track_pending_move_on_selection()
 
@@ -5764,16 +5770,7 @@ func _on_apply_scale(factor: float, scale_dist: bool, scale_size: bool, pivot_id
 				pet_node._orig_world_pos[b.ball_no] = current_pos
 			b.global_transform.origin = new_pos
 		if scale_size:
-			var original_s: float = b.ball_size
-			var target_visual: float = clamp(original_s * factor, 1.0, 500.0)
-			var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, b.ball_no)
-			var is_ab: bool = sizing_info.is_addball
-			var bhd_s: int = sizing_info.bhd_size
-			var engine_scale: float = pet_node.lnz.scales[1]
-			var snapped_visual: float = LnzLiveUtils.snap_visual_size(
-				target_visual, is_ab, engine_scale, bhd_s, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
-			)
-			b.set_ball_size(snapped_visual)
+			_apply_ball_size_target(b, clamp(b.ball_size * factor, 1.0, 500.0))
 
 	_track_pending_move_on_selection()
 
@@ -5781,6 +5778,47 @@ func _on_apply_scale(factor: float, scale_dist: bool, scale_size: bool, pivot_id
 		_apply_mirror_scale(selected_balls, factor, scale_dist, scale_size, pivot_origin)
 
 	_record_move_end_state("Scale")
+
+func _on_increment_size(delta: float) -> void:
+	if selected_balls.empty():
+		return
+
+	_record_move_start_state()
+
+	for b in selected_balls:
+		if not is_instance_valid(b):
+			continue
+		if b.ball_no >= KeyBallsData.max_base_ball_num:
+			continue
+		if _is_ball_locked(b):
+			continue
+		_apply_ball_size_target(b, clamp(b.ball_size + delta, 1.0, 500.0))
+
+	_track_pending_move_on_selection()
+
+	for b in selected_balls:
+		if not is_instance_valid(b):
+			continue
+		if b.ball_no < KeyBallsData.max_base_ball_num:
+			continue
+		if _is_ball_locked(b):
+			continue
+		_apply_ball_size_target(b, clamp(b.ball_size + delta, 1.0, 500.0))
+
+	_track_pending_move_on_selection()
+
+	if is_instance_valid(move_mode_settings_instance) and move_mode_settings_instance.is_mirror_x_active():
+		_apply_mirror_size_delta(selected_balls, delta)
+
+	_record_move_end_state("Size")
+
+func _apply_ball_size_target(ball: Spatial, target_visual: float) -> void:
+	var sizing_info: Dictionary = _get_ball_sizing_info(pet_node, ball.ball_no)
+	var snapped_visual: float = LnzLiveUtils.snap_visual_size(
+		target_visual, sizing_info.is_addball, pet_node.lnz.scales[1], sizing_info.bhd_size,
+		sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored
+	)
+	ball.set_ball_size(snapped_visual)
 
 func _track_pending_move_on_selection() -> void:
 	for b in selected_balls:
