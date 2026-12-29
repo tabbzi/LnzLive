@@ -3134,6 +3134,7 @@ func _on_petzx_features_changed(is_on: bool) -> void:
 	pet_node.petzx_features_global = is_on
 	pet_node._update_all_ball_visibility()
 	pet_node._apply_line_textures()
+	pet_node._update_eyelids(pet_node.EYELID_TILTS[pet_node.eyelid_mode])
 
 # MODES
 # _on_ModePopup_about_to_show
