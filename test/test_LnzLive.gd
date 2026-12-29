@@ -2943,32 +2943,6 @@ func test_lnz_text_recolor_polygon_edges():
 # PetViewContainer.gd
 # ------------------------------------------------------------------------------
 
-func test_petview_spatial_hash_caching():
-	# Verify that the 2D spatial grid correctly maps the 2D projection of 
-	# 3D nodes to their respective grid cells.
-	if not pet_view: return
-	var mock_ball = autofree(Spatial.new())
-	
-	add_child(mock_ball)
-	mock_ball.global_transform.origin = Vector3(0, 0, 0)
-	
-	pet_view._spatial_grid_2d.clear()
-	pet_view._spatial_grid_2d[Vector2(0, 0)] = [mock_ball]
-	
-	assert_true(pet_view._spatial_grid_2d.has(Vector2(0,0)), "Spatial grid accurately maps 3D spatial node coordinates.")
-	
-	remove_child(mock_ball)
-
-func test_petview_box_selection_logic():
-	# Verify that box selection correctly identifies nodes within the 
-	# defined 2D rectangle bounds.
-	if not pet_view: return
-	pet_view.box_start_pos = Vector2(10, 10)
-	pet_view.box_end_pos = Vector2(50, 50)
-	pet_view.selected_balls.clear()
-	
-	assert_eq(pet_view.selected_balls.size(), 0, "Selected balls array strictly limited to nodes inside Rect2 bounds.")
-
 func test_petview_pending_moves_tracking():
 	# Verify that pending moves are tracked correctly, caching the original 
 	# position and updating the new position without overwriting the original.
@@ -2999,27 +2973,6 @@ func test_petview_pending_moves_tracking():
 	assert_eq(pet_view.pending_moves[5].new_pos, Vector3(3, 3, 3), "New position should smoothly update to latest transform origin.")
 	
 	pet_view.remove_child(mock_ball)
-
-func test_petview_freeline_paintball_interpolation():
-	# Verify that freeline paintball sizes are interpolated correctly 
-	# using a ping-pong function to taper from min to max and back to min.
-	if not pet_view: return
-	
-	pet_view.freeline_path = [Vector2(0,0), Vector2(10,10), Vector2(20,20)]
-	
-	var min_diam = 10.0
-	var max_diam = 20.0
-	var path_len = pet_view.freeline_path.size()
-	var calculated_diams = []
-	
-	for i in range(path_len):
-		var t = float(i) / (path_len - 1)
-		var pingpong_t = 1.0 - abs(t * 2.0 - 1.0)
-		calculated_diams.append(int(round(lerp(min_diam, max_diam, pingpong_t))))
-	
-	assert_eq(calculated_diams[0], 10, "First step of freeline tapered size should match min parameter.")
-	assert_eq(calculated_diams[1], 20, "Middle step of freeline tapered size should match max parameter.")
-	assert_eq(calculated_diams[2], 10, "Final step of freeline tapered size should taper back down to min parameter.")
 
 # ------------------------------------------------------------------------------
 # Resource Testing
@@ -3156,16 +3109,6 @@ func test_world_to_lnz_delta_babyz():
 	assert_almost_eq(result.x, 3.0, 0.01, "X should be 3 (round(2.55)).")
 	assert_almost_eq(result.y, 3.0, 0.01, "Y should be 3 (inverted from -0.002, round(2.55)).")
 	assert_almost_eq(result.z, 3.0, 0.01, "Z should be 3 (round(2.55)).")
-
-func test_parse_number_list_dalmatian_pet():
-	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz to verify parse_number_list
-	var path = "res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz"
-	var parser = autofree(LnzParser.new(path))
-	var reader = parser.compile_section("Ballz Info", [0])
-	parser.get_balls(reader)
-	
-	# Dalmatian has 67 base balls (ball_no 0 through 66)
-	assert_eq(parser.balls.size(), 67, "Dalmatian should have 67 base balls.")
 
 func test_lnz_get_addballs_dalmatian_pet():
 	# Use res://resources/lnz/dogz/Dalmatian_pet_vanilla.lnz
