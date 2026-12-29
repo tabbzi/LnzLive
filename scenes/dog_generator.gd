@@ -74,6 +74,7 @@ var _auto_paintball_nodes = []
 
 var render_flat_colors_global = false
 var petza_noses_global = true
+var petzx_features_global = false
 
 var _shader_rotation_mode = 1
 var _shader_rotation_input = Vector2.ZERO
@@ -916,7 +917,7 @@ func init_visual_balls(lnz_info: LnzParser, new_create: bool = false):
 			new_create,
 			lnz_info.texture_list
 		)
-		generate_lines(lnz_info.lines, lnz_info.species, current_palette_texture, new_create)
+		generate_lines(lnz_info.lines, lnz_info.species, current_palette_texture, new_create, lnz_info.texture_list)
 		generate_whiskers(new_create)
 		_restore_hidden_states()
 
@@ -1703,7 +1704,7 @@ func generate_polygons(polygon_data: Array, species: int, palette, new_create: b
 		i += 1
 	# print("[TIME] dog_generator: generate_polygons took " + str(OS.get_ticks_msec() - t_start) + "ms")
 
-func generate_lines(line_data: Array, species: int, palette, new_create: bool):
+func generate_lines(line_data: Array, species: int, palette, new_create: bool, texture_list: Array = []):
 	var t_start = OS.get_ticks_msec()
 
 	var root = get_root()
@@ -1754,12 +1755,12 @@ func generate_lines(line_data: Array, species: int, palette, new_create: bool):
 			visual_line.rotation_degrees.x += 90
 			visual_line.scale.y = distance
 
+		var annotated_texture_applied = false
 		if new_create:
-			visual_line.texture = start.texture
+			annotated_texture_applied = _apply_line_texture(visual_line, line, start, texture_list)
 			#visual_line.species = species
 			visual_line.set_species(species, is_babyz_mode)
 			visual_line.set_render_flat_colors(render_flat_colors_global)
-			visual_line.transparent_color = start.transparent_color
 			visual_line.palette = start.palette
 
 			visual_line.full_outline = line.full_outline
@@ -1806,6 +1807,40 @@ func generate_lines(line_data: Array, species: int, palette, new_create: bool):
 
 		i += 1
 	# print("[TIME] dog_generator: generate_lines took " + str(OS.get_ticks_msec() - t_start) + "ms")
+
+func _apply_line_texture(visual_line, line, start_node, texture_list: Array) -> bool:
+	if petzx_features_global and line.texture_id >= 0:
+		if line.texture_id < texture_list.size():
+			var tex = load_texture_from_list(line.texture_id, texture_list, preloader, _cached_custom_palette, is_babyz_mode)
+			if tex:
+				visual_line.texture = tex
+				visual_line.transparent_color = texture_list[line.texture_id].transparent_color
+				return true
+			print(
+				"[WARNING] dog_generator: _apply_line_texture: could not load texture "
+				+ str(line.texture_id) + " for linez " + str(line.start) + "-" + str(line.end)
+			)
+		else:
+			print(
+				"[WARNING] dog_generator: _apply_line_texture: texture " + str(line.texture_id)
+				+ " is out of range ([Texture List] has " + str(texture_list.size()) + " entries)"
+				+ " for linez " + str(line.start) + "-" + str(line.end)
+			)
+	visual_line.texture = start_node.texture
+	visual_line.transparent_color = start_node.transparent_color
+	return false
+
+func _apply_line_textures() -> void:
+	if lnz == null:
+		return
+	for i in lines_map:
+		var node = lines_map[i]
+		if not is_instance_valid(node) or i >= lnz.lines.size():
+			continue
+		var start = ball_map.get(lnz.lines[i].start)
+		if not is_instance_valid(start):
+			continue
+		var applied = _apply_line_texture(node, lnz.lines[i], start, lnz.texture_list)
 
 func generate_whiskers(new_create: bool):
 	var defaults = KeyBallsData.get_default_whisker_connections(lnz.species)
@@ -1869,7 +1904,7 @@ func generate_whiskers(new_create: bool):
 func _finish_dependent_geometry(new_create: bool):
 	_update_paintball_transforms()
 	generate_polygons(lnz.polygons, lnz.species, lnz.palette, new_create, lnz.texture_list)
-	generate_lines(lnz.lines, lnz.species, lnz.palette, new_create)
+	generate_lines(lnz.lines, lnz.species, lnz.palette, new_create, lnz.texture_list)
 	generate_whiskers(new_create)
 	_restore_hidden_states()
 

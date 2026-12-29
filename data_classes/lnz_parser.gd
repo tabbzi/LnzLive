@@ -5,6 +5,7 @@ class_name LnzParser
 
 var r: RegEx = RegEx.new()
 var str_r: RegEx = RegEx.new()
+var ann_r: RegEx = RegEx.new()
 
 class VariationBlock:
 	var id: int
@@ -146,6 +147,7 @@ func _init(file_path: String) -> void:
 	self.file_path = file_path
 	r.compile("[-.\\deE]+")
 	str_r.compile("[\\S]+")
+	ann_r.compile("^@([a-zA-Z_]+)\\s*(.*)$")
 	
 	var file: File = File.new()
 	if file.file_exists(file_path):
@@ -407,6 +409,17 @@ func _append_compiled_lines(temp_lines: Array, lines: Array) -> void:
 		else:
 			temp_lines.append({"text": entry, "raw_idx": -1})
 
+func _parse_petzx_annotations(comment: String) -> Dictionary:
+	# Trailing PetzX directives like ";@texture 3" or ";@eye C R"; ordinary comments have no "@"
+	var annotations: Dictionary = {}
+	if comment.empty():
+		return annotations
+	for segment in comment.split(";"):
+		var m = ann_r.search(segment.strip_edges())
+		if m and not annotations.has(m.get_string(1)):
+			annotations[m.get_string(1)] = m.get_string(2).strip_edges()
+	return annotations
+
 func get_parsed_lines(reader: VirtualFileLineReader, keys: Array) -> Array:
 	var return_array: Array = []
 	while true:
@@ -419,7 +432,12 @@ func get_parsed_lines(reader: VirtualFileLineReader, keys: Array) -> Array:
 		if line.empty() or line.begins_with(";") or line.begins_with("#"):
 			continue
 		
-		var data_only: String = line.split(";")[0] 
+		var semi_pos: int = line.find(";")
+		var data_only: String = line
+		var comment: String = ""
+		if semi_pos >= 0:
+			data_only = line.substr(0, semi_pos)
+			comment = line.substr(semi_pos + 1)
 		var parsed: Array = r.search_all(data_only) 
 
 		if parsed.size() == 0:
@@ -430,6 +448,7 @@ func get_parsed_lines(reader: VirtualFileLineReader, keys: Array) -> Array:
 				dict[keys[i]] = int(parsed[i].get_string())
 				
 		dict["_raw_idx"] = reader.get_raw_line_index(current_pos)
+		dict["_ann"] = _parse_petzx_annotations(comment)
 		return_array.append(dict)
 	return return_array
 
@@ -832,6 +851,11 @@ func get_lines(reader: VirtualFileLineReader) -> void:
 			line.r_color,
 			full_outline,
 			draw_order)
+		var ann: Dictionary = line.get("_ann", {})
+		if ann.has("texture"):
+			var tex_val: String = str(ann["texture"]).split(" ")[0]
+			if tex_val.is_valid_integer():
+				line_data.texture_id = int(tex_val)
 		lines.append(line_data)
 
 func get_polygons(reader: VirtualFileLineReader) -> void:

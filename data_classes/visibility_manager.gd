@@ -45,6 +45,8 @@ func _should_polygon_be_visible(poly_idx: int, node) -> bool:
 		return false
 	if node.is_in_group("special_balls") and not gen.draw_special_balls:
 		return false
+	if not gen.is_babyz_mode and not gen.petzx_features_global:
+		return false
 	if not gen.draw_polygons:
 		return false
 	if gen.lnz and poly_idx < gen.lnz.polygons.size():

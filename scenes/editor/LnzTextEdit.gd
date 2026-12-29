@@ -3689,10 +3689,12 @@ func create_line(start_ball, end_ball, silent: bool = false):
 		var b2 = int(parts[1])
 
 		if (b1 == start_ball and b2 == end_ball) or (b1 == end_ball and b2 == start_ball):
-			if parts.size() < 10:
-				parts.resize(10)
-				for k in range(parts.size()):
-					if parts[k] == null: parts[k] = "-1"
+			var trailing_comment = ""
+			if parts.size() > 0 and str(parts[parts.size() - 1]).begins_with(";"):
+				trailing_comment = parts[parts.size() - 1]
+				parts.remove(parts.size() - 1)
+			while parts.size() < 10:
+				parts.append("-1")
 
 			parts[0] = str(start_ball)
 			parts[1] = str(end_ball)
@@ -3705,6 +3707,9 @@ func create_line(start_ball, end_ball, silent: bool = false):
 			if props.apply_end_thick: parts[7] = str(props.end_thickness)
 			if props.apply_outline_type: parts[8] = str(props.outline_type)
 			if props.apply_draw_order: parts[9] = str(props.draw_order)
+
+			if trailing_comment != "":
+				parts.append(trailing_comment)
 
 			set_line(i, _join_array(parts, delim))
 			line_updated = true

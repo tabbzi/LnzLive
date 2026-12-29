@@ -13,6 +13,7 @@ export var l_color_index = 0
 export var r_color_index = 0
 export var full_outline: int = -1
 export var draw_order: int = -1
+export var texture_id: int = -1
 
 func _init(
 	start: int, 
