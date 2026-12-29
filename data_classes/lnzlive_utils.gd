@@ -496,32 +496,7 @@ static func generate_random_lsystem() -> Dictionary:
 	return {"axiom": axiom, "rules_text": rules_text}
 
 
-### IMAGE/MASKING UTILITIES ###
-static func compute_distance_transform(mask: Array, size: int) -> Array:
-	var dists: Array = []
-	dists.resize(size * size)
-	for i in range(dists.size()):
-		if not mask[i]:
-			dists[i] = 0.0
-			continue
-		
-		var x: int = i % size
-		var y: int = i / size
-		var min_d_sq: float = 10000.0
-		for my in range(size):
-			var dy = y - my
-			for mx in range(size):
-				if not mask[my * size + mx]:
-					var dx = x - mx
-					var d_sq = dx * dx + dy * dy
-					if d_sq < min_d_sq:
-						min_d_sq = d_sq
-
-		var min_d = sqrt(min_d_sq)
-		min_d = min(min_d, min(x + 0.5, min(y + 0.5, min(size - 1 - x + 0.5, size - 1 - y + 0.5))))
-		dists[i] = min_d
-	return dists
-
+### IMAGE UTILITIES ###
 static func verify_palette_compatibility(bmp_palette: Array, palette: Array) -> float:
 	var total_diff: float = 0.0
 	var samples: int = 0

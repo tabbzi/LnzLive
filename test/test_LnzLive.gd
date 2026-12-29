@@ -390,18 +390,6 @@ func test_lnzlive_generate_lsystem_string_with_constants():
 	assert_true(result.find("+") != -1, "Constants like + should pass through.")
 	assert_true(result.find("F") != -1, "F should appear in result.")
 
-func test_lnzlive_compute_distance_transform():
-	# Verify that compute_distance_transform produces non-zero distances for mask=true cells.
-	var mask = [true, true, true, false]  # 2x2 mask, bottom-right is false
-	var size = 2
-	var dists = LnzLiveUtils.compute_distance_transform(mask, size)
-	assert_eq(dists.size(), 4, "Distance transform should have same size as mask.")
-	# Cells that are true should have positive distances
-	assert_true(dists[0] > 0, "Top-left (true) should have positive distance.")
-	assert_true(dists[1] > 0, "Top-right (true) should have positive distance.")
-	assert_true(dists[2] > 0, "Bottom-left (true) should have positive distance.")
-	assert_eq(dists[3], 0.0, "Bottom-right (false) should have distance 0.")
-
 func test_lnzlive_verify_palette_compatibility():
 	# Verify that verify_palette_compatibility returns 0 for identical palettes.
 	var pal1: Array = []
