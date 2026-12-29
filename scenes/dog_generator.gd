@@ -1391,14 +1391,16 @@ func generate_balls(all_ball_data: Dictionary, species: int, texture_list: Array
 			if eyelid_mode == 1:
 				base_node.set_eyelid_color(-1)
 			else:
-				base_node.set_eyelid_color(lnz.eyelid_color)
+				base_node.set_eyelid_color(_eyelid_color_for(eye_dir))
 				base_node.set_eyelid_rotation(eye_dir * deg2rad(EYELID_TILTS[eyelid_mode]))
 
 			if lnz.eyelash_lengths.size() > 0:
 				base_node.set_eyelash_lengths(lnz.eyelash_lengths)
 				base_node.set_eyelash_angle(lnz.eyelash_angle)
 				base_node.set_eyelash_spacing(lnz.eyelash_spacing)
-				base_node.set_eyelash_color(lnz.eyelash_color if lnz.eyelash_color != -1 else lnz.eyelid_color)
+				base_node.set_eyelash_color(
+					lnz.eyelash_color if lnz.eyelash_color != -1 else _eyelid_color_for(eye_dir)
+				)
 
 		node.base_ball_size = base_data.size
 		node.base_ball_fuzz = base_data.fuzz
@@ -1907,31 +1909,52 @@ func _update_whisker_position(visual_line: Spatial, start_node: Spatial, end_nod
 	visual_line.rotation_degrees.x += 90
 	visual_line.scale.y = (target_pos - start_pos).length()
 
+func _eyelid_color_for(eye_dir: float) -> int:
+	if lnz == null:
+		return 244
+	if petzx_features_global and eye_dir < 0.0 and lnz.eyelid_color_right >= 0:
+		return lnz.eyelid_color_right
+	return lnz.eyelid_color
+
+func _apply_eyelid_params(node, eye_dir: float, tilt_rad: float) -> void:
+	if eyelid_mode == 1:
+		node.set_eyelid_color(-1)
+		node.set_eyelash_lengths([])
+	else:
+		var lid_col = _eyelid_color_for(eye_dir)
+		node.set_eyelid_color(lid_col)
+
+		if lnz.eyelash_lengths.size() > 0:
+			node.set_eyelash_lengths(lnz.eyelash_lengths)
+			node.set_eyelash_angle(lnz.eyelash_angle)
+			node.set_eyelash_spacing(lnz.eyelash_spacing)
+
+			var lash_col = (
+				lnz.eyelash_color
+				if lnz.eyelash_color != -1
+				else lid_col
+			)
+			node.set_eyelash_color(lash_col)
+
+	node.set_eyelid_rotation(eye_dir * tilt_rad)
+
 func _update_eyelids(tilt_deg: float):
 	var tilt = deg2rad(tilt_deg)
 	for base_no in eyelid_dir_map.keys():
 		var node = ball_map.get(base_no)
 		if is_instance_valid(node) and node.has_method("set_eyelid_color"):
-			if eyelid_mode == 1:
-				node.set_eyelid_color(-1)
-				node.set_eyelash_lengths([])
-			else:
-				node.set_eyelid_color(lnz.eyelid_color)
+			_apply_eyelid_params(node, eyelid_dir_map[base_no], tilt)
+func _get_eye_base_no(side: String) -> int:
+	if lnz == null:
+		return -1
+	if side == "R":
+		if lnz.eye_right_base >= 0:
+			return lnz.eye_right_base
+	elif lnz.eye_left_base >= 0:
+		return lnz.eye_left_base
+	var sides: Dictionary = KeyBallsData.get_eye_sides(lnz.species)
+	return int(sides.get(side, -1))
 
-				if lnz.eyelash_lengths.size() > 0:
-					node.set_eyelash_lengths(lnz.eyelash_lengths)
-					node.set_eyelash_angle(lnz.eyelash_angle)
-					node.set_eyelash_spacing(lnz.eyelash_spacing)
-
-					var lash_col = (
-						lnz.eyelash_color
-						if lnz.eyelash_color != -1
-						else lnz.eyelid_color
-					)
-					node.set_eyelash_color(lash_col)
-
-			var angle = eyelid_dir_map[base_no] * tilt
-			node.set_eyelid_rotation(angle)
 
 func restore_ball_visual_states(ball_nos: Array):
 	if lnz == null:

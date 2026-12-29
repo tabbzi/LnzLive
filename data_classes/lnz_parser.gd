@@ -62,6 +62,7 @@ var species: int = 0
 var scales: Vector2 = Vector2(100, 130)
 var draw_small_balls: int = 1
 var eyelid_color: int = 244
+var eyelid_color_right: int = -1
 var leg_extensions: Vector2 = Vector2(0, 0)
 var body_extension: int = 0
 var face_extension: int = 0
@@ -90,6 +91,8 @@ var whisker_connections: Array = []
 var addball_raw_to_ball_map: Dictionary = {}
 
 var custom_eyes: Dictionary = {}
+var eye_left_base: int = -1
+var eye_right_base: int = -1
 
 var eyelash_lengths: Array = []
 var eyelash_angle: int = 0
@@ -111,6 +114,8 @@ func reset_parsed_data() -> void:
 	moves.clear()
 	texture_list.clear()
 	custom_eyes.clear()
+	eye_left_base = -1
+	eye_right_base = -1
 	whisker_connections.clear()
 	no_texture_rotate.clear()
 	quadrant_balls.clear()
@@ -119,6 +124,7 @@ func reset_parsed_data() -> void:
 	scales = Vector2(100, 130)
 	draw_small_balls = 1
 	eyelid_color = 244
+	eyelid_color_right = -1
 	leg_extensions = Vector2(0, 0)
 	body_extension = 0
 	face_extension = 0
@@ -594,21 +600,24 @@ func get_project_balls(reader: VirtualFileLineReader) -> void:
 		})
 
 func get_eyes(reader: VirtualFileLineReader) -> void:
-	# Row 1: Left Eye Base, Right Eye Base
-	# Row 2: Left Iris, Right Iris
-	var parsed_lines: Array = get_parsed_lines(reader, ["left", "right"])
+	# Row 1: Right Eye Base, Left Eye Base
+	# Row 2: Right Iris, Left Iris
+	var parsed_lines: Array = get_parsed_lines(reader, ["right", "left"])
 	
 	if parsed_lines.size() >= 2:
 		custom_eyes.clear()
-		var eyeL: int = parsed_lines[0].left
-		var eyeR: int = parsed_lines[0].right
-		var irisL: int = parsed_lines[1].left
-		var irisR: int = parsed_lines[1].right
+		var eye_right: int = parsed_lines[0].right
+		var eye_left: int = parsed_lines[0].left
+		var iris_right: int = parsed_lines[1].right
+		var iris_left: int = parsed_lines[1].left
 		
-		if irisL >= 0 and eyeL >= 0:
-			custom_eyes[irisL] = eyeL
-		if irisR >= 0 and eyeR >= 0:
-			custom_eyes[irisR] = eyeR
+		if iris_left >= 0 and eye_left >= 0:
+			custom_eyes[iris_left] = eye_left
+		if iris_right >= 0 and eye_right >= 0:
+			custom_eyes[iris_right] = eye_right
+		
+		eye_left_base = eye_left
+		eye_right_base = eye_right
 		
 		print("[STATUS] lnz_parser: get_eyes: parsed custom eyes mapping: ", custom_eyes)
 
@@ -637,9 +646,15 @@ func get_whiskers(reader: VirtualFileLineReader) -> void:
 			whisker_connections.append({"start": whisker_ball, "end": jowl_ball})
 
 func get_eyelid_color(reader: VirtualFileLineReader) -> void:
+	eyelid_color_right = -1
 	var parsed_lines: Array = get_parsed_lines(reader, ["color", "group"])
 	if parsed_lines.size() > 0:
 		eyelid_color = parsed_lines[0]["color"]
+		var ann: Dictionary = parsed_lines[0].get("_ann", {})
+		if ann.has("right"):
+			var right_val: String = str(ann["right"]).split(" ")[0]
+			if right_val.is_valid_integer():
+				eyelid_color_right = int(right_val)
 	else:
 		eyelid_color = 244
 

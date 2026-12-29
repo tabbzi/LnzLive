@@ -3131,6 +3131,9 @@ func _on_petza_noses_changed(is_on: bool) -> void:
 func _on_petzx_features_changed(is_on: bool) -> void:
 	if not is_instance_valid(pet_node):
 		return
+	pet_node.petzx_features_global = is_on
+	pet_node._update_all_ball_visibility()
+	pet_node._apply_line_textures()
 
 # MODES
 # _on_ModePopup_about_to_show

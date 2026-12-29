@@ -96,6 +96,10 @@ var eyes_dog: Dictionary = {14: 8, 38: 32} # iris = eye
 var eyes_cat: Dictionary = { 27: 14, 28: 15}
 var eyes_bab: Dictionary = { 68: 35, 69: 36 }
 
+var eye_sides_dog: Dictionary = {"left": 8, "right": 32}
+var eye_sides_cat: Dictionary = {"left": 14, "right": 15}
+var eye_sides_bab: Dictionary = {"left": 35, "right": 36}
+
 var nose_dog: Array = [17, 41, 55]
 var nose_cat: Array = [37]
 var nose_bab: Array = [84, 82, 83, 86, 85]
@@ -923,6 +927,13 @@ func get_eyes(s: int) -> Dictionary:
 		Species.DOG: return eyes_dog
 		Species.CAT: return eyes_cat
 		Species.BABY: return eyes_bab
+	return {}
+
+func get_eye_sides(s: int) -> Dictionary:
+	match s:
+		Species.DOG: return eye_sides_dog
+		Species.CAT: return eye_sides_cat
+		Species.BABY: return eye_sides_bab
 	return {}
 
 func get_nose(s: int) -> Array:
