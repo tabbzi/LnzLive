@@ -4,6 +4,7 @@ extends Control
 ## 1. Handles changes to the 3D viewport's background color by connecting the ColorPickerButton to a background ColorRect
 ## 2. Calls populate_colors() on the viewer popup to ensure the current pet's palette is displayed before showing the popup
 ## 3. Saves user settings in config file
+## 4. Syncs VersionLabel from res://version.json (single source of truth for the build version; CI stamps it at export time — see deploy/scripts/stamp_version.py)
 
 onready var color_picker: ColorPickerButton = get_node("HSplitContainer/HSplitContainer/PetViewContainer/VBoxContainer/DropDownMenu/BackgroundColorPickerButton")
 onready var color_rect: ColorRect = get_node("BackgroundColorRect")
@@ -81,6 +82,7 @@ func _ready() -> void:
 	stretch_mode_btn.connect("pressed", self, "_on_stretch_mode_cycle_pressed")
 
 	load_settings()
+	_sync_version_label()
 	
 	color_picker.connect("color_changed", self, "_on_color_changed")
 
@@ -491,3 +493,23 @@ func _apply_screen_shrink(shrink_value: float) -> void:
 	stretch_mode_btn.text = _stretch_mode_label()
 	scale_down_btn.disabled = shrink_value <= 1.0
 	scale_up_btn.disabled = shrink_value >= 2.0
+
+
+func _sync_version_label() -> void:
+	var file := File.new()
+	if not file.file_exists("res://version.json"):
+		return
+	file.open("res://version.json", File.READ)
+	var parsed := JSON.parse(file.get_as_text())
+	file.close()
+	if parsed.error != OK or typeof(parsed.result) != TYPE_DICTIONARY:
+		return
+	var version = parsed.result.get("version", "")
+	if typeof(version) != TYPE_STRING or version.empty():
+		return
+	var parts = version.split(".")
+	if parts.size() < 4:
+		return
+	var label: Label = find_node("VersionLabel")
+	if label:
+		label.text = "PB-beta-v%s.%s.%s-preview-%s" % [parts[0], parts[1], parts[2], parts[3]]

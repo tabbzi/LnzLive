@@ -56,16 +56,16 @@ Try to break your new feature, and any other functionalities of LnzLive that you
 
 Export with the official Godot 3.5.3 templates matching your editor. The historical custom templates in `export/` belong to the old engine and should not be used with stock 3.5.3.
 
-Recommended export Options matching releases need to be manually set in Godot editor:
+Recommended export Options matching releases need to be set in the Godot editor for local exports. The automated build and deployment workflow on GitHub stamps these automatically for preview releases (see "Submit a Pull Request" below and `deploy/scripts/stamp_version.py`):
 
 ```
 64_bits: true
-emned_pck: true
+embed_pck: true
 s3tc: true
 no_bptc_fallbacks: true
 timestamp: true
-file_version: LnzLive_PB-beta-v###-preview-##
-product_version: PB-beta-v###
+file_version: 1.4.8.27  (X.Y.Z.preview-number, e.g. 1.4.8.27)
+product_version: 1.4.8.27
 company_name: LnzLive
 product_name: LnzLive Petz & Babyz
 file_description: A visual editor for P.F. Magic game files!
@@ -75,8 +75,8 @@ The following settings for Resources in export panel are also required:
 
 ```
 export_mode: Export all resources in the project
-filter_include: *.bmp,*.lnz,*.bdt,*.bhd,*.png,*.gif,*.ico,*.ttf,*.json
-filter_exclude: export/
+filter_include: *.bmp,*.lnz,*.bdt,*.bhd,*.png,*.gif,*.ico,*.ttf,*.json,*.md
+filter_exclude: export/*,addons/gut/*,engine/*,local/*,test/*,*.rst
 ```
 
 To test the web export, you can serve locally from the export directory using `python -m http.server 8080` and navigating to `http://localhost:8080` in your browser. It won't catch everything as hosts or browsers may block certain elements, such as clipboard access.
@@ -92,6 +92,8 @@ Ensure the "base repository" is the LnzLive (`tabbzi/LnzLive:main`) "main" branc
 Give the pull request a clear title and summary (e.g., "Add Move Mode functionality"). Cite the specific Issue # or Task this pull request addresses. Explain what you changed and how to test it.
 
 Once submitted, maintainer(s) will look over your code and might suggest small changes. If they do, just make the edits on your computer, commit, and push again. The pull request will update automatically!
+
+**Auto build & deploy:** merged pull requests trigger the deployment pipeline automatically. The workflow first verifies changes (gdlint → headless run → GUT test suite), then builds a new preview and deploys it: `LnzLive_PB-beta-v<version>-preview-NN.exe` (plus the Linux binary) is uploaded to the open beta prerelease on GitHub. The web build is pushed to itch.io (`https://tabbzi.itch.io/lnzlive`). The preview number and version stamps are assigned automatically by `deploy/scripts/stamp_version.py`; no manual version edits are needed. See `deploy/README.md`.
 
 ### Pipeline
 
@@ -430,7 +432,7 @@ Currently, the data model that LnzLive builds from LNZ is temporary, and  the on
 
 The `.lnz` text file is the only thing that matters. The 3D viewport is just a visualization of that text. Never try to save changes directly to the 3D nodes and hope they stick. Always ensure your changes are serialized back to the `LnzTextEdit` script. If the text doesn't update, the visual change is temporary and will vanish on reload.
 
-### Check the Godot 3.5.2 documentation and use built-in linter
+### Check the Godot 3.5 documentation and use built-in linter
 
 When in doubt, check out the [Godot 3.5 docs](https://docs.godotengine.org/en/3.5/)!
 

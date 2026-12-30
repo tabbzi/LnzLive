@@ -79,7 +79,7 @@ onready var clear_recolor_btn: Button = find_node("ClearRecolorsButton")
 var _base_paintballz_data: Array = []
 var source_ball_reference_size: float = 10
 
-const SizeMode = {
+const SIZE_MODE = {
 	SET = 0,
 	SUM = 1,
 	TRUE = 2

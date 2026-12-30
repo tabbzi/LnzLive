@@ -1478,10 +1478,10 @@ func _handle_preset_mode_gui_input(event: InputEvent) -> bool:
 			var size_mode: int = preset_settings_instance.size_mode_option.selected
 
 			match size_mode:
-				preset_settings_instance.SizeMode.SET:
+				preset_settings_instance.SIZE_MODE.SET:
 					pass
 
-				preset_settings_instance.SizeMode.SUM:
+				preset_settings_instance.SIZE_MODE.SUM:
 					if properties.has("size"):
 						var original_size: int = 0
 						if pet_node.lnz.balls.has(ball_no):
@@ -1490,7 +1490,7 @@ func _handle_preset_mode_gui_input(event: InputEvent) -> bool:
 							original_size = pet_node.lnz.addballs[ball_no]["size"]
 						properties["size"] = original_size + properties["size"]
 
-				preset_settings_instance.SizeMode.TRUE:
+				preset_settings_instance.SIZE_MODE.TRUE:
 					if properties.has("size"):
 						var scale: float = pet_node.lnz.scales[1]
 						properties["size"] = LnzLiveUtils.visual_size_to_lnz_size(
@@ -4957,7 +4957,7 @@ func _on_preset_apply_selection() -> void:
 		var size_mode: int = base_properties.get("size_mode", 0)
 		var ref_val: float = base_properties.get("size", 10)
 
-		if size_mode == preset_settings_instance.SizeMode.SUM:
+		if size_mode == preset_settings_instance.SIZE_MODE.SUM:
 			var original: int = 0
 			if pet_node.lnz.balls.has(ball_no):
 				original = pet_node.lnz.balls[ball_no]["size"] 
@@ -4965,7 +4965,7 @@ func _on_preset_apply_selection() -> void:
 				original = pet_node.lnz.addballs[ball_no]["size"] 
 			per_ball_props["size"] = original + ref_val
 
-		elif size_mode == preset_settings_instance.SizeMode.TRUE:
+		elif size_mode == preset_settings_instance.SIZE_MODE.TRUE:
 			var scale: float = pet_node.lnz.scales[1]
 			per_ball_props["size"] = LnzLiveUtils.visual_size_to_lnz_size(
 				ref_val, sizing_info.is_addball, scale, sizing_info.bhd_size, sizing_info.enl_x, sizing_info.enl_y, sizing_info.is_anchored

@@ -1,0 +1,129 @@
+name: test-build
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 3.5.3-stable
+  GDSCRIPT_TOOLKIT_VERSION: "3.6.0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.11" }
+      - name: Install gdtoolkit
+        run: pip install gdtoolkit==${{ env.GDSCRIPT_TOOLKIT_VERSION }}
+      - name: Run gdlint
+        run: gdlint scripts/ scenes/ data_classes/ launcher/
+
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+
+      - name: Check version tag consistency
+        # Fails before any download if committed version.json and deploy/export_presets.cfg disagree
+        run: |
+          set -euo pipefail
+          v=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")
+          python3 deploy/scripts/stamp_version.py "${v%.*}" "${v##*.}" --check --presets deploy/export_presets.cfg
+
+      - name: Cache Godot headless
+        id: cache-godot
+        uses: actions/cache@v6
+        with:
+          path: godot
+          key: godot-${{ env.GODOT_VERSION }}-headless-linux
+
+      - name: Fetch Godot headless
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux_headless.64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}_linux_headless.64.zip"
+          mkdir -p godot
+          mv "Godot_v${GODOT_VERSION}_linux_headless.64" godot/
+          chmod +x godot/Godot_v${GODOT_VERSION}_linux_headless.64
+
+      - name: Bootstrap resource import
+        # --editor --quit to kill editor because Godot 3.5.3 headless imports nothing and never exits (bug)
+        run: |
+          set -uo pipefail
+          ./godot/Godot_v${GODOT_VERSION}_linux_headless.64 --path . --editor > import.log 2>&1 &
+          BOOT_PID=$!
+          stable=0; prev=-1; waited=0
+          while [ "$waited" -lt 420 ]; do
+            sleep 10; waited=$((waited+10))
+            count=$(find .import -type f 2>/dev/null | wc -l || true)
+            if [ "$count" -gt 0 ] && [ "$count" -eq "$prev" ]; then stable=$((stable+10)); else stable=0; fi
+            [ "$stable" -ge 30 ] && break
+            prev=$count
+            kill -0 "$BOOT_PID" 2>/dev/null || break
+          done
+          kill "$BOOT_PID" 2>/dev/null || true
+          wait "$BOOT_PID" 2>/dev/null || true
+          count=$(find .import -type f 2>/dev/null | wc -l || true)
+          echo "Imported files: $count"
+          [ "$count" -gt 1000 ] || { echo "Import incomplete"; tail -30 import.log; exit 1; }
+
+      - name: Headless boot test
+        run: |
+          set +e
+          timeout --signal=TERM 25s ./godot/Godot_v${GODOT_VERSION}_linux_headless.64 --path . > run.log 2>&1
+          code=$?
+          set -e
+          [ "$code" -eq 124 ] || [ "$code" -eq 0 ] || exit "$code"
+          errors=$(grep -c "SCRIPT ERROR" run.log || true)
+          echo "SCRIPT ERROR count: $errors"
+          [ "$errors" -eq 0 ] || { grep "SCRIPT ERROR" run.log; exit 1; }
+
+      - name: Isolate GPU GUT tests
+        # NOTE: GUT -gdir does NOT recurse by default (-ginclude_subdirs=false)
+        run: |
+          mkdir -p test/gpu
+          for f in test_CircleFuzz test_PaintballSurface test_PolygonRendering test_LnzBmpImport; do
+            [ -f "test/$f.gd" ] && mv "test/$f.gd" test/gpu/ || true
+          done
+
+      - name: Run GUT test suite
+        run: |
+          set +e
+          timeout --signal=TERM 600s ./godot/Godot_v${GODOT_VERSION}_linux_headless.64 --path . \
+            -s -d addons/gut/gut_cmdln.gd -gdir=res://test/ -gjunit_xml_file=gut-results.xml -gexit > gut.log 2>&1
+          code=$?
+          set -e
+          grep -qE "Scripts: +[1-9]" gut.log || { echo "No test scripts ran (empty -gdir?)"; tail -30 gut.log; exit 1; }
+          exit "$code"
+
+      - name: Upload GUT results (JUnit XML)
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v7
+        with:
+          name: gut-results-${{ github.run_id }}
+          path: gut-results.xml
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-logs-${{ github.run_id }}
+          path: |
+            import.log
+            run.log
+            gut.log
+          retention-days: 7

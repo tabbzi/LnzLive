@@ -6,11 +6,17 @@
     "class-definitions-order",
     "no-elif-return",
     "no-else-return",
-    "unnecessary-pass"
+    "unnecessary-pass",
+    "mixed-tabs-and-spaces",
+    "unused-argument",
+    "private-method-call",
+    "max-public-methods",
+    "duplicated-load"
   ],
   "max-public-methods": 30,
   "function-arguments-number": 15,
   "function-variable-name": "(_?[a-z][a-z0-9_]*|[a-z]+)",
+  "constant-name": "(_?[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)",
   "class-variable-name": "(_?[a-z][a-z0-9_]*)",
   "excluded_directories": [".git", "addons", "export"]
 }

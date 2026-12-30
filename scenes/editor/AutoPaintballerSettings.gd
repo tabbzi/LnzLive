@@ -802,8 +802,8 @@ func _generate_voronoi_pattern(properties: Dictionary, ball_no: int, spots_to_ma
 # 18: Wave (Spherical Harmonics) Generator
 func _generate_wave_pattern(properties: Dictionary, ball_no: int, spots_to_make: int, color_list: Array, outline_color_list: Array, texture_list: Array) -> Array:
 	var paintballz: Array = []
-	var L: int = int(properties["wave_degree_l"])
-	var M: int = min(int(properties["wave_order_m"]), L)
+	var l: int = int(properties["wave_degree_l"])
+	var m: int = min(int(properties["wave_order_m"]), l)
 	
 	var attempts: int = 0
 	while paintballz.size() < spots_to_make and attempts < spots_to_make * 10:
@@ -814,18 +814,18 @@ func _generate_wave_pattern(properties: Dictionary, ball_no: int, spots_to_make:
 		var phi: float = atan2(pos.z, pos.x)
 		
 		var p_lm: float = 1.0
-		if L == 1: p_lm = cos_theta if M == 0 else sin_theta
-		elif L == 2:
-			if M == 0: p_lm = 0.5 * (3 * cos_theta * cos_theta - 1)
-			elif M == 1: p_lm = 3 * cos_theta * sin_theta
+		if l == 1: p_lm = cos_theta if m == 0 else sin_theta
+		elif l == 2:
+			if m == 0: p_lm = 0.5 * (3 * cos_theta * cos_theta - 1)
+			elif m == 1: p_lm = 3 * cos_theta * sin_theta
 			else: p_lm = 3 * sin_theta * sin_theta
-		elif L >= 3:
-			if M == 0: p_lm = 0.5 * (5 * pow(cos_theta, 3) - 3 * cos_theta)
-			elif M == 1: p_lm = 1.5 * (5 * cos_theta * cos_theta - 1) * sin_theta
-			elif M == 2: p_lm = 15 * cos_theta * sin_theta * sin_theta
+		elif l >= 3:
+			if m == 0: p_lm = 0.5 * (5 * pow(cos_theta, 3) - 3 * cos_theta)
+			elif m == 1: p_lm = 1.5 * (5 * cos_theta * cos_theta - 1) * sin_theta
+			elif m == 2: p_lm = 15 * cos_theta * sin_theta * sin_theta
 			else: p_lm = 15 * pow(sin_theta, 3)
 
-		var val: float = (p_lm * cos(M * phi) + 1.0) / 2.0
+		var val: float = (p_lm * cos(m * phi) + 1.0) / 2.0
 		if val > properties["wave_threshold"]:
 			var size: float = rand_range(properties["size_min"], properties["size_max"])
 			paintballz.append(_create_paintball(pos, size, ball_no, properties, color_list, outline_color_list, texture_list))
