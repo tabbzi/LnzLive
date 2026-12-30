@@ -66,7 +66,13 @@ jobs:
         if: steps.cache-templates.outputs.cache-hit != 'true'
         run: |
           wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -o "Godot_v${GODOT_VERSION}_export_templates.tpz" -d "$HOME/.local/share/godot/templates"
+          ver="${GODOT_VERSION/-/.}"   # 3.5.3-stable -> 3.5.3.stable
+          mkdir -p "$HOME/.local/share/godot/templates"
+          rm -rf tpz-stage && mkdir tpz-stage
+          unzip -q -o "Godot_v${GODOT_VERSION}_export_templates.tpz" -d tpz-stage
+          mv tpz-stage/templates "$HOME/.local/share/godot/templates/${ver}"
+          rm -rf tpz-stage "Godot_v${GODOT_VERSION}_export_templates.tpz"
+          ls "$HOME/.local/share/godot/templates/${ver}" | head -3
 
       - name: Bootstrap resource import
         # --editor --quit to kill editor because Godot 3.5.3 headless imports nothing and never exits (bug)
