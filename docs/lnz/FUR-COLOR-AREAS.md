@@ -28,10 +28,8 @@ Example:
 
 ## Notes
 
-- Some breeds list color areas 0 to 7 and others, such as the Russian Blue and the Calico, list only 0 to 3.
-- Changing a ball's group number with the trait number can force offspring colors from the breed file or the mother; the working combination varies by base breed.
 - A ball in group -1 can't be painted with the brush, a trick for stubborn ballz.
-- The Scottie file includes a variant named rampbase. A programmers' comment in the file limits it to black ballz.
+- The Scottie file includes a variant named rampbase; there is a programmer comment about it and Sharon knows more about its mysteries...
 - LnzLive does not read this section.
 
 ## Related sections

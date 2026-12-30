@@ -27,11 +27,7 @@ Example:
 
 ## Notes
 
-- The value is not added to the leg one to one. The two upper segments each gain the full value and the lowest segment gains a fifth of it, so the leg grows a little more than twice the value in total length.
 - A front value lifts the shoulders, chest, and head with the legs; a hind value lifts the rear of the body and the tail.
-- Use it to lift the whole model, or to raise or lower just the front or the rear.
-- The numbers have a practical limit before the model looks wrong.
-- LnzLive applies a single value to both the front and hind legs.
 - LnzLive ignores this section on Babyz models.
 
 ## Related sections
