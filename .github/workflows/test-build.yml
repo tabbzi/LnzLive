@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { fetch-depth: 1 }
       - uses: actions/setup-python@v7
-        with: { python-version: "3.11", cache: "pip" }
+        with: { python-version: "3.11" }
       - name: Install gdtoolkit
         run: pip install gdtoolkit==${{ env.GDSCRIPT_TOOLKIT_VERSION }}
       - name: Run gdlint
@@ -102,11 +102,20 @@ jobs:
         run: |
           set +e
           timeout --signal=TERM 600s ./godot/Godot_v${GODOT_VERSION}_linux_headless.64 --path . \
-            -s -d addons/gut/gut_cmdln.gd -gdir=res://test/ -gexit > gut.log 2>&1
+            -s -d addons/gut/gut_cmdln.gd -gdir=res://test/ -gjunit_xml_file=gut-results.xml -gexit > gut.log 2>&1
           code=$?
           set -e
           grep -qE "Scripts: +[1-9]" gut.log || { echo "No test scripts ran (empty -gdir?)"; tail -30 gut.log; exit 1; }
           exit "$code"
+
+      - name: Upload GUT results (JUnit XML)
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v7
+        with:
+          name: gut-results-${{ github.run_id }}
+          path: gut-results.xml
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload logs on failure
         if: failure()
