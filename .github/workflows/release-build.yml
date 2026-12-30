@@ -189,6 +189,8 @@ jobs:
           set -euo pipefail
           wget -q "https://github.com/itchio/butler/releases/download/${BUTLER_VERSION}/butler-linux-amd64.zip"
           unzip -q butler-linux-amd64.zip
+          mv linux-amd64/butler linux-amd64/libc7zip.so linux-amd64/7z.so .
+          rmdir linux-amd64
           chmod +x butler
           ./butler push build/web tabbzi/lnzlive:html5 \
             --userversion "${{ steps.resolve.outputs.tag }}/preview-${{ steps.resolve.outputs.nn }}"
