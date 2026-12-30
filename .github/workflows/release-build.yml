@@ -1,0 +1,188 @@
+name: release-build
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Space-separated export targets: win linux web"
+        default: "win linux web"
+      version:
+        description: "Base version override, e.g. 1.4.9 (default: X.Y.Z from version.json)"
+        required: false
+      preview_number:
+        description: "Preview number override, e.g. 28 (default: highest existing preview-NN + 1)"
+        required: false
+      push_web:
+        description: "Push the web build to itch.io via butler"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 3.5.3-stable
+  BUTLER_VERSION: v15.32.0
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+
+      - name: Cache Godot headless
+        id: cache-godot
+        uses: actions/cache@v6
+        with:
+          path: godot
+          key: godot-${{ env.GODOT_VERSION }}-headless-linux
+
+      - name: Fetch Godot headless
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux_headless.64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}_linux_headless.64.zip"
+          mkdir -p godot
+          mv "Godot_v${GODOT_VERSION}_linux_headless.64" godot/
+
+      - name: Cache export templates
+        id: cache-templates
+        uses: actions/cache@v6
+        with:
+          # Parent dir b/c tpz extracts to a "3.5.3.stable" (dot) folder, which does NOT match GODOT_VERSION "3.5.3-stable" spelling
+          path: ~/.local/share/godot/templates
+          key: godot-${{ env.GODOT_VERSION }}-export-templates-linux
+
+      - name: Fetch export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -o "Godot_v${GODOT_VERSION}_export_templates.tpz" -d "$HOME/.local/share/godot/templates"
+
+      - name: Bootstrap resource import
+        # --editor --quit to kill editor because Godot 3.5.3 headless imports nothing and never exits (bug)
+        run: |
+          set -uo pipefail
+          ./godot/Godot_v${GODOT_VERSION}_linux_headless.64 --path . --editor > import.log 2>&1 &
+          BOOT_PID=$!
+          stable=0; prev=-1; waited=0
+          while [ "$waited" -lt 420 ]; do
+            sleep 10; waited=$((waited+10))
+            count=$(find .import -type f 2>/dev/null | wc -l || true)
+            if [ "$count" -gt 0 ] && [ "$count" -eq "$prev" ]; then stable=$((stable+10)); else stable=0; fi
+            [ "$stable" -ge 30 ] && break
+            prev=$count
+            kill -0 "$BOOT_PID" 2>/dev/null || break
+          done
+          kill "$BOOT_PID" 2>/dev/null || true
+          wait "$BOOT_PID" 2>/dev/null || true
+          count=$(find .import -type f 2>/dev/null | wc -l || true)
+          echo "Imported files: $count"
+          [ "$count" -gt 1000 ] || { echo "Import incomplete"; tail -30 import.log; exit 1; }
+
+      - name: Resolve version + preview number
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          targets="${{ github.event.inputs.targets }}"
+          [ -n "$targets" ] || targets="win linux web"
+          version="${{ github.event.inputs.version }}"
+          [ -n "$version" ] || version=$(python3 -c "import json; print(json.load(open('version.json'))['version'].rsplit('.', 1)[0])")
+          tag="PB-beta-v${version}"
+          nn="${{ github.event.inputs.preview_number }}"
+          if [ -z "$nn" ]; then
+            nn=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null \
+              | grep -oE 'preview-[0-9]+' | grep -oE '[0-9]+' | sort -n | tail -1 || true)
+            nn=$(( ${nn:-0} + 1 ))
+          fi
+          nn=$(printf '%02d' "$nn")
+          artifact="LnzLive_${tag}-preview-${nn}.exe"
+          case "$artifact" in
+            *[Ss][Tt][Aa][Bb][Ll][Ee]*) echo "Artifact name must never contain 'stable' (launcher contract C3)"; exit 1 ;;
+          esac
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$artifact"; then
+            echo "Asset $artifact already exists on $tag — refusing (C5)"
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "nn=$nn"
+            echo "artifact=$artifact"
+            echo "targets=$targets"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved: tag=$tag preview=$nn artifact=$artifact targets=$targets"
+
+      - name: Stamp version tag
+        run: |
+          set -euo pipefail
+          cp deploy/export_presets.cfg export_presets.cfg
+          python3 deploy/scripts/stamp_version.py "${{ steps.resolve.outputs.version }}" "${{ steps.resolve.outputs.nn }}" --presets export_presets.cfg
+
+      - name: Export builds
+        run: |
+          set -euo pipefail
+          godot_cmd=./godot/Godot_v${GODOT_VERSION}_linux_headless.64
+          targets="${{ steps.resolve.outputs.targets }}"
+          tag="${{ steps.resolve.outputs.tag }}"
+          nn="${{ steps.resolve.outputs.nn }}"
+          mkdir -p build/web
+          case " $targets " in
+            *win*)   "$godot_cmd" --path . --export "Windows Desktop" "build/LnzLive_${tag}-preview-${nn}.exe" ;;
+          esac
+          case " $targets " in
+            *linux*) "$godot_cmd" --path . --export "Linux/X11" "build/LnzLive_${tag}-preview-${nn}.x11_64.x86_64" ;;
+          esac
+          case " $targets " in
+            *web*)   "$godot_cmd" --path . --export "HTML5" "build/web/index.html" ;;
+          esac
+          ls -laR build/
+
+      - name: Upload build artifacts for debugging
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ github.run_id }}
+          path: build/
+          retention-days: 14
+
+      - name: Publish desktop builds to GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.resolve.outputs.tag }}"
+          nn="${{ steps.resolve.outputs.nn }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease \
+            --title "$tag" \
+            --notes "Automated preview build (preview $nn) from commit ${GITHUB_SHA}. Launcher update asset: ${{ steps.resolve.outputs.artifact }}. Web: https://tabbzi.itch.io/lnzlive"
+          found=$(find build \( -name 'LnzLive_*.exe' -o -name '*.x86_64' \) | wc -l)
+          if [ "$found" -gt 0 ]; then
+            find build \( -name 'LnzLive_*.exe' -o -name '*.x86_64' \) -exec gh release upload "$tag" {} +
+          else
+            echo "No desktop artifacts to upload (targets: ${{ steps.resolve.outputs.targets }})"
+          fi
+          echo "Release page: https://github.com/${{ github.repository }}/releases/tag/${tag}"
+
+      - name: Push web build to itch.io via butler
+        # If this step fails after release upload succeeds, rerunning sets the NEXT preview number
+        if: contains(steps.resolve.outputs.targets, 'web') && github.event.inputs.push_web != 'false'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_CREDENTIALS }}
+        run: |
+          set -euo pipefail
+          wget -q "https://github.com/itchio/butler/releases/download/${BUTLER_VERSION}/butler-linux-amd64.zip"
+          unzip -q butler-linux-amd64.zip
+          chmod +x butler
+          ./butler push build/web tabbzi/lnzlive:html5 \
+            --userversion "${{ steps.resolve.outputs.tag }}/preview-${{ steps.resolve.outputs.nn }}"
+          echo "Web build pushed: https://tabbzi.itch.io/lnzlive (channel: html5)"
