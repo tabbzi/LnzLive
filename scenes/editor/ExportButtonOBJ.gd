@@ -45,8 +45,8 @@ func _export_current_model() -> PoolByteArray:
 				by_no[b.ball_no] = b
 
 	var vertex_offset: int = 1
-	var S_SEG: int = 12 
-	var S_RNG: int = 8  
+	var s_seg: int = 12 
+	var s_rng: int = 8  
 
 	# BALLZ
 	for bd in all_ball_nodes:
@@ -54,28 +54,28 @@ func _export_current_model() -> PoolByteArray:
 		var radius: float = bd.ball_size * pixel_world_size * 0.5
 
 		# Vertices
-		for i in range(S_RNG + 1):
-			var phi: float = PI * i / S_RNG
+		for i in range(s_rng + 1):
+			var phi: float = PI * i / s_rng
 			var sin_phi: float = sin(phi)
 			var cos_phi: float = cos(phi)
-			for j in range(S_SEG):
-				var theta: float = TAU * j / S_SEG
+			for j in range(s_seg):
+				var theta: float = TAU * j / s_seg
 				var x: float = radius * sin_phi * cos(theta)
 				var y: float = radius * cos_phi
 				var z: float = radius * sin_phi * sin(theta)
 				obj_lines.append("v %f %f %f" % [center.x + x, center.y + y, center.z + z])
 		
 		# Faces
-		for i in range(S_RNG):
-			for j in range(S_SEG):
-				var a: int = vertex_offset + i * S_SEG + j
-				var b: int = vertex_offset + (i + 1) * S_SEG + j
-				var c: int = vertex_offset + (i + 1) * S_SEG + (j + 1) % S_SEG
-				var d: int = vertex_offset + i * S_SEG + (j + 1) % S_SEG
+		for i in range(s_rng):
+			for j in range(s_seg):
+				var a: int = vertex_offset + i * s_seg + j
+				var b: int = vertex_offset + (i + 1) * s_seg + j
+				var c: int = vertex_offset + (i + 1) * s_seg + (j + 1) % s_seg
+				var d: int = vertex_offset + i * s_seg + (j + 1) % s_seg
 				obj_lines.append("f %d %d %d" % [a, b, c])
 				obj_lines.append("f %d %d %d" % [a, c, d])
 		
-		vertex_offset += (S_RNG + 1) * S_SEG
+		vertex_offset += (s_rng + 1) * s_seg
 	
 	# LINEZ 
 	for ld in lines:

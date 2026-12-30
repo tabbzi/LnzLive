@@ -1108,15 +1108,15 @@ func get_default_whisker_connections(s: int) -> Array:
 	if s != Species.CAT:
 		return []
 	var connections: Array = []
-	var jowlL: int = get_ball_id_by_name("jowlL")
-	var jowlR: int = get_ball_id_by_name("jowlR")
-	if jowlL == -1 or jowlR == -1:
+	var jowl_l: int = get_ball_id_by_name("jowlL")
+	var jowl_r: int = get_ball_id_by_name("jowlR")
+	if jowl_l == -1 or jowl_r == -1:
 		return []
 	var whiskers: Dictionary = cat_body_part_symmetry.Head.Whiskers
 	for w in whiskers.left:
-		connections.append({"start": w, "end": jowlL})
+		connections.append({"start": w, "end": jowl_l})
 	for w in whiskers.right:
-		connections.append({"start": w, "end": jowlR})
+		connections.append({"start": w, "end": jowl_r})
 	return connections
 
 func get_species_display_name(s: int) -> String:
@@ -1152,7 +1152,7 @@ func get_ball_by_name(species: int, ball_name: String) -> int:
 	return -1
 
 # Dogz-Catz ballz map
-const dog_cat_ball_map: Dictionary = {
+const DOG_CAT_BALL_MAP: Dictionary = {
 	48: 2,   # belly → belly
 	50: 6,   # chest → chest
 	49: 3,   # butt → butt
@@ -1212,13 +1212,13 @@ const dog_cat_ball_map: Dictionary = {
 }
 
 func get_dog_to_cat_ball(dog_ball: int) -> int:
-	if dog_cat_ball_map.has(dog_ball):
-		return dog_cat_ball_map[dog_ball]
+	if DOG_CAT_BALL_MAP.has(dog_ball):
+		return DOG_CAT_BALL_MAP[dog_ball]
 	return -1
 
 func get_cat_to_dog_ball(cat_ball: int) -> int:
-	for k in dog_cat_ball_map:
-		if dog_cat_ball_map[k] == cat_ball:
+	for k in DOG_CAT_BALL_MAP:
+		if DOG_CAT_BALL_MAP[k] == cat_ball:
 			return k
 	return -1
 

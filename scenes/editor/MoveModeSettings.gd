@@ -80,7 +80,7 @@ onready var _locked_ballz: Control = find_node("LockedBallz")
 
 var _constraint_buttons: Array = []
 
-const _mirror_axes: Array = ["MirrorX", "MirrorY", "MirrorZ"]
+const _MIRROR_AXES: Array = ["MirrorX", "MirrorY", "MirrorZ"]
 
 ### SETUP & INITIALIZATION ###
 # _ready

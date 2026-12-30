@@ -600,15 +600,15 @@ func get_eyes(reader: VirtualFileLineReader) -> void:
 	
 	if parsed_lines.size() >= 2:
 		custom_eyes.clear()
-		var eyeL: int = parsed_lines[0].left
-		var eyeR: int = parsed_lines[0].right
-		var irisL: int = parsed_lines[1].left
-		var irisR: int = parsed_lines[1].right
+		var eye_l: int = parsed_lines[0].left
+		var eye_r: int = parsed_lines[0].right
+		var iris_l: int = parsed_lines[1].left
+		var iris_r: int = parsed_lines[1].right
 		
-		if irisL >= 0 and eyeL >= 0:
-			custom_eyes[irisL] = eyeL
-		if irisR >= 0 and eyeR >= 0:
-			custom_eyes[irisR] = eyeR
+		if iris_l >= 0 and eye_l >= 0:
+			custom_eyes[iris_l] = eye_l
+		if iris_r >= 0 and eye_r >= 0:
+			custom_eyes[iris_r] = eye_r
 		
 		print("[STATUS] lnz_parser: get_eyes: parsed custom eyes mapping: ", custom_eyes)
 
