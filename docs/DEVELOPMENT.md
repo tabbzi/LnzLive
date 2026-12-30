@@ -432,7 +432,7 @@ Currently, the data model that LnzLive builds from LNZ is temporary, and  the on
 
 The `.lnz` text file is the only thing that matters. The 3D viewport is just a visualization of that text. Never try to save changes directly to the 3D nodes and hope they stick. Always ensure your changes are serialized back to the `LnzTextEdit` script. If the text doesn't update, the visual change is temporary and will vanish on reload.
 
-### Check the Godot 3.5.2 documentation and use built-in linter
+### Check the Godot 3.5 documentation and use built-in linter
 
 When in doubt, check out the [Godot 3.5 docs](https://docs.godotengine.org/en/3.5/)!
 
